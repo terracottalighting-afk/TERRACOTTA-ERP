@@ -181,8 +181,19 @@ export function ProductDetailDashboard({
   selectedTab: string;
   uploadDocumentAction: (formData: FormData) => Promise<void>;
 }) {
-  const [currentTab, setCurrentTab] = useState(selectedTab);
-  useEffect(() => setCurrentTab(selectedTab), [selectedTab, product?.id]);
+  const [tabSelection, setTabSelection] = useState(() => ({
+    productId: product?.id,
+    serverTab: selectedTab,
+    tab: selectedTab,
+  }));
+  const currentTab = tabSelection.productId === product?.id && tabSelection.serverTab === selectedTab
+    ? tabSelection.tab
+    : selectedTab;
+  const setCurrentTab = (tab: string) => setTabSelection({
+    productId: product?.id,
+    serverTab: selectedTab,
+    tab,
+  });
   useEffect(() => {
     const syncTabFromUrl = () => {
       const search = new URLSearchParams(window.location.search);
@@ -192,7 +203,7 @@ export function ProductDetailDashboard({
     };
     window.addEventListener("popstate", syncTabFromUrl);
     return () => window.removeEventListener("popstate", syncTabFromUrl);
-  }, [product?.id]);
+  }, [product?.id, selectedTab]);
 
   if (!product) {
     return (

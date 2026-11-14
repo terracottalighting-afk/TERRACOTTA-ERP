@@ -809,10 +809,9 @@ export async function EditProductPartsForm({
 }) {
   const product = productId ? await loadProduct(productId) : null;
 
-  const supabase = createSupabaseAdminClient();
-  const { data: candidateProducts, error: candidateError } = await supabase
+  const { data: candidateProducts, error: candidateError } = await createSupabaseUntypedAdminClient()
     .from("product")
-    .select("id, sku, name, status, brand(name), product_category(name)")
+    .select("id, sku, name, status, product_subcategory_id, brand(name), product_category(name)")
     .neq("status", "deleted")
     .order("sku", { ascending: true })
     .limit(500);
@@ -851,12 +850,24 @@ export async function EditProductPartsForm({
     );
   }
 
-  const activeAction: "add" | "delete" | "edit" = product
-    ? partAction === "add" || partAction === "delete"
+  const activeAction: "add" | "associate" | "delete" | "edit" = product
+    ? partAction === "add" || partAction === "associate" || partAction === "delete"
       ? partAction
       : "edit"
     : "add";
   const productOptions = candidateProducts ?? [];
+  const linkedPartProductIds = new Set(
+    product?.parts.map((part) => part.component_product_id) ?? [],
+  );
+  const existingPartCandidates = product
+    ? productOptions.filter(
+        (candidate) =>
+          candidate.id !== product.id &&
+          candidate.product_subcategory_id !== null &&
+          partSubcategoryIds.includes(candidate.product_subcategory_id) &&
+          !linkedPartProductIds.has(candidate.id),
+      )
+    : [];
   const initialSelectedPartIds = (selectedParts ?? "")
     .split(",")
     .map((partId) => partId.trim())
@@ -866,23 +877,23 @@ export async function EditProductPartsForm({
     : "/?module=product-parts";
   const pageTitle =
     activeAction === "add"
-      ? "Add Product Part"
+      ? "Create a Part"
+      : activeAction === "associate"
+        ? "Add Existing Part"
       : activeAction === "delete"
         ? "Delete Product Parts"
         : "Edit Product Parts";
   const submitLabel =
     activeAction === "add"
-      ? "Save New Part"
+      ? "Create Part"
       : activeAction === "delete"
         ? "Save Part Deletions"
         : "Save Part Changes";
+  const relatedName = (relation: { name: string } | { name: string }[] | null) =>
+    (Array.isArray(relation) ? relation[0]?.name : relation?.name);
   const optionLabel = (candidate: (typeof productOptions)[number]) => {
-    const brandName = Array.isArray(candidate.brand)
-      ? candidate.brand[0]?.name
-      : candidate.brand?.name;
-    const categoryName = Array.isArray(candidate.product_category)
-      ? candidate.product_category[0]?.name
-      : candidate.product_category?.name;
+    const brandName = relatedName(candidate.brand as { name: string } | { name: string }[] | null);
+    const categoryName = relatedName(candidate.product_category as { name: string } | { name: string }[] | null);
 
     return `${candidate.sku} / ${candidate.name} / ${brandName ?? "No brand"} / ${categoryName ?? "No category"}`;
   };
@@ -922,6 +933,7 @@ export async function EditProductPartsForm({
 
       <form action={updateProductPartsAction} className="customer-form">
         <input name="product_id" type="hidden" value={product?.id ?? ""} />
+        <input name="part_form_action" type="hidden" value={activeAction} />
         {setupFlow ? (
           <input name="setup_flow" type="hidden" value="product" />
         ) : null}
@@ -951,7 +963,7 @@ export async function EditProductPartsForm({
           )}
         </fieldset>
 
-        {product && activeAction === "add" ? (
+        {product && (activeAction === "add" || activeAction === "associate") ? (
           <fieldset>
             <legend>Previously Added Parts</legend>
             {product.parts.length > 0 ? (
@@ -993,7 +1005,61 @@ export async function EditProductPartsForm({
           </fieldset>
         ) : null}
 
-        {product && activeAction !== "add" ? (
+        {product && activeAction === "associate" ? (
+          <>
+            <fieldset className="highlight-panel">
+              <legend>Add Existing Part</legend>
+              <p className="fieldset-note">
+                Search for an existing part that is not already associated with
+                this product. Selecting it will add this product as one of the
+                part&apos;s parent products.
+              </p>
+              {existingPartCandidates.length > 0 ? (
+                <PartParentProductPicker
+                  emptyMessage="No matching unlinked parts found."
+                  helperText="Enter part of a part SKU or name, then select each existing part to add."
+                  inputName="existing_part_product_ids"
+                  itemLabel="part"
+                  placeholder="Start typing a part SKU, such as PT GLASS..."
+                  products={existingPartCandidates.map((candidate) => ({
+                    brandName: relatedName(
+                      candidate.brand as { name: string } | { name: string }[] | null,
+                    ) ?? "No brand",
+                    id: candidate.id,
+                    name: candidate.name,
+                    sku: candidate.sku,
+                  }))}
+                  searchLabel="Search existing parts by SKU or name"
+                />
+              ) : (
+                <p className="fieldset-note">
+                  All existing parts are already linked to this product, or no
+                  other parts are available.
+                </p>
+              )}
+            </fieldset>
+
+            <fieldset>
+              <legend>Part Link Details</legend>
+              <div className="form-grid">
+                <label className="checkbox-label">
+                  <input defaultChecked name="existing_is_required" type="checkbox" />
+                  Required part
+                </label>
+                <label className="full-width-field">
+                  Notes
+                  <textarea
+                    name="existing_notes"
+                    placeholder="Optional internal notes for the selected parts"
+                    rows={3}
+                  />
+                </label>
+              </div>
+            </fieldset>
+          </>
+        ) : null}
+
+        {product && (activeAction === "edit" || activeAction === "delete") ? (
           <>
             <fieldset>
               <legend>Existing Parts</legend>
@@ -1070,7 +1136,7 @@ export async function EditProductPartsForm({
 
         {activeAction === "add" ? (
           <fieldset className="highlight-panel">
-            <legend>Add Part</legend>
+            <legend>Create a Part</legend>
             <div className="form-grid">
               <label>
                 Part Name
@@ -1143,6 +1209,16 @@ export async function EditProductPartsForm({
         <div className="form-actions">
           {activeAction === "add" ? (
             <button type="submit">{submitLabel}</button>
+          ) : null}
+          {activeAction === "associate" ? (
+            <button
+              disabled={existingPartCandidates.length === 0}
+              name="part_save_action"
+              type="submit"
+              value="associate"
+            >
+              Add Selected Parts
+            </button>
           ) : null}
           <Link
             className="secondary-action secondary-action--light"

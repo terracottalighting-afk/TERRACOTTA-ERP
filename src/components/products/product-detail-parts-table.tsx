@@ -92,6 +92,9 @@ export function ProductDetailPartsTable({ parts, productId }: { parts: ProductDe
         <h3>Parts Used By This Product</h3>
         <div className="section-title-actions">
           <Link className="text-action" href={`/?module=edit-product-parts&product=${productId}&part_action=add`}>
+            Create a Part
+          </Link>
+          <Link className="text-action" href={`/?module=edit-product-parts&product=${productId}&part_action=associate`}>
             Add Part
           </Link>
           <button

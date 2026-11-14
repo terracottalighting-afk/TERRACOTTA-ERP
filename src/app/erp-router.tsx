@@ -9767,12 +9767,16 @@ async function updateProductPartsAction(formData: FormData) {
         ? null
         : Number.NaN;
   };
+  const partFormAction = optionalText("part_form_action");
+  const partSaveAction = optionalText("part_save_action");
+  const preservedPartAction = ["add", "associate", "delete"].includes(partFormAction ?? "")
+    ? `&part_action=${partFormAction}`
+    : "";
   const redirectWithError = (message: string) =>
     redirect(
-      `/?module=edit-product-parts${initialProductId ? `&product=${initialProductId}` : "&part_action=add"}&error=${encodeURIComponent(message)}`,
+      `/?module=edit-product-parts${initialProductId ? `&product=${initialProductId}${preservedPartAction}` : "&part_action=add"}&error=${encodeURIComponent(message)}`,
     );
 
-  const partSaveAction = optionalText("part_save_action");
   const selectedPartIds = formData
     .getAll("selected_part_ids")
     .map((value) => String(value).trim())
@@ -9865,6 +9869,81 @@ async function updateProductPartsAction(formData: FormData) {
         ? `/?module=edit-product-documents&product=${productId}&setup=product`
         : `/?module=products&product=${productId}&product_tab=parts`,
     );
+  }
+
+  if (partSaveAction === "associate") {
+    const existingPartProductIds = [
+      ...new Set(
+        formData
+          .getAll("existing_part_product_ids")
+          .map((value) => String(value).trim())
+          .filter(Boolean),
+      ),
+    ].filter((partId) => partId !== productId);
+
+    if (existingPartProductIds.length === 0) {
+      redirectWithError("Select at least one existing part to add.");
+    }
+
+    const untypedSupabase = createSupabaseUntypedAdminClient();
+    const { data: existingPartProducts, error: existingPartProductsError } = await untypedSupabase
+      .from("product")
+      .select("id, name, product_subcategory:product_subcategory_id(name, subcategory_code)")
+      .in("id", existingPartProductIds)
+      .neq("status", "deleted");
+
+    if (existingPartProductsError) {
+      redirectWithError(existingPartProductsError.message);
+    }
+
+    const validPartProducts = (existingPartProducts ?? []).filter((part) => {
+      const subcategory = Array.isArray(part.product_subcategory)
+        ? part.product_subcategory[0]
+        : part.product_subcategory;
+      const subcategoryName = subcategory?.name?.trim().toLowerCase() ?? "";
+      const subcategoryCode = subcategory?.subcategory_code?.trim().toLowerCase() ?? "";
+
+      return ["fixture part", "part", "parts"].includes(subcategoryName)
+        || ["fixture-part", "part", "parts"].includes(subcategoryCode);
+    });
+
+    if (validPartProducts.length !== existingPartProductIds.length) {
+      redirectWithError("One or more selected products are not available Fixture Parts.");
+    }
+
+    for (const part of validPartProducts) {
+      const { data: existingLink, error: existingLinkError } = await supabase
+        .from("product_part")
+        .select("id")
+        .eq("parent_product_id", productId)
+        .eq("component_product_id", part.id)
+        .limit(1)
+        .maybeSingle();
+
+      if (existingLinkError) {
+        redirectWithError(existingLinkError.message);
+      }
+
+      const payload = {
+        component_product_id: part.id,
+        is_active: true,
+        is_required: formData.get("existing_is_required") === "on",
+        notes: optionalText("existing_notes"),
+        parent_product_id: productId,
+        part_name: null,
+        quantity_required: 1,
+      };
+      const result = existingLink
+        ? await supabase.from("product_part").update(payload).eq("id", existingLink.id)
+        : await supabase.from("product_part").insert(payload);
+
+      if (result.error) {
+        redirectWithError(result.error.message);
+      }
+    }
+
+    revalidatePath("/");
+    redirect(`/?module=products&product=${productId}&product_tab=parts`);
   }
 
   if (partSaveAction === "delete" && selectedPartIds.length > 0) {

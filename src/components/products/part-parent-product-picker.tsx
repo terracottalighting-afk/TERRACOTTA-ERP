@@ -9,7 +9,23 @@ type ProductOption = {
   sku: string;
 };
 
-export function PartParentProductPicker({ products }: { products: ProductOption[] }) {
+export function PartParentProductPicker({
+  emptyMessage = "No matching regular products found.",
+  helperText = "Enter at least part of a SKU or product name, then check each product to link.",
+  inputName = "parent_product_ids",
+  itemLabel = "product",
+  placeholder = "Start typing a SKU, such as TEST-TD...",
+  products,
+  searchLabel = "Search by SKU or product name",
+}: {
+  emptyMessage?: string;
+  helperText?: string;
+  inputName?: string;
+  itemLabel?: string;
+  placeholder?: string;
+  products: ProductOption[];
+  searchLabel?: string;
+}) {
   const [query, setQuery] = useState("");
   const [selectedProductIds, setSelectedProductIds] = useState<Set<string>>(new Set());
   const normalizedQuery = query.trim().toLowerCase();
@@ -39,19 +55,19 @@ export function PartParentProductPicker({ products }: { products: ProductOption[
   return (
     <div className="part-parent-product-picker">
       {[...selectedProductIds].map((productId) => (
-        <input key={productId} name="parent_product_ids" type="hidden" value={productId} />
+        <input key={productId} name={inputName} type="hidden" value={productId} />
       ))}
       <label>
-        Search by SKU or product name
+        {searchLabel}
         <input
           autoComplete="off"
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Start typing a SKU, such as TEST-TD..."
+          placeholder={placeholder}
           type="search"
           value={query}
         />
       </label>
-      <p className="fieldset-note">Enter at least part of a SKU or product name, then check each product to link.</p>
+      <p className="fieldset-note">{helperText}</p>
 
       {normalizedQuery ? (
         matches.length > 0 ? (
@@ -70,13 +86,13 @@ export function PartParentProductPicker({ products }: { products: ProductOption[
             ))}
           </div>
         ) : (
-          <p className="fieldset-note">No matching regular products found.</p>
+          <p className="fieldset-note">{emptyMessage}</p>
         )
       ) : null}
 
       {selectedProducts.length > 0 ? (
         <div className="selected-product-summary">
-          <strong>{selectedProducts.length} product{selectedProducts.length === 1 ? "" : "s"} selected</strong>
+          <strong>{selectedProducts.length} {itemLabel}{selectedProducts.length === 1 ? "" : "s"} selected</strong>
           <div>
             {selectedProducts.map((product) => (
               <button className="selected-product-chip" key={product.id} onClick={() => toggleProduct(product.id)} type="button">

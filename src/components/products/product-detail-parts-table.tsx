@@ -16,7 +16,7 @@ type ProductDetailPartRow = {
   notes: string | null;
   on_hand_quantity: number | null;
   part_name: string | null;
-  part_role: string | null;
+  product_type_name: string | null;
   sellable_quantity: number | null;
 };
 
@@ -119,7 +119,7 @@ export function ProductDetailPartsTable({ parts, productId }: { parts: ProductDe
             <tr>
               <th>Part SKU</th>
               <th>Part Name</th>
-              <th>Role</th>
+              <th>Product Type</th>
               <th>Required</th>
               <th>On Hand</th>
               <th>ETA</th>
@@ -156,7 +156,7 @@ export function ProductDetailPartsTable({ parts, productId }: { parts: ProductDe
                       </Link>
                     </td>
                     <td>{part.part_name ?? part.component_name}</td>
-                    <td>{label(part.part_role)}</td>
+                    <td>{part.product_type_name ?? "Not classified"}</td>
                     <td>{part.is_required ? "Yes" : "No"}</td>
                     <td>
                       <div className="inventory-cell">

@@ -1,9 +1,9 @@
 import Link from "next/link";
 
 import { StatusBadge } from "@/components/ui";
-import { dateLabel, label, money, numberFormatter } from "@/lib/formatters";
+import { dateLabel, money, numberFormatter } from "@/lib/formatters";
 
-type AccessoryPartListItem = {
+type PartProductListItem = {
   brand_name: string;
   default_price: number | null;
   id: string;
@@ -15,7 +15,7 @@ type AccessoryPartListItem = {
     id: string;
     name: string;
     part_name: string | null;
-    part_role: string | null;
+    product_type_name: string | null;
     quantity_required: number;
     sku: string;
   }[];
@@ -35,7 +35,7 @@ export function ProductPartsListOverview({
 }: {
   page: number;
   pageSize: number;
-  parts: AccessoryPartListItem[];
+  parts: PartProductListItem[];
   query: string;
   totalCount: number;
   totalPages: number;
@@ -174,9 +174,7 @@ export function ProductPartsListOverview({
                             <span>{parent.name}</span>
                             <small>
                               {parent.part_name ? `${parent.part_name} / ` : ""}
-                              {parent.part_role
-                                ? label(parent.part_role)
-                                : "Role not set"}
+                              {parent.product_type_name ?? "Not classified"}
                             </small>
                           </div>
                         ))}

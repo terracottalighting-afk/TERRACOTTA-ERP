@@ -38,7 +38,7 @@ type PartDetail = {
     parent_name: string;
     parent_product_id: string;
     parent_sku: string;
-    part_role: string | null;
+    product_type_name: string | null;
   }[];
 };
 
@@ -328,7 +328,7 @@ export function PartDetailDashboard({
                 <tr>
                   <th>Parent SKU</th>
                   <th>Parent Product</th>
-                  <th>Role</th>
+                  <th>Product Type</th>
                   <th>Required</th>
                   <th>Notes</th>
                   <th>Delete</th>
@@ -354,7 +354,7 @@ export function PartDetailDashboard({
                         </Link>
                       </td>
                       <td>{parent.parent_name}</td>
-                      <td>{label(parent.part_role)}</td>
+                      <td>{parent.product_type_name ?? "Not classified"}</td>
                       <td>{parent.is_required ? "Yes" : "No"}</td>
                       <td>{parent.notes ?? "Not set"}</td>
                       <td>

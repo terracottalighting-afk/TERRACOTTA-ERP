@@ -11,7 +11,7 @@ type ProductPartEditRow = {
   is_required: boolean;
   notes: string | null;
   part_name: string | null;
-  part_role: string | null;
+  product_type_name: string | null;
 };
 
 type ProductOption = {
@@ -20,31 +20,18 @@ type ProductOption = {
   sku: string;
 };
 
-function label(value: string | null | undefined) {
-  if (!value) {
-    return "Not set";
-  }
-
-  return value
-    .split("_")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
-}
-
 export function ProductPartsEditRows({
   activeAction,
   initialSelectedPartIds = [],
   parentProductId,
   parts,
   productOptions,
-  roleOptions
 }: {
   activeAction: string;
   initialSelectedPartIds?: string[];
   parentProductId: string;
   parts: ProductPartEditRow[];
   productOptions: ProductOption[];
-  roleOptions: string[];
 }) {
   const hasInitialSelection = initialSelectedPartIds.length > 0;
   const visibleParts = hasInitialSelection ? parts.filter((part) => initialSelectedPartIds.includes(part.id)) : parts;
@@ -86,7 +73,7 @@ export function ProductPartsEditRows({
             <tr>
               <th>Part SKU</th>
               <th>Part Name</th>
-              <th>Role</th>
+              <th>Product Type</th>
               <th>Required</th>
               <th>Notes</th>
             </tr>
@@ -115,16 +102,7 @@ export function ProductPartsEditRows({
                   <td>
                     <input defaultValue={part.part_name ?? ""} name={`part_name_${part.id}`} placeholder={part.component_name} />
                   </td>
-                  <td>
-                    <select defaultValue={part.part_role ?? ""} name={`part_role_${part.id}`}>
-                      <option value="">Not set</option>
-                      {roleOptions.map((role) => (
-                        <option key={role} value={role}>
-                          {label(role)}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
+                  <td>{part.product_type_name ?? "Not classified"}</td>
                   <td>
                     <label className="checkbox-label checkbox-label--compact">
                       <input defaultChecked={part.is_required} name={`is_required_${part.id}`} type="checkbox" />

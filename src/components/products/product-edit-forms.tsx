@@ -3,7 +3,6 @@ import { Fragment } from "react";
 import { dateLabel, fileSizeLabel, label, numberFormatter } from "@/lib/formatters";
 import { isDemolishedBalance, isUnassignedInventoryBalance } from "@/lib/inventory-quantity";
 import { unassignedInventoryOnHold } from "@/lib/unassigned-inventory-policy";
-import { productPartRoleOptions } from "@/lib/product-part-roles";
 import { createSupabaseAdminClient, createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
 import { PartParentProductPicker } from "./part-parent-product-picker";
 import { ProductLedSpecFields } from "./product-led-spec-fields";
@@ -154,7 +153,7 @@ type ProductEditProduct = {
     next_incoming_eta: string | null;
     notes: string | null;
     part_name: string | null;
-    part_role: string | null;
+    product_type_name: string | null;
     sellable_quantity: number | null;
   }[];
   primary_showroom_exclusion_reason: string | null;
@@ -782,8 +781,24 @@ export async function EditProductPartsForm({
     .order("sku", { ascending: true })
     .limit(500);
 
-  if (candidateError) {
-    throw new Error(candidateError.message);
+  const untypedSupabase = createSupabaseUntypedAdminClient();
+  const { data: partSubcategories, error: partSubcategoriesError } = await untypedSupabase
+    .from("product_subcategory")
+    .select("id")
+    .eq("is_active", true)
+    .or("name.ilike.Fixture Part,name.ilike.Parts,subcategory_code.ilike.FIXTURE-PART,subcategory_code.ilike.PARTS");
+  const partSubcategoryIds = (partSubcategories ?? []).map((subcategory) => subcategory.id);
+  const { data: partProductTypes, error: partProductTypesError } = partSubcategoryIds.length
+    ? await untypedSupabase
+        .from("product_type")
+        .select("id, name, type_code")
+        .eq("is_active", true)
+        .in("product_subcategory_id", partSubcategoryIds)
+        .order("name")
+    : { data: [], error: null };
+
+  if (candidateError || partSubcategoriesError || partProductTypesError) {
+    throw new Error(candidateError?.message ?? partSubcategoriesError?.message ?? partProductTypesError?.message ?? "Unable to load product part settings.");
   }
 
   if (productId && !product) {
@@ -906,7 +921,6 @@ export async function EditProductPartsForm({
                   name: candidate.name,
                   sku: candidate.sku,
                 }))}
-                roleOptions={productPartRoleOptions}
               />
             </fieldset>
 
@@ -998,12 +1012,12 @@ export async function EditProductPartsForm({
                 />
               </label>
               <label>
-                Role
-                <select name="new_part_role">
-                  <option value="">Not set</option>
-                  {productPartRoleOptions.map((role) => (
-                    <option key={role} value={role}>
-                      {role}
+                Product Type
+                <select name="new_part_product_type_id" required>
+                  <option value="">Select a Fixture Part type</option>
+                  {(partProductTypes ?? []).map((type) => (
+                    <option key={type.id} value={type.id}>
+                      {type.name}
                     </option>
                   ))}
                 </select>
@@ -1031,10 +1045,10 @@ export async function EditProductPartsForm({
               </label>
             </div>
             <p className="fieldset-note">
-              The system will create this as a new Accessory product SKU, using
-              the format PT [ROLE]-[5 random digits], and link it to the parent
-              product above. Uploaded images are saved as stock images for the
-              new part.
+              The system will create this as a Fixture Part product using the
+              selected Product Type, generate a PT [TYPE]-[5 random digits]
+              SKU, and link it to the parent product above. Uploaded images are
+              saved as stock images for the new part.
             </p>
           </fieldset>
         ) : null}
@@ -1078,7 +1092,7 @@ export async function AddPartParentProductsForm({
   const supabase = createSupabaseAdminClient();
   const { data: candidates, error: candidatesError } = await supabase
     .from("product")
-    .select("id, sku, name, brand(name), product_category(name, category_code)")
+    .select("id, sku, name, brand(name), product_subcategory(name, subcategory_code)")
     .neq("status", "deleted")
     .order("sku", { ascending: true })
     .limit(500);
@@ -1101,33 +1115,20 @@ export async function AddPartParentProductsForm({
     );
   }
 
-  const { data: originalPartLink, error: originalPartLinkError } =
-    await supabase
-      .from("product_part")
-      .select("part_role")
-      .eq("component_product_id", part.id)
-      .order("created_at", { ascending: true })
-      .limit(1)
-      .maybeSingle();
-
-  if (originalPartLinkError) {
-    throw new Error(originalPartLinkError.message);
-  }
-
   const existingParentIds = new Set(
     part.usedInParents.map((parent) => parent.parent_product_id),
   );
   const parentCandidates = (candidates ?? []).filter((candidate) => {
-    const category = Array.isArray(candidate.product_category)
-      ? candidate.product_category[0]
-      : candidate.product_category;
-    const isAccessory =
-      category?.category_code === "accessory" ||
-      category?.name?.toLowerCase() === "accessory";
+    const subcategory = Array.isArray(candidate.product_subcategory)
+      ? candidate.product_subcategory[0]
+      : candidate.product_subcategory;
+    const isPart =
+      ["fixture part", "parts"].includes(subcategory?.name?.toLowerCase() ?? "") ||
+      ["fixture-part", "parts"].includes(subcategory?.subcategory_code?.toLowerCase() ?? "");
 
     return (
       candidate.id !== part.id &&
-      !isAccessory &&
+      !isPart &&
       !existingParentIds.has(candidate.id)
     );
   });
@@ -1185,20 +1186,10 @@ export async function AddPartParentProductsForm({
         <fieldset>
           <legend>Link Details</legend>
           <div className="form-grid">
-            <label>
-              Role
-              <select
-                name="part_role"
-                defaultValue={originalPartLink?.part_role ?? ""}
-              >
-                <option value="">Not set</option>
-                {productPartRoleOptions.map((role) => (
-                  <option key={role} value={role}>
-                    {label(role)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <p className="fieldset-note full-width-field">
+              Part classification comes from this part&apos;s Product Type and
+              applies consistently to every parent product.
+            </p>
             <label className="checkbox-label">
               <input defaultChecked name="is_required" type="checkbox" />
               Required part

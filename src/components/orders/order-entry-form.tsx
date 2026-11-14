@@ -13,7 +13,7 @@ export type OrderProductOption = {
 
 export type OrderPartOption = OrderProductOption & {
   parentProductIds: string[];
-  parentRoles: string[];
+  productTypeName: string;
 };
 
 export type OrderShipToOption = {
@@ -592,7 +592,7 @@ export function OrderEntryForm({ accountName, agencyId, customerId, defaultDisco
                   </div>
                   <div className="part-child-picker">
                     <span className="part-picker-label">Child Parts</span>
-                    {activeParentId && partResults.length > 0 ? <div className="order-product-results">{partResults.map((part) => <button key={part.id} onClick={() => addProduct(part)} type="button"><span><strong>{part.sku}</strong> {part.name}</span><span>{part.parentRoles.join(", ") || "Part"} | {part.inventory} available | {money.format(part.defaultPrice)}</span></button>)}</div> : <p className="fieldset-note">Pick a parent product to display its child parts.</p>}
+                    {activeParentId && partResults.length > 0 ? <div className="order-product-results">{partResults.map((part) => <button key={part.id} onClick={() => addProduct(part)} type="button"><span><strong>{part.sku}</strong> {part.name}</span><span>{part.productTypeName} | {part.inventory} available | {money.format(part.defaultPrice)}</span></button>)}</div> : <p className="fieldset-note">Pick a parent product to display its child parts.</p>}
                   </div>
                 </div>
               </div>

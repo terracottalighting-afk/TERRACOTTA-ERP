@@ -36,7 +36,7 @@ type ProductDetailPartRow = {
   notes: string | null;
   on_hand_quantity: number | null;
   part_name: string | null;
-  part_role: string | null;
+  product_type_name: string | null;
   sellable_quantity: number | null;
 };
 
@@ -808,7 +808,7 @@ export function ProductDetailDashboard({
                       <th>Parent SKU</th>
                       <th>Parent Product</th>
                       <th>Part Name</th>
-                      <th>Role</th>
+                      <th>Product Type</th>
                       <th>Required</th>
                       <th>Notes</th>
                     </tr>
@@ -823,7 +823,7 @@ export function ProductDetailDashboard({
                         </td>
                         <td>{part.parent_name}</td>
                         <td>{part.part_name ?? part.component_name}</td>
-                        <td>{label(part.part_role)}</td>
+                        <td>{part.product_type_name ?? "Not classified"}</td>
                         <td>{part.is_required ? "Yes" : "No"}</td>
                         <td>{part.notes ?? "Not set"}</td>
                       </tr>

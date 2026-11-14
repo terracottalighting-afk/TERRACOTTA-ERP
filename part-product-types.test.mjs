@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+test("part workflows use Fixture Part Product Types instead of Part Roles", () => {
+  const router = read("src/app/erp-router.tsx");
+  const settings = read("src/components/admin/product-settings-manager.tsx");
+  const partForm = read("src/components/products/product-edit-forms.tsx");
+  const orderForm = read("src/components/orders/order-entry-form.tsx");
+  const migration = read("supabase/migrations/202611140001_replace_part_roles_with_product_types.sql");
+
+  assert.doesNotMatch(settings, /Part Roles|part_role/);
+  assert.match(partForm, /name="new_part_product_type_id"/);
+  assert.doesNotMatch(partForm, /name="new_part_role"|name="part_role"/);
+  assert.match(router, /product_type_id: newPartProductType!\.id/);
+  assert.match(router, /product_subcategory_id: activePartSubcategory\.id/);
+  assert.doesNotMatch(router, /part_role: optionalText|part_role: newPartRole/);
+  assert.match(orderForm, /productTypeName/);
+  assert.match(migration, /having count\(distinct product_type_id\) = 1/i);
+  assert.match(migration, /on public\.product_part\(parent_product_id, component_product_id\)/i);
+});

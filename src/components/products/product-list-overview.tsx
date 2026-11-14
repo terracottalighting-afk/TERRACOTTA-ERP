@@ -31,7 +31,7 @@ type ProductComponentPartItem = {
   id: string;
   incoming_quantity: number | null;
   next_incoming_eta: string | null;
-  part_role: string | null;
+  product_type_name: string | null;
   quantity_required: number;
   sellable_quantity: number | null;
 };

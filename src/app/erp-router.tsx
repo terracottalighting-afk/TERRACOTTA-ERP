@@ -155,7 +155,6 @@ import {
   numberFormatter,
   timestampLabel,
 } from "@/lib/formatters";
-import { productPartRoleOptions } from "@/lib/product-part-roles";
 import { availableContainerStatusOptions, configuredContainerStatusOptions, containerStatusCode, DEFAULT_CONTAINER_STATUSES, DEFAULT_IMPORT_TARIFF_RATE_PERCENT, DEFAULT_VENDOR_PRODUCTION_COMMITMENT, purchaseOrderLineQaStatuses } from "@/lib/purchasing";
 import { poLoadingSummary } from "@/lib/po-loading";
 import { buildPurchasingExpenseRows, defaultPurchasingExpenseRange, validReportDate } from "@/lib/purchasing-expenses";
@@ -779,13 +778,13 @@ type ProductComponentPartItem = {
   parent_sku: string;
   notes: string | null;
   part_name: string | null;
-  part_role: string | null;
+  product_type_name: string | null;
   quantity_required: number;
   is_required: boolean;
   sellable_quantity: number | null;
 };
 
-type AccessoryPartListItem = {
+type PartProductListItem = {
   brand_name: string;
   default_price: number | null;
   id: string;
@@ -797,7 +796,7 @@ type AccessoryPartListItem = {
     id: string;
     name: string;
     part_name: string | null;
-    part_role: string | null;
+    product_type_name: string | null;
     quantity_required: number;
     sku: string;
   }[];
@@ -909,7 +908,7 @@ async function getProductDashboardData(): Promise<ProductDashboardData> {
 }
 
 type ProductPartSearchResult = {
-  items: AccessoryPartListItem[];
+  items: PartProductListItem[];
   page: number;
   pageSize: number;
   totalCount: number;
@@ -2268,7 +2267,7 @@ async function saveProductSettingAction(formData: FormData) {
   const brandId = textValue(formData, "brand_id");
   const optionalText = (key: string) => textValue(formData, key) || null;
   const errorUrl = (message: string) => `/?module=admin&admin_tab=products&error=${encodeURIComponent(message)}`;
-  if (!["category", "subcategory", "product_type", "finish_category", "finish_subcategory", "surface_process", "suite", "style", "finish", "material", "part_role"].includes(configurationType) || !name || (!["finish", "material", "subcategory"].includes(configurationType) && !code)) redirect(errorUrl("A name and code are required."));
+  if (!["category", "subcategory", "product_type", "finish_category", "finish_subcategory", "surface_process", "suite", "style", "finish", "material"].includes(configurationType) || !name || (!["finish", "material", "subcategory"].includes(configurationType) && !code)) redirect(errorUrl("A name and code are required."));
   if ((configurationType === "suite" || configurationType === "style") && !brandId) redirect(errorUrl("Choose a Brand."));
   const supabase = createSupabaseAdminClient();
   let error: { message: string } | null = null;
@@ -2375,10 +2374,6 @@ async function saveProductSettingAction(formData: FormData) {
     const materialSupabase = createSupabaseUntypedAdminClient();
     const value = { description: optionalText("description"), material_name: name };
     ({ error } = configurationId ? await materialSupabase.from("material").update(value).eq("id", configurationId) : await materialSupabase.from("material").insert(value));
-  } else {
-    const roleSupabase = createSupabaseUntypedAdminClient();
-    const value = { name, role_code: code };
-    ({ error } = configurationId ? await roleSupabase.from("product_part_role_setting").update(value).eq("id", configurationId) : await roleSupabase.from("product_part_role_setting").insert(value));
   }
 
   if (error) redirect(errorUrl(error.message));
@@ -2391,7 +2386,7 @@ async function deactivateProductSettingAction(formData: FormData) {
   const configurationType = textValue(formData, "configuration_type");
   const configurationId = textValue(formData, "configuration_id");
   const errorUrl = (message: string) => `/?module=admin&admin_tab=products&error=${encodeURIComponent(message)}`;
-  if (!["category", "subcategory", "product_type", "finish_category", "finish_subcategory", "surface_process", "suite", "style", "finish", "material", "part_role"].includes(configurationType) || !configurationId) redirect(errorUrl("Choose a product setting to deactivate."));
+  if (!["category", "subcategory", "product_type", "finish_category", "finish_subcategory", "surface_process", "suite", "style", "finish", "material"].includes(configurationType) || !configurationId) redirect(errorUrl("Choose a product setting to deactivate."));
   const supabase = createSupabaseAdminClient();
   let error: { message: string } | null = null;
   if (configurationType === "category") ({ error } = await supabase.from("product_category").update({ is_active: false }).eq("id", configurationId));
@@ -2404,7 +2399,6 @@ async function deactivateProductSettingAction(formData: FormData) {
   else if (configurationType === "style") ({ error } = await createSupabaseUntypedAdminClient().from("product_style").update({ is_active: false }).eq("id", configurationId));
   else if (configurationType === "finish") ({ error } = await supabase.from("finish").update({ is_active: false }).eq("id", configurationId));
   else if (configurationType === "material") ({ error } = await createSupabaseUntypedAdminClient().from("material").update({ is_active: false }).eq("id", configurationId));
-  else ({ error } = await createSupabaseUntypedAdminClient().from("product_part_role_setting").update({ is_active: false }).eq("id", configurationId));
   if (error) redirect(errorUrl(error.message));
   revalidatePath("/");
   redirect("/?module=admin&admin_tab=products");
@@ -9593,16 +9587,11 @@ async function updateProductPartsAction(formData: FormData) {
         );
       }
 
-      const partRole = optionalText(`part_role_${sourcePartLink.id}`);
-      let existingParentLinkQuery = supabase
+      const existingParentLinkQuery = supabase
         .from("product_part")
         .select("id, is_active")
         .eq("parent_product_id", activeAdditionalParentProductId)
         .eq("component_product_id", sourcePartLink.component_product_id);
-
-      existingParentLinkQuery = partRole
-        ? existingParentLinkQuery.eq("part_role", partRole)
-        : existingParentLinkQuery.is("part_role", null);
 
       const { data: existingParentLink, error: existingParentLinkError } =
         await existingParentLinkQuery.limit(1).maybeSingle();
@@ -9618,7 +9607,6 @@ async function updateProductPartsAction(formData: FormData) {
         notes: optionalText(`notes_${sourcePartLink.id}`),
         parent_product_id: activeAdditionalParentProductId,
         part_name: optionalText(`part_name_${sourcePartLink.id}`),
-        part_role: partRole,
         quantity_required: 1,
       };
 
@@ -9661,7 +9649,6 @@ async function updateProductPartsAction(formData: FormData) {
           is_required: formData.get(`is_required_${partId}`) === "on",
           notes: optionalText(`notes_${partId}`),
           part_name: optionalText(`part_name_${partId}`),
-          part_role: optionalText(`part_role_${partId}`),
         })
         .eq("id", partId)
         .eq("parent_product_id", productId);
@@ -9672,11 +9659,9 @@ async function updateProductPartsAction(formData: FormData) {
     }
   }
 
-  const generatePartSku = async (role: string | null) => {
-    const roleWord =
-      (role ?? "General").split(/\s+/).filter(Boolean).at(-1) ?? "General";
-    const roleSegment = (
-      roleWord.replace(/[^a-z0-9]/gi, "") || "GENERAL"
+  const generatePartSku = async (productTypeCode: string) => {
+    const typeSegment = (
+      productTypeCode.replace(/[^a-z0-9]/gi, "") || "PART"
     ).toUpperCase();
 
     for (let attempt = 0; attempt < 25; attempt += 1) {
@@ -9684,7 +9669,7 @@ async function updateProductPartsAction(formData: FormData) {
         5,
         "0",
       );
-      const sku = `PT ${roleSegment}-${randomDigits}`;
+      const sku = `PT ${typeSegment}-${randomDigits}`;
       const { data: existingProduct, error: existingProductError } =
         await supabase
           .from("product")
@@ -9707,7 +9692,7 @@ async function updateProductPartsAction(formData: FormData) {
     throw new Error("Unable to generate a unique part SKU.");
   };
   const newPartProductName = optionalText("new_part_product_name");
-  const newPartRole = optionalText("new_part_role");
+  const newPartProductTypeId = optionalText("new_part_product_type_id");
   const newPartPriceText = optionalText("new_part_customer_price");
   const newPartPrice = newPartPriceText === null ? null : parsePrice(newPartPriceText);
   const newPartImageFiles = formData
@@ -9715,10 +9700,26 @@ async function updateProductPartsAction(formData: FormData) {
     .filter((file): file is File => file instanceof File && file.size > 0);
 
   if (newPartProductName) {
+    if (!newPartProductTypeId) {
+      redirectWithError("Choose a Product Type under the Fixture Part subcategory.");
+    }
+    const { data: newPartProductType, error: newPartProductTypeError } = await createSupabaseUntypedAdminClient()
+      .from("product_type")
+      .select("id, name, type_code, is_active, product_subcategory_id, product_subcategory:product_subcategory_id(id, name, subcategory_code, is_active, product_category_id)")
+      .eq("id", newPartProductTypeId)
+      .maybeSingle();
+    const partSubcategory = Array.isArray(newPartProductType?.product_subcategory)
+      ? newPartProductType.product_subcategory[0]
+      : newPartProductType?.product_subcategory;
+    const isFixturePart = ["fixture part", "parts"].includes(partSubcategory?.name?.toLowerCase() ?? "")
+      || ["fixture-part", "parts"].includes(partSubcategory?.subcategory_code?.toLowerCase() ?? "");
+    if (newPartProductTypeError || !newPartProductType?.is_active || !partSubcategory?.is_active || !isFixturePart) {
+      redirectWithError(newPartProductTypeError?.message ?? "Choose an active Product Type under the Fixture Part subcategory.");
+    }
     if (newPartPriceText !== null && newPartPrice === null) {
       redirectWithError("Customer price must be a nonnegative USD amount with at most two decimal places.");
     }
-    const newPartSku = await generatePartSku(newPartRole);
+    const newPartSku = await generatePartSku(newPartProductType!.type_code || newPartProductType!.name);
     const newPartName = newPartProductName;
 
     if (!newPartProductName || !newPartName) {
@@ -9773,27 +9774,12 @@ async function updateProductPartsAction(formData: FormData) {
       );
     }
 
-    const { data: accessoryCategory, error: accessoryCategoryError } =
-      await supabase
-        .from("product_category")
-        .select("id")
-        .or("category_code.eq.accessory,name.ilike.Accessory")
-        .limit(1)
-        .maybeSingle();
-
-    if (accessoryCategoryError || !accessoryCategory) {
-      redirectWithError(
-        accessoryCategoryError?.message ??
-          "Accessory product category was not found.",
-      );
-    }
-
     const activeParentProduct = parentProduct!;
-    const activeAccessoryCategory = accessoryCategory!;
+    const activePartSubcategory = partSubcategory!;
     const activePartProductName = newPartProductName ?? newPartSku;
     const activePartName = newPartName ?? activePartProductName;
 
-    const { data: newPartProduct, error: productInsertError } = await supabase
+    const { data: newPartProduct, error: productInsertError } = await createSupabaseUntypedAdminClient()
       .from("product")
       .insert({
         brand_id: activeParentProduct.brand_id,
@@ -9801,7 +9787,9 @@ async function updateProductPartsAction(formData: FormData) {
         default_price: newPartPrice,
         name: activePartProductName,
         no_box_needed: true,
-        product_category_id: activeAccessoryCategory.id,
+        product_category_id: activePartSubcategory.product_category_id,
+        product_subcategory_id: activePartSubcategory.id,
+        product_type_id: newPartProductType!.id,
         sellability_status: "sellable",
         sku: newPartSku,
         status: "active",
@@ -9823,7 +9811,6 @@ async function updateProductPartsAction(formData: FormData) {
       notes: optionalText("new_notes"),
       parent_product_id: productId,
       part_name: activePartName,
-      part_role: newPartRole,
       quantity_required: 1,
     });
 
@@ -10109,7 +10096,6 @@ async function addPartParentProductsAction(formData: FormData) {
     .getAll("parent_product_ids")
     .map((value) => String(value).trim())
     .filter(Boolean);
-  const partRoleValue = String(formData.get("part_role") ?? "").trim();
   const notesValue = String(formData.get("notes") ?? "").trim();
   const redirectWithError = (message: string) =>
     redirect(
@@ -10162,7 +10148,6 @@ async function addPartParentProductsAction(formData: FormData) {
       notes: notesValue || null,
       parent_product_id: parentProductId,
       part_name: null,
-      part_role: partRoleValue || null,
       quantity_required: 1,
     };
     const result = existingLink
@@ -11551,7 +11536,7 @@ async function searchProducts(
     ? await supabase
         .from("product_part")
         .select(
-          "id, parent_product_id, component_product_id, quantity_required, part_name, part_role, is_required, notes",
+          "id, parent_product_id, component_product_id, quantity_required, part_name, is_required, notes",
         )
         .eq("is_active", true)
         .in("parent_product_id", productIds)
@@ -11568,9 +11553,9 @@ async function searchProducts(
   ];
   const { data: componentProductData, error: componentProductError } =
     componentProductIds.length
-      ? await supabase
+      ? await createSupabaseUntypedAdminClient()
           .from("product")
-          .select("id, sku, name, status, sellability_status")
+          .select("id, sku, name, status, sellability_status, product_type:product_type_id(name)")
           .in("id", componentProductIds)
       : { data: [], error: null };
 
@@ -11638,7 +11623,7 @@ async function searchProducts(
       is_required: part.is_required,
       notes: part.notes,
       part_name: part.part_name,
-      part_role: part.part_role,
+      product_type_name: componentProduct.product_type?.[0]?.name ?? null,
       quantity_required: Number(part.quantity_required),
       sellable_quantity: inventory?.sellable_quantity ?? 0,
     };
@@ -11691,21 +11676,22 @@ async function searchProductParts(
   const offset = (page - 1) * pageSize;
   const escaped = cleanQuery.replaceAll("%", "\\%").replaceAll("_", "\\_");
 
-  const { data: accessoryCategories, error: accessoryCategoryError } =
-    await supabase
-      .from("product_category")
+  const { data: partSubcategories, error: partSubcategoryError } =
+    await createSupabaseUntypedAdminClient()
+      .from("product_subcategory")
       .select("id")
-      .or("category_code.eq.accessory,name.ilike.Accessory");
+      .eq("is_active", true)
+      .or("name.ilike.Fixture Part,name.ilike.Parts,subcategory_code.ilike.FIXTURE-PART,subcategory_code.ilike.PARTS");
 
-  if (accessoryCategoryError) {
-    throw new Error(accessoryCategoryError.message);
+  if (partSubcategoryError) {
+    throw new Error(partSubcategoryError.message);
   }
 
-  const accessoryCategoryIds = (accessoryCategories ?? []).map(
-    (category) => category.id,
+  const partSubcategoryIds = (partSubcategories ?? []).map(
+    (subcategory) => subcategory.id,
   );
 
-  if (accessoryCategoryIds.length === 0) {
+  if (partSubcategoryIds.length === 0) {
     return {
       items: [],
       page,
@@ -11753,13 +11739,13 @@ async function searchProductParts(
     }
   }
 
-  let request = supabase
+  let request = createSupabaseUntypedAdminClient()
     .from("product")
     .select(
-      "id, sku, name, status, sellability_status, default_price, brand(name)",
+      "id, sku, name, status, sellability_status, default_price, brand(name), product_type:product_type_id(name)",
       { count: "exact" },
     )
-    .in("product_category_id", accessoryCategoryIds)
+    .in("product_subcategory_id", partSubcategoryIds)
     .neq("status", "deleted")
     .order("sku", { ascending: true })
     .range(offset, offset + pageSize - 1);
@@ -11801,7 +11787,7 @@ async function searchProductParts(
     ? await supabase
         .from("product_part")
         .select(
-          "parent_product_id, component_product_id, quantity_required, part_name, part_role",
+          "parent_product_id, component_product_id, quantity_required, part_name",
         )
         .eq("is_active", true)
         .in("component_product_id", partProductIds)
@@ -11829,18 +11815,20 @@ async function searchProductParts(
   const parentProductById = new Map(
     (parentProductData ?? []).map((product) => [product.id, product]),
   );
+  const partProductById = new Map(partProducts.map((product) => [product.id, product]));
   const inventoryByProductId = new Map(
     (inventoryData ?? []).map((item) => [item.product_id, item]),
   );
   const parentsByPartProductId = new Map<
     string,
-    AccessoryPartListItem["parent_products"]
+    PartProductListItem["parent_products"]
   >();
 
   (parentPartRows ?? []).forEach((part) => {
     const parentProduct = parentProductById.get(part.parent_product_id);
+    const partProduct = partProductById.get(part.component_product_id);
 
-    if (!parentProduct) {
+    if (!parentProduct || !partProduct) {
       return;
     }
 
@@ -11852,16 +11840,16 @@ async function searchProductParts(
         part_name: part.part_name,
         sku: parentProduct.sku,
         quantity_required: Number(part.quantity_required),
-        part_role: part.part_role,
+        product_type_name: partProduct.product_type?.[0]?.name ?? null,
       },
     ]);
   });
 
-  const items: AccessoryPartListItem[] = partProducts.map((product) => {
+  const items: PartProductListItem[] = partProducts.map((product) => {
     const inventory = inventoryByProductId.get(product.id);
 
     return {
-      brand_name: product.brand?.name ?? "Not set",
+      brand_name: product.brand?.[0]?.name ?? "Not set",
       default_price: product.default_price,
       id: product.id,
       incoming_quantity: inventory?.incoming_quantity ?? null,
@@ -12029,14 +12017,14 @@ async function getProductDetail(
     supabase
       .from("product_part")
       .select(
-        "id, parent_product_id, component_product_id, quantity_required, part_name, part_role, is_required, notes",
+        "id, parent_product_id, component_product_id, quantity_required, part_name, is_required, notes",
       )
       .eq("parent_product_id", productId)
       .eq("is_active", true),
     supabase
       .from("product_part")
       .select(
-        "id, parent_product_id, component_product_id, quantity_required, part_name, part_role, is_required, notes",
+        "id, parent_product_id, component_product_id, quantity_required, part_name, is_required, notes",
       )
       .eq("component_product_id", productId)
       .eq("is_active", true),
@@ -12173,9 +12161,9 @@ async function getProductDetail(
     locationsResult,
   ] = await Promise.all([
     relatedProductIds.length
-      ? supabase
+      ? createSupabaseUntypedAdminClient()
           .from("product")
-          .select("id, sku, name, status, sellability_status")
+          .select("id, sku, name, status, sellability_status, product_type:product_type_id(name)")
           .in("id", relatedProductIds)
       : Promise.resolve({ data: [], error: null }),
     componentIds.length
@@ -12289,7 +12277,7 @@ async function getProductDetail(
           is_required: part.is_required,
           notes: part.notes,
           part_name: part.part_name,
-          part_role: part.part_role,
+          product_type_name: componentProduct.product_type?.[0]?.name ?? null,
           quantity_required: Number(part.quantity_required),
           sellable_quantity: inventory?.sellable_quantity ?? 0,
         },
@@ -12323,7 +12311,7 @@ async function getProductDetail(
         is_required: part.is_required,
         notes: part.notes,
         part_name: part.part_name,
-        part_role: part.part_role,
+        product_type_name: typeResult.data?.name ?? null,
         quantity_required: Number(part.quantity_required),
         sellable_quantity: summaryResult.data?.sellable_quantity ?? 0,
       },
@@ -13144,7 +13132,7 @@ async function getCustomerDashboard(customerId: string) {
 
 async function getOrderEntryData(customerId: string) {
   const supabase = createSupabaseAdminClient();
-  const [customerResult, locationsResult, accessoryResult, dropshipSettingsResult, freightPolicyResult] = await Promise.all([
+  const [customerResult, locationsResult, partSubcategoriesResult, dropshipSettingsResult, freightPolicyResult] = await Promise.all([
     supabase
       .from("customer_account")
       .select("id, name, account_type_id, default_discount_percent")
@@ -13160,10 +13148,11 @@ async function getOrderEntryData(customerId: string) {
       .eq("status", "active")
       .order("is_default_ship_to", { ascending: false })
       .order("location_name", { ascending: true }),
-    supabase
-      .from("product_category")
+    createSupabaseUntypedAdminClient()
+      .from("product_subcategory")
       .select("id")
-      .or("category_code.eq.accessory,name.ilike.Accessory"),
+      .eq("is_active", true)
+      .or("name.ilike.Fixture Part,name.ilike.Parts,subcategory_code.ilike.FIXTURE-PART,subcategory_code.ilike.PARTS"),
     createSupabaseUntypedAdminClient()
       .from("system_setting")
       .select("setting_value")
@@ -13183,7 +13172,7 @@ async function getOrderEntryData(customerId: string) {
   const initialFailure = [
     customerResult,
     locationsResult,
-    accessoryResult,
+    partSubcategoriesResult,
     dropshipSettingsResult,
     freightPolicyResult,
   ].find((result) => result.error);
@@ -13349,8 +13338,8 @@ async function getOrderEntryData(customerId: string) {
     }),
   );
 
-  const accessoryIds = (accessoryResult.data ?? []).map(
-    (category) => category.id,
+  const partSubcategoryIds = (partSubcategoriesResult.data ?? []).map(
+    (subcategory) => subcategory.id,
   );
   let productRequest = supabase
     .from("product")
@@ -13360,11 +13349,11 @@ async function getOrderEntryData(customerId: string) {
     .order("sku", { ascending: true })
     .limit(1000);
 
-  if (accessoryIds.length > 0) {
+  if (partSubcategoryIds.length > 0) {
     productRequest = productRequest.not(
-      "product_category_id",
+      "product_subcategory_id",
       "in",
-      `(${accessoryIds.join(",")})`,
+      `(${partSubcategoryIds.join(",")})`,
     );
   }
 
@@ -13372,13 +13361,13 @@ async function getOrderEntryData(customerId: string) {
   if (productsError) throw new Error(productsError.message);
 
   const productIds = (products ?? []).map((product) => product.id);
-  const partProductRequest = accessoryIds.length
-    ? supabase
+  const partProductRequest = partSubcategoryIds.length
+    ? createSupabaseUntypedAdminClient()
         .from("product")
-        .select("id, sku, name, default_price, brand(name)")
+        .select("id, sku, name, default_price, brand(name), product_type:product_type_id(name)")
         .eq("status", "active")
         .eq("sellability_status", "sellable")
-        .in("product_category_id", accessoryIds)
+        .in("product_subcategory_id", partSubcategoryIds)
         .order("sku", { ascending: true })
         .limit(1000)
     : null;
@@ -13393,7 +13382,7 @@ async function getOrderEntryData(customerId: string) {
       partProductRequest ?? Promise.resolve({ data: [], error: null }),
       supabase
         .from("product_part")
-        .select("component_product_id, parent_product_id, part_role")
+        .select("component_product_id, parent_product_id")
         .eq("is_active", true),
     ]);
   const inventory = inventoryResult.data;
@@ -13431,25 +13420,25 @@ async function getOrderEntryData(customerId: string) {
   );
   const partLinksByComponentId = new Map<
     string,
-    { parentProductId: string; role: string | null }[]
+    string[]
   >();
   (partLinksResult.data ?? []).forEach((link) => {
     partLinksByComponentId.set(link.component_product_id, [
       ...(partLinksByComponentId.get(link.component_product_id) ?? []),
-      { parentProductId: link.parent_product_id, role: link.part_role },
+      link.parent_product_id,
     ]);
   });
   const partOptions: OrderPartOption[] = (partProductsResult.data ?? []).map(
     (part) => {
       const links = partLinksByComponentId.get(part.id) ?? [];
       return {
-        brandName: part.brand?.name ?? "Not set",
+        brandName: part.brand?.[0]?.name ?? "Not set",
         defaultPrice: Number(part.default_price ?? 0),
         id: part.id,
         inventory: inventoryByProduct.get(part.id) ?? 0,
         name: part.name,
-        parentProductIds: links.map((link) => link.parentProductId),
-        parentRoles: links.map((link) => link.role).filter(Boolean) as string[],
+        parentProductIds: links,
+        productTypeName: part.product_type?.[0]?.name ?? "Part",
         sku: part.sku,
       };
     },

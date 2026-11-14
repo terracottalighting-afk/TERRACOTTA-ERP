@@ -29,7 +29,7 @@ type ProductPartRow = {
   id: string;
   incoming_quantity: number | null;
   next_incoming_eta: string | null;
-  part_role: string | null;
+  product_type_name: string | null;
   quantity_required: number;
   sellable_quantity: number | null;
 };
@@ -185,7 +185,7 @@ export function ProductListRows({ products }: { products: ProductListRow[] }) {
                           <th>Part SKU</th>
                           <th>Part Name</th>
                           <th>Qty Required</th>
-                          <th>Part Role</th>
+                          <th>Product Type</th>
                           <th>Inventory</th>
                           <th>ETA</th>
                           <th>Status</th>
@@ -201,7 +201,7 @@ export function ProductListRows({ products }: { products: ProductListRow[] }) {
                             </td>
                             <td>{part.component_name}</td>
                             <td>{numberFormatter.format(Number(part.quantity_required))}</td>
-                            <td>{label(part.part_role)}</td>
+                            <td>{part.product_type_name ?? "Not classified"}</td>
                             <td>
                               <div className="inventory-cell">
                                 <strong>{numberFormatter.format(Number(part.sellable_quantity ?? 0))}</strong>

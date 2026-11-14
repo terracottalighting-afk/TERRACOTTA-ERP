@@ -102,7 +102,7 @@ export async function ProductChannelDataForm({ productId, productOptions, sectio
             <Link className="text-action" href={`/?module=edit-product-pricing-finishes&product=${product.id}`}>Edit finish in Pricing / Finish</Link>
           </div> : null}
           {group.key === "fixture" ? <div className="channel-image-file-list full-width-field">
-            <div><span>Downrod Included</span><span>{product.hangingConfig?.mounting_type === "Rod Hung" ? product.hangingConfig.downrod_included === false ? "No" : "Yes" : "Not set"}</span></div>
+            <div><span>Downrod Included</span><span>{product.hangingConfig?.downrod_included === true ? "Yes" : product.hangingConfig?.downrod_included === false ? "No" : "Not set"}</span></div>
             <Link className="text-action" href={`/?module=edit-product-specs&product=${product.id}&spec_section=hanging`}>Edit in Hanging / Suspension</Link>
           </div> : null}
           {group.title === "Media & Documents" ? <div className="channel-image-file-list full-width-field" aria-label="Product image files">

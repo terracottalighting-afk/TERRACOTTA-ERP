@@ -19,7 +19,9 @@ export function ProductHangingFields({ initialMountingType, initialDownrodInclud
     ["Semi-Flush Mounted", "Flush Mounted"].includes(initialMountingType ?? "")
       ? "Ceiling Mounted / Hardwired" : initialMountingType ?? "",
   );
-  const [downrodIncluded, setDownrodIncluded] = useState(initialDownrodIncluded === false ? "no" : "yes");
+  const [downrodIncluded, setDownrodIncluded] = useState(
+    initialDownrodIncluded === true ? "yes" : initialDownrodIncluded === false ? "no" : "",
+  );
   const [rodRows, setRodRows] = useState<RodRow[]>(
     rods.length ? rods.map((rod, index) => ({ id: index + 1, length: String(rod.length_in), quantity: String(rod.quantity), diameter: rod.diameter_in == null ? "" : String(rod.diameter_in) }))
       : [{ id: 1, length: "", quantity: "", diameter: "" }],
@@ -29,7 +31,6 @@ export function ProductHangingFields({ initialMountingType, initialDownrodInclud
   return <>
     <label>Suspension Type
       <select name="hanging_mounting_type" value={mountingType} onChange={(event) => {
-        if (event.target.value === "Rod Hung" && mountingType !== "Rod Hung") setDownrodIncluded("yes");
         setMountingType(event.target.value);
       }}>
         <option value="">Not set</option>
@@ -41,12 +42,13 @@ export function ProductHangingFields({ initialMountingType, initialDownrodInclud
         <option value="Others">Others</option>
       </select>
     </label>
-    {mountingType === "Rod Hung" ? <label>Downrod Included
+    <label>Downrod Included
       <select name="hanging_downrod_included" value={downrodIncluded} onChange={(event) => setDownrodIncluded(event.target.value)}>
+        <option value="">Not set</option>
         <option value="yes">Yes</option>
         <option value="no">No</option>
       </select>
-    </label> : null}
+    </label>
     {mountingType === "Chain Hung" ? <label>Chain Length (in)
       <input defaultValue={normalizeInchLength(chainLength) ?? chainLength ?? ""} inputMode="decimal" name="hanging_chain_length" />
     </label> : null}

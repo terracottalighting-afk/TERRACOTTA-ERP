@@ -8726,9 +8726,9 @@ async function updateProductSpecsAction(formData: FormData) {
     return value ? value : null;
   };
   const mountingType = optionalText("hanging_mounting_type");
-  const downrodChoice = String(formData.get("hanging_downrod_included") ?? "yes");
-  if (formData.get("include_hanging_config") === "yes" && mountingType === "Rod Hung" && !["yes", "no"].includes(downrodChoice)) {
-    redirect(`/?module=edit-product-specs&product=${productId}&spec_section=hanging&error=${encodeURIComponent("Choose Yes or No for Downrod Included.")}`);
+  const downrodChoice = String(formData.get("hanging_downrod_included") ?? "");
+  if (formData.get("include_hanging_config") === "yes" && !["", "yes", "no"].includes(downrodChoice)) {
+    redirect(`/?module=edit-product-specs&product=${productId}&spec_section=hanging&error=${encodeURIComponent("Choose Yes, No, or Not set for Downrod Included.")}`);
   }
   const slopedCeilingChoice = String(formData.get("hanging_sloped_ceiling_compatible") ?? "");
   if (formData.has("hanging_sloped_ceiling_compatible") && !["", "yes", "no"].includes(slopedCeilingChoice)) {
@@ -8912,7 +8912,7 @@ async function updateProductSpecsAction(formData: FormData) {
     const hangingConfig = {
       canopy_detail: optionalText("hanging_canopy_detail"),
       chain_length: mountingType === "Chain Hung" ? chainLength : existingHangingConfig?.chain_length ?? null,
-      downrod_included: mountingType === "Rod Hung" ? downrodChoice === "yes" : null,
+      downrod_included: downrodChoice === "yes" ? true : downrodChoice === "no" ? false : null,
       mounting_type: mountingType,
       notes: optionalText("hanging_notes"),
       product_id: productId,

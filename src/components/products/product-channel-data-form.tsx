@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { channelImageFileNames, latestSpecSheetDocument, latestSpecSheetName, type ChannelDataSection, type ChannelDocument, type ProductChannelData } from "@/lib/product-channel-data";
 import { summarizeProductFinishes, type ProductFinishDetail } from "@/lib/product-finish-details";
-import { ProductSetupGuide } from "./product-edit-forms";
+import { PRODUCT_DETAIL_TABS, ProductSetupGuide } from "./product-edit-forms";
 import {
   ProductRelationshipFields,
   type ProductRelationshipOption,
@@ -71,21 +71,49 @@ export async function ProductChannelDataForm({ productId, productOptions, sectio
   const specSheet = latestSpecSheetDocument(product.documents);
   const finishSummary = summarizeProductFinishes(product.finishDetails);
   return <section className="dashboard-panel">
-    <div className="page-heading"><div><h2>Edit {group.title}</h2><p>{product.sku} / {product.name}</p></div></div>
+    <section className="record-hero">
+      <div>
+        <Link className="subtle-link" href={returnHref}>Channel Data</Link>
+        <div className="record-title-row"><h2>Edit {group.title}</h2></div>
+        <p>{product.sku} / {product.name}</p>
+      </div>
+    </section>
     {error ? <div className="form-alert">{error}</div> : null}
     {!product.channelDataAvailable ? <div className="form-alert">Channel Data is not available yet. Run the product channel data migration first.</div> : null}
-    {setupFlow ? <ProductSetupGuide currentStep="channel" productId={product.id} /> : null}
-    {setupFlow ? <nav className="tab-nav spec-edit-tabs" aria-label="Channel Data sections">
-      {groups.map((section) => <button
-        aria-current={section.key === group.key ? "page" : undefined}
-        disabled={!product.channelDataAvailable}
-        form="channel-data-edit-form"
-        key={section.key}
-        name="channel_next_section"
-        type="submit"
-        value={section.key}
-      >{section.title}</button>)}
-    </nav> : null}
+    {setupFlow ? (
+      <ProductSetupGuide currentStep="channel" productId={product.id} />
+    ) : (
+      <nav className="tab-nav" aria-label="Product detail tabs">
+        {PRODUCT_DETAIL_TABS.map((tab) => (
+          <Link
+            aria-current={tab.key === "channel" ? "page" : undefined}
+            href={`/?module=products&product=${product.id}&product_tab=${tab.key}`}
+            key={tab.key}
+          >
+            {tab.label}
+          </Link>
+        ))}
+      </nav>
+    )}
+    <nav className="tab-nav spec-edit-tabs" aria-label="Channel Data sections">
+      {groups.map((section) => setupFlow ? (
+        <button
+          aria-current={section.key === group.key ? "page" : undefined}
+          disabled={!product.channelDataAvailable}
+          form="channel-data-edit-form"
+          key={section.key}
+          name="channel_next_section"
+          type="submit"
+          value={section.key}
+        >{section.title}</button>
+      ) : (
+        <Link
+          aria-current={section.key === group.key ? "page" : undefined}
+          href={`/?module=edit-product-channel-data&product=${product.id}&channel_section=${section.key}`}
+          key={section.key}
+        >{section.title}</Link>
+      ))}
+    </nav>
     <form action={saveAction} id="channel-data-edit-form">
       <input name="product_id" type="hidden" value={product.id} />
       <input name="channel_section" type="hidden" value={group.key} />

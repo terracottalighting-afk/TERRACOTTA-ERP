@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { channelImageFileNames, isChannelDataSection, latestSpecSheetName, normalizeOptionalWebUrl, parseChannelDataSectionFields } from "./src/lib/product-channel-data.ts";
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 test("section saves include only their own channel data fields", () => {
   const form = new FormData();
@@ -29,6 +32,15 @@ test("section-specific validation retains the selected section", () => {
   assert.match(parseChannelDataSectionFields("fixture", form).error, /minimum cannot exceed maximum/);
   form.set("marketing_video_url", "not a url");
   assert.match(parseChannelDataSectionFields("media", form).error, /Marketing Video URL/);
+});
+
+test("every Channel Data editor includes product and section navigation", () => {
+  const form = read("src/components/products/product-channel-data-form.tsx");
+
+  assert.match(form, /PRODUCT_DETAIL_TABS\.map/);
+  assert.match(form, /aria-label="Product detail tabs"/);
+  assert.match(form, /aria-label="Channel Data sections"/);
+  assert.match(form, /module=edit-product-channel-data&product=/);
 });
 
 test("lists original image filenames with the primary stock image first", () => {

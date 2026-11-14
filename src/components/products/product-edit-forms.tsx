@@ -30,7 +30,7 @@ import { BULB_BASE_OPTIONS } from "@/lib/product-bulb-base";
 type FormAction = (formData: FormData) => Promise<void>;
 type ProductImageCategory = "stock" | "detail" | "lifestyle" | "drawing" | "other";
 type ImageEditFilter = ProductImageCategory | "all";
-const PRODUCT_DETAIL_TABS = [
+export const PRODUCT_DETAIL_TABS = [
   { key: "profile", label: "Profile" },
   { key: "specs", label: "Specs" },
   { key: "packing", label: "Packing / Boxes" },

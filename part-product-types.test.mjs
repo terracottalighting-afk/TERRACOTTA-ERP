@@ -33,6 +33,8 @@ test("part workflows use Fixture Part Product Types instead of Part Roles", () =
   assert.match(router, /edit-product-parts&product=\$\{productId\}&part_action=add&setup=product&notice=/);
   assert.match(router, /partSaveAction === "associate"/);
   assert.match(router, /existing_part_product_ids/);
+  assert.match(router, /\.from\("product_subcategory"\)[\s\S]*?\.in\("id", selectedSubcategoryIds\)/);
+  assert.doesNotMatch(router, /\.from\("product"\)\s*\.select\("id, name, product_subcategory:product_subcategory_id/);
   assert.doesNotMatch(router, /part_role: optionalText|part_role: newPartRole/);
   assert.match(orderForm, /productTypeName/);
   assert.match(migration, /having count\(distinct product_type_id\) = 1/i);

@@ -9888,7 +9888,7 @@ async function updateProductPartsAction(formData: FormData) {
     const untypedSupabase = createSupabaseUntypedAdminClient();
     const { data: existingPartProducts, error: existingPartProductsError } = await untypedSupabase
       .from("product")
-      .select("id, name, product_subcategory:product_subcategory_id(name, subcategory_code)")
+      .select("id, name, product_subcategory_id")
       .in("id", existingPartProductIds)
       .neq("status", "deleted");
 
@@ -9896,10 +9896,31 @@ async function updateProductPartsAction(formData: FormData) {
       redirectWithError(existingPartProductsError.message);
     }
 
+    const selectedSubcategoryIds = [
+      ...new Set(
+        (existingPartProducts ?? [])
+          .map((part) => part.product_subcategory_id)
+          .filter((subcategoryId): subcategoryId is string => Boolean(subcategoryId)),
+      ),
+    ];
+    const { data: selectedSubcategories, error: selectedSubcategoriesError } = selectedSubcategoryIds.length
+      ? await untypedSupabase
+          .from("product_subcategory")
+          .select("id, name, subcategory_code")
+          .in("id", selectedSubcategoryIds)
+      : { data: [], error: null };
+
+    if (selectedSubcategoriesError) {
+      redirectWithError(selectedSubcategoriesError.message);
+    }
+
+    const selectedSubcategoryById = new Map(
+      (selectedSubcategories ?? []).map((subcategory) => [subcategory.id, subcategory]),
+    );
     const validPartProducts = (existingPartProducts ?? []).filter((part) => {
-      const subcategory = Array.isArray(part.product_subcategory)
-        ? part.product_subcategory[0]
-        : part.product_subcategory;
+      const subcategory = part.product_subcategory_id
+        ? selectedSubcategoryById.get(part.product_subcategory_id)
+        : null;
       const subcategoryName = subcategory?.name?.trim().toLowerCase() ?? "";
       const subcategoryCode = subcategory?.subcategory_code?.trim().toLowerCase() ?? "";
 

@@ -7,6 +7,10 @@ import {
   type DesignStyleOption,
   type StyleSuiteOption,
 } from "@/lib/product-design-style";
+import {
+  ProductRelationshipFields,
+  type ProductRelationshipOption,
+} from "./product-relationship-fields";
 
 type Option = { id: string; name: string };
 type SubcategoryOption = Option & { product_category_id: string; is_active?: boolean };
@@ -25,6 +29,7 @@ export function ProductClassificationFields({
   initialCategoryName = "",
   initialDesignStyleId = "",
   initialSuiteId = "",
+  relationshipOptions,
   suites,
 }: {
   brands: Option[];
@@ -39,6 +44,7 @@ export function ProductClassificationFields({
   initialCategoryName?: string;
   initialDesignStyleId?: string;
   initialSuiteId?: string;
+  relationshipOptions?: ProductRelationshipOption[];
   suites: StyleSuiteOption[];
 }) {
   const [brandId, setBrandId] = useState(initialBrandId);
@@ -49,6 +55,8 @@ export function ProductClassificationFields({
   const [designStyleId, setDesignStyleId] = useState(initialDesignStyleId);
   const visibleSuites = suitesForBrand(suites, brandId, initialSuiteId);
   const visibleStyles = designStylesForSuite(designStyles, brandId, suiteId, initialDesignStyleId);
+  const selectedSubcategory = subcategories.find((subcategory) => subcategory.id === subcategoryId);
+  const isPartSubcategory = selectedSubcategory?.name.trim().toLowerCase() === "part";
 
   return (
     <>
@@ -117,6 +125,12 @@ export function ProductClassificationFields({
           {visibleStyles.map((style) => <option key={style.id} value={style.id}>{style.name}</option>)}
         </select>
       </label>
+      {relationshipOptions ? (
+        <ProductRelationshipFields
+          products={relationshipOptions}
+          showParentProduct={isPartSubcategory}
+        />
+      ) : null}
     </>
   );
 }

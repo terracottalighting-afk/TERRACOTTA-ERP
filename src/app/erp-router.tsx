@@ -1381,6 +1381,29 @@ async function getProductTaxonomyOptions() {
   return { subcategories: subcategories.data ?? [], productTypes: productTypes.data ?? [] };
 }
 
+async function getProductRelationshipOptions() {
+  const { data, error } = await createSupabaseUntypedAdminClient()
+    .from("product")
+    .select("id, sku, name, status, brand(name), product_subcategory(name)")
+    .neq("status", "deleted")
+    .order("sku", { ascending: true });
+  if (error) throw new Error(error.message);
+
+  return (data ?? []).map((product) => {
+    const brand = Array.isArray(product.brand) ? product.brand[0] : product.brand;
+    const subcategory = Array.isArray(product.product_subcategory)
+      ? product.product_subcategory[0]
+      : product.product_subcategory;
+    return {
+      brandName: brand?.name ?? "No brand",
+      id: product.id,
+      isPart: subcategory?.name?.trim().toLowerCase() === "part",
+      name: product.name,
+      sku: product.sku,
+    };
+  });
+}
+
 async function validateProductTaxonomy(categoryId: string | null, subcategoryId: string | null, typeId: string | null): Promise<string | null> {
   if (!subcategoryId && !typeId) return null;
   if (!categoryId || !subcategoryId) return "Choose a category and subcategory before choosing a product type.";
@@ -1443,6 +1466,97 @@ async function replaceProductMaterials(productId: string, formData: FormData) {
   if (!materialIds.length) return;
   const { error } = await supabase.from("product_material").insert(materialIds.map((materialId) => ({ material_id: materialId, product_id: productId })));
   if (error) throw new Error(error.message);
+}
+
+async function saveNewProductRelationships(
+  productId: string,
+  productSubcategoryId: string | null,
+  formData: FormData,
+): Promise<string | null> {
+  if (formData.get("product_relationships_present") !== "1") return null;
+
+  const supabase = createSupabaseUntypedAdminClient();
+  const parentProductId = String(formData.get("parent_product_id") ?? "").trim();
+  const relatedProductIds = [
+    ...new Set(
+      formData
+        .getAll("related_product_ids")
+        .map((value) => String(value).trim())
+        .filter(Boolean),
+    ),
+  ];
+
+  if (parentProductId === productId || relatedProductIds.includes(productId)) {
+    return "A product cannot be its own parent or related product.";
+  }
+
+  if (parentProductId) {
+    if (!productSubcategoryId) return "Parent Product is available only for the Part subcategory.";
+    const [{ data: subcategory, error: subcategoryError }, { data: parent, error: parentError }] =
+      await Promise.all([
+        supabase
+          .from("product_subcategory")
+          .select("name")
+          .eq("id", productSubcategoryId)
+          .maybeSingle(),
+        supabase
+          .from("product")
+          .select("id, status, product_subcategory(name)")
+          .eq("id", parentProductId)
+          .maybeSingle(),
+      ]);
+    if (subcategoryError || parentError) return (subcategoryError ?? parentError)?.message ?? "Unable to validate the parent product.";
+    if (subcategory?.name?.trim().toLowerCase() !== "part") {
+      return "Parent Product is available only for the Part subcategory.";
+    }
+    const parentSubcategory = Array.isArray(parent?.product_subcategory)
+      ? parent.product_subcategory[0]
+      : parent?.product_subcategory;
+    if (!parent || parent.status === "deleted" || parentSubcategory?.name?.trim().toLowerCase() === "part") {
+      return "Choose an available non-part product as the Parent Product.";
+    }
+  }
+
+  if (relatedProductIds.length) {
+    const { data: relatedProducts, error: relatedProductsError } = await supabase
+      .from("product")
+      .select("id")
+      .in("id", relatedProductIds)
+      .neq("status", "deleted");
+    if (relatedProductsError) return relatedProductsError.message;
+    if ((relatedProducts ?? []).length !== relatedProductIds.length) {
+      return "One or more Related Products are unavailable.";
+    }
+
+    const { error: relatedInsertError } = await supabase
+      .from("product_related_product")
+      .insert(
+        relatedProductIds.map((relatedProductId, sortOrder) => ({
+          product_id: productId,
+          related_product_id: relatedProductId,
+          sort_order: sortOrder,
+        })),
+      );
+    if (relatedInsertError) return relatedInsertError.message;
+  }
+
+  if (parentProductId) {
+    const { error: parentInsertError } = await supabase.from("product_part").insert({
+      component_product_id: productId,
+      is_required: true,
+      notes: "Parent Product selected during product creation.",
+      parent_product_id: parentProductId,
+      quantity_required: 1,
+    });
+    if (parentInsertError) {
+      if (relatedProductIds.length) {
+        await supabase.from("product_related_product").delete().eq("product_id", productId);
+      }
+      return parentInsertError.message;
+    }
+  }
+
+  return null;
 }
 
 async function getWarehouseOptions() {
@@ -8352,6 +8466,20 @@ async function createProductAction(formData: FormData) {
     await replaceProductMaterials(data.id, formData);
   } catch (materialError) {
     redirect(`/?module=add-product&error=${encodeURIComponent(materialError instanceof Error ? materialError.message : "Unable to save materials.")}`);
+  }
+
+  const relationshipError = await saveNewProductRelationships(
+    data.id,
+    optionalText("product_subcategory_id"),
+    formData,
+  );
+  if (relationshipError) {
+    const cleanup = createSupabaseUntypedAdminClient();
+    await cleanup.from("product_related_product").delete().eq("product_id", data.id);
+    await cleanup.from("product_part").delete().eq("component_product_id", data.id);
+    await cleanup.from("product_material").delete().eq("product_id", data.id);
+    await cleanup.from("product").delete().eq("id", data.id);
+    redirect(`/?module=add-product&error=${encodeURIComponent(relationshipError)}`);
   }
 
   revalidatePath("/");
@@ -17482,6 +17610,9 @@ export async function ErpRouter({
   ]);
   const accountTypes = toLookup(accountTypeOptions);
   const businessTypes = toLookup(businessTypeOptions);
+  const productRelationshipOptions = activeModule === "add-product"
+    ? await loadOptionalLookup("Product relationships", getProductRelationshipOptions)
+    : [];
   const customerAccountCounts = activeModule === "customers" && !selectedCustomerId
     ? await getCustomerAccountCounts(accountTypeOptions).catch((error) => {
         console.warn("Customer dashboard counts could not be loaded:", error);
@@ -18256,6 +18387,7 @@ export async function ErpRouter({
             designStyleOptions={productDesignStyleOptions}
             error={params.error}
             materialOptions={materialOptions}
+            relationshipOptions={productRelationshipOptions}
             styleOptions={productStyleOptions}
           />
         ) : activeModule === "edit-product-profile" ? (

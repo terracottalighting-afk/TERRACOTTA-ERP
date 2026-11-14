@@ -11,6 +11,7 @@ import { InventoryLocationPicker } from "./inventory-location-picker";
 import { InventoryLocationDrafts } from "./inventory-location-drafts";
 import { InventoryReconciliationGuard } from "./inventory-reconciliation-guard";
 import { ProductClassificationFields } from "./product-classification-fields";
+import type { ProductRelationshipOption } from "./product-relationship-fields";
 import { ProductPricingFields } from "./product-pricing-fields";
 import { ProductFinishFields } from "./product-finish-fields";
 import { ProductHangingFields } from "./product-hanging-fields";
@@ -327,6 +328,7 @@ export function AddProductForm({
   designStyleOptions,
   error,
   materialOptions,
+  relationshipOptions,
   styleOptions,
 }: {
   brandOptions: SelectOption[];
@@ -337,6 +339,7 @@ export function AddProductForm({
   designStyleOptions: DesignStyleOption[];
   error?: string;
   materialOptions: SelectOption[];
+  relationshipOptions: ProductRelationshipOption[];
   styleOptions: StyleSuiteOption[];
 }) {
   const defaultCategoryId = categoryOptions.find((category) => category.name.trim().toLowerCase().startsWith("all indoor fixtures"))?.id ?? "";
@@ -372,7 +375,7 @@ export function AddProductForm({
               Product Name
               <input name="name" required />
             </label>
-            <ProductClassificationFields brands={brandOptions} categories={categoryOptions} subcategories={subcategoryOptions} productTypes={productTypeOptions} designStyles={designStyleOptions} initialCategoryId={defaultCategoryId} suites={styleOptions} />
+            <ProductClassificationFields brands={brandOptions} categories={categoryOptions} subcategories={subcategoryOptions} productTypes={productTypeOptions} designStyles={designStyleOptions} initialCategoryId={defaultCategoryId} relationshipOptions={relationshipOptions} suites={styleOptions} />
             <label>
               Collection / Family
               <input name="collection" />

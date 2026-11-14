@@ -2881,8 +2881,11 @@ input {
 .product-list-table__status { width: 13%; }
 
 .product-list-table__name-cell {
+  max-width: 240px;
+  min-width: 240px;
   overflow-wrap: anywhere;
   white-space: normal;
+  width: 240px;
 }
 
 .inline-select-label {

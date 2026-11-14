@@ -339,6 +339,8 @@ export function AddProductForm({
   materialOptions: SelectOption[];
   styleOptions: StyleSuiteOption[];
 }) {
+  const defaultCategoryId = categoryOptions.find((category) => category.name.trim().toLowerCase().startsWith("all indoor fixtures"))?.id ?? "";
+
   return (
     <section className="dashboard-panel">
       <section className="record-hero">
@@ -370,7 +372,7 @@ export function AddProductForm({
               Product Name
               <input name="name" required />
             </label>
-            <ProductClassificationFields brands={brandOptions} categories={categoryOptions} subcategories={subcategoryOptions} productTypes={productTypeOptions} designStyles={designStyleOptions} suites={styleOptions} />
+            <ProductClassificationFields brands={brandOptions} categories={categoryOptions} subcategories={subcategoryOptions} productTypes={productTypeOptions} designStyles={designStyleOptions} initialCategoryId={defaultCategoryId} suites={styleOptions} />
             <label>
               Collection / Family
               <input name="collection" />

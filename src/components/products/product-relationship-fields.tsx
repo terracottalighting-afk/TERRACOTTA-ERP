@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 export type ProductRelationshipOption = {
   brandName: string;
@@ -12,31 +12,33 @@ export type ProductRelationshipOption = {
 
 export function ProductRelationshipFields({
   currentProductId,
+  initialRelatedProductIds = [],
   products,
+  showRelatedProducts = true,
   showParentProduct,
 }: {
   currentProductId?: string;
+  initialRelatedProductIds?: string[];
   products: ProductRelationshipOption[];
+  showRelatedProducts?: boolean;
   showParentProduct: boolean;
 }) {
   const [query, setQuery] = useState("");
-  const [relatedProductIds, setRelatedProductIds] = useState<Set<string>>(new Set());
+  const [relatedProductIds, setRelatedProductIds] = useState<Set<string>>(
+    new Set(initialRelatedProductIds),
+  );
   const availableProducts = products.filter((product) => product.id !== currentProductId);
   const parentProducts = availableProducts.filter((product) => !product.isPart);
   const normalizedQuery = query.trim().toLowerCase();
-  const matches = useMemo(
-    () =>
-      normalizedQuery
-        ? availableProducts
-            .filter((product) =>
-              `${product.sku} ${product.name} ${product.brandName}`
-                .toLowerCase()
-                .includes(normalizedQuery),
-            )
-            .slice(0, 20)
-        : [],
-    [availableProducts, normalizedQuery],
-  );
+  const matches = normalizedQuery
+    ? availableProducts
+        .filter((product) =>
+          `${product.sku} ${product.name} ${product.brandName}`
+            .toLowerCase()
+            .includes(normalizedQuery),
+        )
+        .slice(0, 20)
+    : [];
   const selectedProducts = availableProducts.filter((product) =>
     relatedProductIds.has(product.id),
   );
@@ -68,7 +70,7 @@ export function ProductRelationshipFields({
         </label>
       ) : null}
 
-      <div className="full-width-field">
+      {showRelatedProducts ? <div className="full-width-field">
         {[...relatedProductIds].map((productId) => (
           <input key={productId} name="related_product_ids" type="hidden" value={productId} />
         ))}
@@ -127,7 +129,7 @@ export function ProductRelationshipFields({
             </div>
           </div>
         ) : null}
-      </div>
+      </div> : null}
     </>
   );
 }

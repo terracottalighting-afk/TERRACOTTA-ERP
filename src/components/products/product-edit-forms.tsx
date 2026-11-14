@@ -195,6 +195,7 @@ type ProductSetupStep =
   | "parts"
   | "documents"
   | "channel"
+  | "related"
   | "vendors"
   | "done";
 
@@ -269,6 +270,13 @@ export function ProductSetupGuide({
         ? `/?module=edit-product-channel-data&product=${productId}&channel_section=catalog${setupSuffix}`
         : undefined,
       label: "Channel Data",
+    },
+    {
+      key: "related",
+      href: productId
+        ? `/?module=edit-product-related-products&product=${productId}${setupSuffix}`
+        : undefined,
+      label: "Related Products",
     },
     {
       key: "vendors",

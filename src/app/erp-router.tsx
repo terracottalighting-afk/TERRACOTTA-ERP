@@ -98,6 +98,7 @@ import { generateImageDisplayName } from "@/lib/product-image-names";
 import { parseHangingRods, type HangingRod } from "@/lib/product-hanging-rods";
 import { normalizeInchLength } from "@/lib/product-hanging-length";
 import { ProductChannelDataForm } from "@/components/products/product-channel-data-form";
+import { ProductRelatedProductsForm } from "@/components/products/product-related-products-form";
 import { isChannelDataSection, parseChannelDataSectionFields, type ProductChannelData } from "@/lib/product-channel-data";
 import { productFinishDetails, type ProductFinishDetail, type ProductFinishRelationRow } from "@/lib/product-finish-details";
 import {
@@ -1404,6 +1405,26 @@ async function getProductRelationshipOptions() {
   });
 }
 
+async function getProductRelatedProductsData(productId: string) {
+  const supabase = createSupabaseUntypedAdminClient();
+  const [productResult, relatedProductsResult] = await Promise.all([
+    supabase.from("product").select("id, sku, name").eq("id", productId).maybeSingle(),
+    supabase
+      .from("product_related_product")
+      .select("related_product_id")
+      .eq("product_id", productId)
+      .order("sort_order", { ascending: true }),
+  ]);
+  if (productResult.error || relatedProductsResult.error) {
+    throw new Error((productResult.error ?? relatedProductsResult.error)?.message ?? "Related Products could not be loaded.");
+  }
+  if (!productResult.data) return null;
+  return {
+    ...productResult.data,
+    relatedProductIds: (relatedProductsResult.data ?? []).map((link) => link.related_product_id),
+  };
+}
+
 async function validateProductTaxonomy(categoryId: string | null, subcategoryId: string | null, typeId: string | null): Promise<string | null> {
   if (!subcategoryId && !typeId) return null;
   if (!categoryId || !subcategoryId) return "Choose a category and subcategory before choosing a product type.";
@@ -1557,6 +1578,72 @@ async function saveNewProductRelationships(
   }
 
   return null;
+}
+
+async function updateProductRelatedProductsAction(formData: FormData) {
+  "use server";
+
+  const productId = String(formData.get("product_id") ?? "").trim();
+  const setupFlow = formData.get("setup_flow") === "product";
+  const editUrl = `/?module=edit-product-related-products&product=${encodeURIComponent(productId)}${setupFlow ? "&setup=product" : ""}`;
+  if (!productId) redirect("/?module=products");
+
+  const relatedProductIds = [
+    ...new Set(
+      formData
+        .getAll("related_product_ids")
+        .map((value) => String(value).trim())
+        .filter(Boolean),
+    ),
+  ];
+  if (relatedProductIds.includes(productId)) {
+    redirect(`${editUrl}&error=${encodeURIComponent("A product cannot be related to itself.")}`);
+  }
+
+  const supabase = createSupabaseUntypedAdminClient();
+  if (relatedProductIds.length) {
+    const { data: products, error: productsError } = await supabase
+      .from("product")
+      .select("id")
+      .in("id", relatedProductIds)
+      .neq("status", "deleted");
+    if (productsError || (products ?? []).length !== relatedProductIds.length) {
+      redirect(`${editUrl}&error=${encodeURIComponent(productsError?.message ?? "One or more Related Products are unavailable.")}`);
+    }
+  }
+
+  const { data: existingLinks, error: existingError } = await supabase
+    .from("product_related_product")
+    .select("product_id, related_product_id, sort_order")
+    .eq("product_id", productId);
+  if (existingError) redirect(`${editUrl}&error=${encodeURIComponent(existingError.message)}`);
+
+  const { error: deleteError } = await supabase
+    .from("product_related_product")
+    .delete()
+    .eq("product_id", productId);
+  if (deleteError) redirect(`${editUrl}&error=${encodeURIComponent(deleteError.message)}`);
+
+  if (relatedProductIds.length) {
+    const { error: insertError } = await supabase.from("product_related_product").insert(
+      relatedProductIds.map((relatedProductId, sortOrder) => ({
+        product_id: productId,
+        related_product_id: relatedProductId,
+        sort_order: sortOrder,
+      })),
+    );
+    if (insertError) {
+      if (existingLinks?.length) await supabase.from("product_related_product").insert(existingLinks);
+      redirect(`${editUrl}&error=${encodeURIComponent(insertError.message)}`);
+    }
+  }
+
+  revalidatePath("/");
+  redirect(
+    setupFlow
+      ? `/?module=edit-product-vendors&product=${encodeURIComponent(productId)}&vendor_action=add&setup=product`
+      : `/?module=products&product=${encodeURIComponent(productId)}`,
+  );
 }
 
 async function getWarehouseOptions() {
@@ -8588,7 +8675,7 @@ async function updateProductChannelDataAction(formData: FormData) {
   redirect(setupFlow
     ? isChannelDataSection(nextSection)
       ? `/?module=edit-product-channel-data&product=${encodeURIComponent(productId)}&channel_section=${nextSection}&setup=product`
-      : `/?module=edit-product-vendors&product=${encodeURIComponent(productId)}&vendor_action=add&setup=product`
+      : `/?module=edit-product-related-products&product=${encodeURIComponent(productId)}&setup=product`
     : `/?module=products&product=${encodeURIComponent(productId)}&product_tab=channel`);
 }
 
@@ -17610,7 +17697,7 @@ export async function ErpRouter({
   ]);
   const accountTypes = toLookup(accountTypeOptions);
   const businessTypes = toLookup(businessTypeOptions);
-  const productRelationshipOptions = activeModule === "add-product"
+  const productRelationshipOptions = ["add-product", "edit-product-related-products"].includes(activeModule)
     ? await loadOptionalLookup("Product relationships", getProductRelationshipOptions)
     : [];
   const customerAccountCounts = activeModule === "customers" && !selectedCustomerId
@@ -17671,6 +17758,7 @@ export async function ErpRouter({
     "edit-product-profile": "Edit Product Profile",
     "edit-product-specs": "Edit Product Specs",
     "edit-product-channel-data": "Edit Channel Data",
+    "edit-product-related-products": "Related Products",
     inventory: "Warehouse Dashboard",
     warehouse: "Warehouse Dashboard",
     "warehouse-receive": "Receive Container",
@@ -18432,6 +18520,15 @@ export async function ErpRouter({
             sectionKey={params.channel_section}
             setupFlow={params.setup === "product"}
             saveAction={updateProductChannelDataAction}
+          />
+        ) : activeModule === "edit-product-related-products" ? (
+          <ProductRelatedProductsForm
+            error={params.error}
+            loadProduct={getProductRelatedProductsData}
+            productId={params.product}
+            productOptions={productRelationshipOptions}
+            saveAction={updateProductRelatedProductsAction}
+            setupFlow={params.setup === "product"}
           />
         ) : activeModule === "edit-product-documents" ? (
           <ProductSetupDocuments

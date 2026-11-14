@@ -122,10 +122,10 @@ export async function ProductChannelDataForm({ productId, sectionKey, setupFlow 
       </fieldset>
       <div className="form-actions">
         <button className="primary-action" disabled={!product.channelDataAvailable} name={setupFlow ? "channel_next_section" : undefined} type="submit" value={nextGroup?.key ?? ""}>
-          {setupFlow ? nextGroup ? `Save and Continue to ${nextGroup.title}` : "Save and Continue to Vendors" : `Save ${group.title}`}
+          {setupFlow ? nextGroup ? `Save and Continue to ${nextGroup.title}` : "Save and Continue to Related Products" : `Save ${group.title}`}
         </button>
         <Link className="secondary-action secondary-action--light" href={returnHref}>Cancel</Link>
-        {setupFlow ? <Link className="secondary-action secondary-action--light" href={`/?module=edit-product-vendors&product=${product.id}&vendor_action=add&setup=product`}>Skip to Vendors</Link> : null}
+        {setupFlow ? <Link className="secondary-action secondary-action--light" href={`/?module=edit-product-related-products&product=${product.id}&setup=product`}>Skip to Related Products</Link> : null}
       </div>
     </form>
   </section>;

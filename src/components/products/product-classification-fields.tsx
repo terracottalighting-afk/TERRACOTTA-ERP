@@ -128,6 +128,7 @@ export function ProductClassificationFields({
       {relationshipOptions ? (
         <ProductRelationshipFields
           products={relationshipOptions}
+          showRelatedProducts={false}
           showParentProduct={isPartSubcategory}
         />
       ) : null}

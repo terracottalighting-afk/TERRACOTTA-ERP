@@ -531,7 +531,7 @@ export function ProductDetailDashboard({
               </div>
               <dl className="detail-list">
                 <div>
-                  <dt>Mounting Type</dt>
+                  <dt>Suspension Type</dt>
                   <dd>{product.hangingConfig?.mounting_type ?? "Not set"}</dd>
                 </div>
                 <div>
@@ -567,8 +567,8 @@ export function ProductDetailDashboard({
                   <dd>{legacyCanopy ? `${legacyCanopy.dimensions}${canopySpec?.unit ? ` ${canopySpec.unit}` : ""}` : "Not set"}</dd>
                 </div>
                 <div>
-                  <dt>Suspension System</dt>
-                  <dd>{specValue("suspension system", "suspension type")}</dd>
+                  <dt>Mounting Type</dt>
+                  <dd>{specValue("mounting type", "suspension system", "suspension type")}</dd>
                 </div>
                 <div>
                   <dt>Hanging Notes</dt>

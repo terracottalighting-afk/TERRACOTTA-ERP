@@ -1997,8 +1997,8 @@ export async function EditProductSpecsForm({
         },
         {
           key: "suspension_system",
-          label: "Suspension System",
-          names: ["suspension system", "suspension type"],
+          label: "Mounting Type",
+          names: ["mounting type", "suspension system", "suspension type"],
           showUnit: false,
         },
       ],

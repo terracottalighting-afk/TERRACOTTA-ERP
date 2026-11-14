@@ -27,7 +27,7 @@ export function ProductHangingFields({ initialMountingType, initialDownrodInclud
   const [nextId, setNextId] = useState(Math.max(rods.length, 1) + 1);
 
   return <>
-    <label>Mounting Type
+    <label>Suspension Type
       <select name="hanging_mounting_type" value={mountingType} onChange={(event) => {
         if (event.target.value === "Rod Hung" && mountingType !== "Rod Hung") setDownrodIncluded("yes");
         setMountingType(event.target.value);

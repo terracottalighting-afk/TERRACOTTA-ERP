@@ -281,7 +281,7 @@ export function ProductDetailDashboard({
   const legacyCanopy = canopySpec ? canopyParts(canopySpec.attribute_name, canopySpec.attribute_value) : null;
 
   return (
-    <section className="dashboard-panel">
+    <section className="dashboard-panel product-detail-dashboard">
       <section className="record-hero">
         <div className="product-hero-content">
           <Link className="subtle-link" href="/?module=products">

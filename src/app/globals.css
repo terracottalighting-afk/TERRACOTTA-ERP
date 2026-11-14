@@ -706,6 +706,10 @@ input {
   min-width: 0;
 }
 
+.product-detail-dashboard {
+  align-content: start;
+}
+
 .list-header-panel {
   align-items: center;
   display: flex;

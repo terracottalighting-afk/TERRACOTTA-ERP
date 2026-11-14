@@ -17,6 +17,7 @@ type SurfaceProcess = { id: string; finish_subcategory_id: string; process_code:
 type Finish = { id: string; finish_name: string; finish_surface_process_id: string | null; description: string | null; is_active: boolean };
 type Material = { id: string; material_name: string; description: string | null; is_active: boolean };
 type RecordItem = Brand | Category | Subcategory | ProductType | Suite | Style | FinishCategory | FinishSubcategory | SurfaceProcess | Finish | Material;
+type RecordGroup = { id: string; label: string | null; context: string | null; records: RecordItem[] };
 
 const settingLabels: Record<SettingType, string> = {
   brand: "Brands", category: "Product Categories", subcategory: "Subcategories", product_type: "Product Types", finish_category: "Finish Categories", finish_subcategory: "Finish Subcategories", surface_process: "Surface Processes", finish: "Finishes", material: "Materials", style: "Styles", suite: "Signature Suites",
@@ -38,6 +39,7 @@ export function ProductSettingsManager({ assignStyleAction, brands, categories, 
   const allRecords = recordsFor(settingType, { brands, categories, subcategories, productTypes, finishCategories, finishSubcategories, surfaceProcesses, finishes, materials, styles, suites });
   const records = settingType === "suite" || settingType === "style" ? allRecords.filter((record) => (record as Suite | Style).brand_id === selectedBrandId) : allRecords;
   const visibleRecords = records.filter((record) => record.is_active !== showDeactivated);
+  const recordGroups = groupProductHierarchyRecords(settingType, visibleRecords, categories, subcategories);
   const activeCount = records.filter((record) => record.is_active).length;
   const deactivatedCount = records.length - activeCount;
   const editingRecord = records.find((record) => record.id === editingId) ?? null;
@@ -64,18 +66,21 @@ export function ProductSettingsManager({ assignStyleAction, brands, categories, 
     </div></div>
     {error ? <p className="form-error">{decodeURIComponent(error)}</p> : null}
     {showEditor && !showDeactivated && !(settingType === "style" && editingId) ? <ProductSettingEditor brands={brands.filter((brand) => brand.is_active)} categories={categories} subcategories={subcategories} finishCategories={finishCategories} finishSubcategories={finishSubcategories} surfaceProcesses={surfaceProcesses} initialBrandId={selectedBrandId} onCancel={closeEditor} record={editingRecord} saveAction={saveAction} settingType={settingType} suites={suites.filter((suite) => suite.is_active)} /> : null}
-    <div className="table-wrap"><table className="data-table"><thead><tr><th>Code</th><th>Name</th><th>Details</th><th>Status</th><th>Actions</th></tr></thead><tbody>{visibleRecords.map((record) => {
-      const suite = settingType === "suite" ? record as Suite : null;
-      const isExpanded = suite?.id === expandedSuiteId;
-      const isAddingSubstyle = suite?.id === addingSubstyleForSuiteId;
-      const isSelectedStyle = settingType === "style" && editingId === record.id;
-      const isSelectedSuite = Boolean(suite && isExpanded);
-      return <Fragment key={record.id}><ConfigurationRow brands={brands} categories={categories} subcategories={subcategories} finishCategories={finishCategories} finishSubcategories={finishSubcategories} surfaceProcesses={surfaceProcesses} expanded={isExpanded} onAddSubstyle={suite?.is_active ? () => { setAddingSubstyleForSuiteId(suite.id); setExpandedSuiteId(suite.id); } : undefined} onDeactivate={() => setPendingDeactivate({ id: record.id, label: recordName(settingType, record) })} onEdit={() => { if (suite) setExpandedSuiteId(suite.id); openEditor(settingType, record.id); }} onSelect={settingType === "style" ? () => openEditor("style", record.id) : undefined} onToggle={suite ? () => setExpandedSuiteId(isExpanded ? null : suite.id) : undefined} record={record} selected={isSelectedStyle || isSelectedSuite} settingType={settingType} styles={styles} suites={suites} />
-        {isSelectedStyle && showEditor ? <tr className="product-setting-editor-row"><td colSpan={5}><ProductSettingEditor brands={brands.filter((brand) => brand.is_active)} categories={categories} subcategories={subcategories} finishCategories={finishCategories} finishSubcategories={finishSubcategories} surfaceProcesses={surfaceProcesses} initialBrandId={selectedBrandId} onCancel={closeEditor} record={record} saveAction={saveAction} settingType="style" suites={suites.filter((suite) => suite.is_active)} /></td></tr> : null}
-        {suite && isExpanded ? <SuiteSubstylesRow styles={styles.filter((style) => style.signature_suite_id === suite.id)} /> : null}
-        {suite && isAddingSubstyle ? <AssignSubstyleRow assignAction={assignStyleAction} onCancel={() => setAddingSubstyleForSuiteId(null)} styles={styles.filter((style) => style.is_active && style.brand_id === suite.brand_id && !style.signature_suite_id)} suite={suite} /> : null}
-      </Fragment>;
-    })}{visibleRecords.length === 0 ? <tr><td colSpan={5}>No {showDeactivated ? "deactivated" : "active"} {settingLabels[settingType].toLowerCase()} have been configured.</td></tr> : null}</tbody></table></div>
+    <div className="table-wrap"><table className="data-table"><thead><tr><th>Code</th><th>Name</th><th>Details</th><th>Status</th><th>Actions</th></tr></thead><tbody>{recordGroups.map((group) => <Fragment key={group.id}>
+      {group.label ? <tr className="product-setting-group-row"><td colSpan={5}><div className="product-setting-group-heading"><div><span>{settingType === "subcategory" ? "Product Category" : "Product Subcategory"}</span><strong>{group.label}</strong>{group.context ? <small>{group.context}</small> : null}</div><b>{group.records.length} {group.records.length === 1 ? "item" : "items"}</b></div></td></tr> : null}
+      {group.records.map((record) => {
+        const suite = settingType === "suite" ? record as Suite : null;
+        const isExpanded = suite?.id === expandedSuiteId;
+        const isAddingSubstyle = suite?.id === addingSubstyleForSuiteId;
+        const isSelectedStyle = settingType === "style" && editingId === record.id;
+        const isSelectedSuite = Boolean(suite && isExpanded);
+        return <Fragment key={record.id}><ConfigurationRow brands={brands} categories={categories} subcategories={subcategories} finishCategories={finishCategories} finishSubcategories={finishSubcategories} surfaceProcesses={surfaceProcesses} expanded={isExpanded} onAddSubstyle={suite?.is_active ? () => { setAddingSubstyleForSuiteId(suite.id); setExpandedSuiteId(suite.id); } : undefined} onDeactivate={() => setPendingDeactivate({ id: record.id, label: recordName(settingType, record) })} onEdit={() => { if (suite) setExpandedSuiteId(suite.id); openEditor(settingType, record.id); }} onSelect={settingType === "style" ? () => openEditor("style", record.id) : undefined} onToggle={suite ? () => setExpandedSuiteId(isExpanded ? null : suite.id) : undefined} record={record} selected={isSelectedStyle || isSelectedSuite} settingType={settingType} styles={styles} suites={suites} />
+          {isSelectedStyle && showEditor ? <tr className="product-setting-editor-row"><td colSpan={5}><ProductSettingEditor brands={brands.filter((brand) => brand.is_active)} categories={categories} subcategories={subcategories} finishCategories={finishCategories} finishSubcategories={finishSubcategories} surfaceProcesses={surfaceProcesses} initialBrandId={selectedBrandId} onCancel={closeEditor} record={record} saveAction={saveAction} settingType="style" suites={suites.filter((suite) => suite.is_active)} /></td></tr> : null}
+          {suite && isExpanded ? <SuiteSubstylesRow styles={styles.filter((style) => style.signature_suite_id === suite.id)} /> : null}
+          {suite && isAddingSubstyle ? <AssignSubstyleRow assignAction={assignStyleAction} onCancel={() => setAddingSubstyleForSuiteId(null)} styles={styles.filter((style) => style.is_active && style.brand_id === suite.brand_id && !style.signature_suite_id)} suite={suite} /> : null}
+        </Fragment>;
+      })}
+    </Fragment>)}{visibleRecords.length === 0 ? <tr><td colSpan={5}>No {showDeactivated ? "deactivated" : "active"} {settingLabels[settingType].toLowerCase()} have been configured.</td></tr> : null}</tbody></table></div>
     {pendingDeactivate ? <dialog className="confirmation-dialog" open><form action={deactivateAction}><h3>Deactivate {settingSingularLabels[settingType]}</h3><p>Are you sure you want to deactivate <strong>{pendingDeactivate.label}</strong>?</p><ul><li>This value will no longer be available for future product setup.</li><li>Existing products and historical transactions retain their current value.</li><li>This action does not delete any data.</li></ul><input name="configuration_type" type="hidden" value={settingType} /><input name="configuration_id" type="hidden" value={pendingDeactivate.id} /><div className="form-actions"><button className="danger-action" type="submit">Confirm Deactivation</button><button className="secondary-action secondary-action--light" onClick={() => setPendingDeactivate(null)} type="button">Cancel</button></div></form></dialog> : null}
   </section>;
 }
@@ -116,6 +121,34 @@ function AssignSubstyleRow({ assignAction, onCancel, styles, suite }: { assignAc
 
 function recordsFor(type: SettingType, data: { brands: Brand[]; categories: Category[]; subcategories: Subcategory[]; productTypes: ProductType[]; finishCategories: FinishCategory[]; finishSubcategories: FinishSubcategory[]; surfaceProcesses: SurfaceProcess[]; finishes: Finish[]; materials: Material[]; styles: Style[]; suites: Suite[] }): RecordItem[] {
   return type === "brand" ? data.brands : type === "category" ? data.categories : type === "subcategory" ? data.subcategories : type === "product_type" ? data.productTypes : type === "finish_category" ? data.finishCategories : type === "finish_subcategory" ? data.finishSubcategories : type === "surface_process" ? data.surfaceProcesses : type === "style" ? data.styles : type === "suite" ? data.suites : type === "material" ? data.materials : data.finishes;
+}
+
+function groupProductHierarchyRecords(type: SettingType, records: RecordItem[], categories: Category[], subcategories: Subcategory[]): RecordGroup[] {
+  if (type !== "subcategory" && type !== "product_type") return [{ id: "all", label: null, context: null, records }];
+
+  const groups = new Map<string, RecordGroup>();
+  records.forEach((record) => {
+    const subcategory = type === "product_type" ? subcategories.find((item) => item.id === (record as ProductType).product_subcategory_id) : null;
+    const categoryId = type === "subcategory" ? (record as Subcategory).product_category_id : subcategory?.product_category_id;
+    const category = categories.find((item) => item.id === categoryId);
+    const parentId = type === "subcategory" ? category?.id : subcategory?.id;
+    const id = parentId ?? "unassigned";
+    const existing = groups.get(id);
+    if (existing) {
+      existing.records.push(record);
+      return;
+    }
+    groups.set(id, {
+      id,
+      label: type === "subcategory" ? category?.name ?? "Category unavailable" : subcategory?.name ?? "Subcategory unavailable",
+      context: type === "product_type" && category ? category.name : null,
+      records: [record],
+    });
+  });
+
+  return Array.from(groups.values())
+    .map((group) => ({ ...group, records: [...group.records].sort((left, right) => recordName(type, left).localeCompare(recordName(type, right))) }))
+    .sort((left, right) => (left.label ?? "").localeCompare(right.label ?? ""));
 }
 
 function recordName(settingType: SettingType, record: RecordItem | null) {

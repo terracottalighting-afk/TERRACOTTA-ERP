@@ -4468,6 +4468,47 @@ dd {
   color: var(--foreground);
 }
 
+.product-setting-group-row td {
+  background: color-mix(in srgb, var(--accent) 9%, var(--panel));
+  border-bottom-color: color-mix(in srgb, var(--accent) 28%, var(--line));
+  border-top: 2px solid color-mix(in srgb, var(--accent) 42%, var(--line));
+  padding: 11px 18px;
+}
+
+.product-setting-group-heading {
+  align-items: center;
+  display: flex;
+  gap: 18px;
+  justify-content: space-between;
+}
+
+.product-setting-group-heading > div {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.product-setting-group-heading span {
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.product-setting-group-heading strong {
+  color: var(--foreground);
+  font-size: 16px;
+}
+
+.product-setting-group-heading small,
+.product-setting-group-heading b {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .suite-row--expandable {
   cursor: pointer;
 }

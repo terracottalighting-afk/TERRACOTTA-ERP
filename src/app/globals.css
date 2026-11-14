@@ -4471,10 +4471,22 @@ dd {
 .product-settings-table .product-setting-parent-cell {
   background: color-mix(in srgb, var(--accent) 8%, var(--panel));
   border-right: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
-  min-width: 210px;
+  box-sizing: border-box;
+  max-width: 230px;
+  min-width: 230px;
+  overflow-wrap: anywhere;
   padding: 17px 18px;
   vertical-align: top;
-  width: 20%;
+  white-space: normal;
+  width: 230px;
+}
+
+.product-settings-table--grouped th:first-child {
+  box-sizing: border-box;
+  max-width: 230px;
+  min-width: 230px;
+  white-space: normal;
+  width: 230px;
 }
 
 .product-setting-parent-cell strong {

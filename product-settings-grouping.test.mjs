@@ -20,5 +20,8 @@ test("product taxonomy settings are grouped by their direct parent", () => {
   assert.match(settings, /"Subcategory Code"/);
   assert.match(settings, /"Product Type Code"/);
   assert.match(styles, /\.product-settings-table \.product-setting-parent-cell/);
+  assert.match(styles, /max-width: 230px/);
+  assert.match(styles, /overflow-wrap: anywhere/);
+  assert.match(styles, /white-space: normal/);
   assert.match(styles, /\.product-settings-table \.product-setting-group-spacer td/);
 });

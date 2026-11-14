@@ -149,7 +149,7 @@ export function ProductListRows({ products }: { products: ProductListRow[] }) {
                   {product.sku}
                 </Link>
               </td>
-              <td>{product.name}</td>
+              <td className="product-list-table__name-cell">{product.name}</td>
               <td>{product.brand_name}</td>
               <td>{product.subcategory_name ?? "Not set"}</td>
               <td>{label(product.customer_eligibility_tag)}</td>

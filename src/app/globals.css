@@ -2871,7 +2871,7 @@ input {
 
 .product-list-table__parts { width: 4%; }
 .product-list-table__sku { width: 11%; }
-.product-list-table__name { width: 24%; }
+.product-list-table__name { width: 300px; }
 .product-list-table__brand { width: 12%; }
 .product-list-table__category { width: 8%; }
 .product-list-table__eligibility { width: 7%; }
@@ -2879,6 +2879,11 @@ input {
 .product-list-table__eta { width: 6%; }
 .product-list-table__price { width: 8%; }
 .product-list-table__status { width: 13%; }
+
+.product-list-table__name-cell {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 
 .inline-select-label {
   align-items: center;

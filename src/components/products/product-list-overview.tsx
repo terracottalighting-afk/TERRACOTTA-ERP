@@ -550,7 +550,7 @@ export function ProductListOverview({
               <tr>
                 <th className="expand-column">Parts</th>
                 <th>SKU</th>
-                <th>Name</th>
+                <th className="product-list-table__name-cell">Name</th>
                 <th>Brand</th>
                 <th>Category</th>
                 <th>Eligibility</th>

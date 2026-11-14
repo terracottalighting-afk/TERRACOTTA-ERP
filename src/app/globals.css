@@ -2871,7 +2871,7 @@ input {
 
 .product-list-table__parts { width: 4%; }
 .product-list-table__sku { width: 11%; }
-.product-list-table__name { width: 300px; }
+.product-list-table__name { width: 240px; }
 .product-list-table__brand { width: 12%; }
 .product-list-table__category { width: 8%; }
 .product-list-table__eligibility { width: 7%; }

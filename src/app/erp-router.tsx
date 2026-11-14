@@ -11555,7 +11555,7 @@ async function searchProducts(
     componentProductIds.length
       ? await createSupabaseUntypedAdminClient()
           .from("product")
-          .select("id, sku, name, status, sellability_status, product_type:product_type_id(name)")
+          .select("id, sku, name, status, sellability_status, product_type(name)")
           .in("id", componentProductIds)
       : { data: [], error: null };
 
@@ -11742,7 +11742,7 @@ async function searchProductParts(
   let request = createSupabaseUntypedAdminClient()
     .from("product")
     .select(
-      "id, sku, name, status, sellability_status, default_price, brand(name), product_type:product_type_id(name)",
+      "id, sku, name, status, sellability_status, default_price, brand(name), product_type(name)",
       { count: "exact" },
     )
     .in("product_subcategory_id", partSubcategoryIds)
@@ -12163,7 +12163,7 @@ async function getProductDetail(
     relatedProductIds.length
       ? createSupabaseUntypedAdminClient()
           .from("product")
-          .select("id, sku, name, status, sellability_status, product_type:product_type_id(name)")
+          .select("id, sku, name, status, sellability_status, product_type(name)")
           .in("id", relatedProductIds)
       : Promise.resolve({ data: [], error: null }),
     componentIds.length
@@ -13364,7 +13364,7 @@ async function getOrderEntryData(customerId: string) {
   const partProductRequest = partSubcategoryIds.length
     ? createSupabaseUntypedAdminClient()
         .from("product")
-        .select("id, sku, name, default_price, brand(name), product_type:product_type_id(name)")
+        .select("id, sku, name, default_price, brand(name), product_type(name)")
         .eq("status", "active")
         .eq("sellability_status", "sellable")
         .in("product_subcategory_id", partSubcategoryIds)

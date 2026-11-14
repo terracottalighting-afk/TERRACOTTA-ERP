@@ -925,6 +925,48 @@ export async function EditProductPartsForm({
           )}
         </fieldset>
 
+        {product && activeAction === "add" ? (
+          <fieldset>
+            <legend>Previously Added Parts</legend>
+            {product.parts.length > 0 ? (
+              <div className="table-wrap">
+                <table className="editable-table">
+                  <thead>
+                    <tr>
+                      <th>Part SKU</th>
+                      <th>Part Name</th>
+                      <th>Product Type</th>
+                      <th>Required</th>
+                      <th>Sellable Inventory</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {product.parts.map((part) => (
+                      <tr key={part.id}>
+                        <td><strong>{part.component_sku}</strong></td>
+                        <td>{part.part_name ?? part.component_name}</td>
+                        <td>{part.product_type_name ?? "Not set"}</td>
+                        <td>{part.is_required ? "Yes" : "No"}</td>
+                        <td>
+                          {numberFormatter.format(
+                            Number(part.sellable_quantity ?? 0),
+                          )}
+                        </td>
+                        <td>{label(part.component_status)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="fieldset-note">
+                No parts have been added to this product yet.
+              </p>
+            )}
+          </fieldset>
+        ) : null}
+
         {product && activeAction !== "add" ? (
           <>
             <fieldset>

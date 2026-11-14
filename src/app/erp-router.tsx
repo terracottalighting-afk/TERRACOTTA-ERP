@@ -9914,6 +9914,10 @@ async function updateProductPartsAction(formData: FormData) {
     .getAll("new_part_images")
     .filter((file): file is File => file instanceof File && file.size > 0);
 
+  if (!newPartProductName) {
+    redirectWithError("Part name is required.");
+  }
+
   if (newPartProductName) {
     if (!newPartProductTypeId) {
       redirectWithError("Choose a Product Type under the Fixture Part subcategory.");
@@ -10148,7 +10152,7 @@ async function updateProductPartsAction(formData: FormData) {
 
   redirect(
     setupFlow
-      ? `/?module=edit-product-documents&product=${productId}&setup=product`
+      ? `/?module=edit-product-parts&product=${productId}&part_action=add&setup=product&notice=${encodeURIComponent(`Part ${newPartProductName} saved. You can add another part.`)}`
       : `/?module=products&product=${productId}&product_tab=parts`,
   );
 }
@@ -18597,6 +18601,7 @@ export async function ErpRouter({
           <EditProductPartsForm
             error={params.error}
             loadProduct={getProductDetail}
+            notice={params.notice}
             partAction={params.part_action}
             productId={params.product}
             selectedParts={params.selected_parts}

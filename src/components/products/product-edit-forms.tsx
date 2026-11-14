@@ -767,6 +767,7 @@ export async function EditProductImagesForm({
 
 export async function EditProductPartsForm({
   error,
+  notice,
   partAction,
   productId,
   selectedParts,
@@ -776,6 +777,7 @@ export async function EditProductPartsForm({
   updateProductPartsAction,
 }: {
   error?: string;
+  notice?: string;
   partAction?: string;
   productId?: string;
   selectedParts?: string;
@@ -884,6 +886,9 @@ export async function EditProductPartsForm({
 
       {error ? (
         <div className="form-alert">{decodeURIComponent(error)}</div>
+      ) : null}
+      {notice ? (
+        <div className="form-notice" role="status">{decodeURIComponent(notice)}</div>
       ) : null}
       {setupFlow && product ? (
         <ProductSetupGuide currentStep="parts" productId={product.id} />
@@ -1004,6 +1009,7 @@ export async function EditProductPartsForm({
                 <input
                   name="new_part_product_name"
                   placeholder="Example: H23107 Glass Shade"
+                  required
                 />
               </label>
               <label>

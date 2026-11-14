@@ -18563,6 +18563,7 @@ export async function ErpRouter({
             error={params.error}
             loadProduct={getProductDetail}
             productId={params.product}
+            setupFlow={params.setup === "product"}
             uploadAction={uploadProductDocumentAction}
           />
         ) : activeModule === "edit-product-boxes" ? (

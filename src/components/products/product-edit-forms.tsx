@@ -320,6 +320,34 @@ export function ProductSetupGuide({
   );
 }
 
+export function ProductEditNavigation({
+  activeTab,
+  currentStep,
+  productId,
+  setupFlow = false,
+}: {
+  activeTab: string;
+  currentStep: ProductSetupStep;
+  productId: string;
+  setupFlow?: boolean;
+}) {
+  return setupFlow ? (
+    <ProductSetupGuide currentStep={currentStep} productId={productId} />
+  ) : (
+    <nav className="tab-nav" aria-label="Product detail tabs">
+      {PRODUCT_DETAIL_TABS.map((tab) => (
+        <Link
+          aria-current={tab.key === activeTab ? "page" : undefined}
+          href={`/?module=products&product=${productId}&product_tab=${tab.key}`}
+          key={tab.key}
+        >
+          {tab.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
 export function AddProductForm({
   brandOptions,
   categoryOptions,
@@ -883,8 +911,13 @@ export async function EditProductPartsForm({
       {notice ? (
         <div className="form-notice" role="status">{decodeURIComponent(notice)}</div>
       ) : null}
-      {setupFlow && product ? (
-        <ProductSetupGuide currentStep="parts" productId={product.id} />
+      {product ? (
+        <ProductEditNavigation
+          activeTab="parts"
+          currentStep="parts"
+          productId={product.id}
+          setupFlow={setupFlow}
+        />
       ) : null}
 
       <form action={updateProductPartsAction} className="customer-form">
@@ -1345,9 +1378,12 @@ export async function EditProductVendorsForm({
       {error ? (
         <div className="form-alert">{decodeURIComponent(error)}</div>
       ) : null}
-      {setupFlow ? (
-        <ProductSetupGuide currentStep="vendors" productId={product.id} />
-      ) : null}
+      <ProductEditNavigation
+        activeTab="vendors"
+        currentStep="vendors"
+        productId={product.id}
+        setupFlow={setupFlow}
+      />
       <form action={updateProductVendorsAction} className="customer-form">
         <input name="product_id" type="hidden" value={product.id} />
         <input name="vendor_action" type="hidden" value={action} />
@@ -1686,9 +1722,12 @@ export async function EditProductProfileForm({
       {error ? (
         <div className="form-alert">{decodeURIComponent(error)}</div>
       ) : null}
-      {setupFlow ? (
-        <ProductSetupGuide currentStep="profile" productId={product.id} />
-      ) : null}
+      <ProductEditNavigation
+        activeTab="profile"
+        currentStep="profile"
+        productId={product.id}
+        setupFlow={setupFlow}
+      />
 
       <form action={updateProductProfileAction} className="customer-form">
         <input name="product_id" type="hidden" value={product.id} />
@@ -1881,7 +1920,12 @@ export async function EditProductPricingForm({ error, finishOptions, loadProduct
   return <section className="dashboard-panel">
     <section className="record-hero"><div><Link className="subtle-link" href={`/?module=products&product=${product.id}&product_tab=profile`}>Product Profile</Link><div className="record-title-row"><h2>Edit Pricing / Finish</h2></div><p>{product.sku} / {product.name}</p></div></section>
     {error ? <div className="form-alert">{decodeURIComponent(error)}</div> : null}
-    {setupFlow ? <ProductSetupGuide currentStep="pricing" productId={product.id} /> : null}
+    <ProductEditNavigation
+      activeTab="profile"
+      currentStep="pricing"
+      productId={product.id}
+      setupFlow={setupFlow}
+    />
     <form action={saveAction} className="customer-form">
       <input name="product_id" type="hidden" value={product.id} />
       {setupFlow ? <input name="setup_flow" type="hidden" value="product" /> : null}
@@ -2576,9 +2620,12 @@ export async function EditProductBoxesForm({
       {error ? (
         <div className="form-alert">{decodeURIComponent(error)}</div>
       ) : null}
-      {setupFlow ? (
-        <ProductSetupGuide currentStep="packing" productId={product.id} />
-      ) : null}
+      <ProductEditNavigation
+        activeTab="packing"
+        currentStep="packing"
+        productId={product.id}
+        setupFlow={setupFlow}
+      />
 
       <form action={updateProductBoxesAction} className="customer-form">
         <input name="product_id" type="hidden" value={product.id} />
@@ -2753,9 +2800,12 @@ export async function AddProductBoxForm({
       {error ? (
         <div className="form-alert">{decodeURIComponent(error)}</div>
       ) : null}
-      {setupFlow ? (
-        <ProductSetupGuide currentStep="packing" productId={product.id} />
-      ) : null}
+      <ProductEditNavigation
+        activeTab="packing"
+        currentStep="packing"
+        productId={product.id}
+        setupFlow={setupFlow}
+      />
 
       <form action={addProductBoxAction} className="customer-form">
         <input name="product_id" type="hidden" value={product.id} />
@@ -2879,8 +2929,13 @@ export async function EditProductInventoryForm({
       {error ? (
         <div className="form-alert">{decodeURIComponent(error)}</div>
       ) : null}
-      {setupFlow && !returnToPart ? (
-        <ProductSetupGuide currentStep="inventory" productId={product.id} />
+      {!returnToPart ? (
+        <ProductEditNavigation
+          activeTab="inventory"
+          currentStep="inventory"
+          productId={product.id}
+          setupFlow={setupFlow}
+        />
       ) : null}
 
       {unassignedBalances.length > 0 ? (

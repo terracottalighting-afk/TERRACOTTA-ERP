@@ -43,6 +43,18 @@ test("every Channel Data editor includes product and section navigation", () => 
   assert.match(form, /module=edit-product-channel-data&product=/);
 });
 
+test("product main-tab editors share product navigation", () => {
+  const editForms = read("src/components/products/product-edit-forms.tsx");
+  const documents = read("src/components/products/product-setup-documents.tsx");
+
+  assert.match(editForms, /export function ProductEditNavigation/);
+  for (const activeTab of ["profile", "packing", "inventory", "parts", "vendors"]) {
+    assert.match(editForms, new RegExp(`activeTab="${activeTab}"`));
+  }
+  assert.match(documents, /activeTab="documents"/);
+  assert.match(documents, /setupFlow=\{setupFlow\}/);
+});
+
 test("lists original image filenames with the primary stock image first", () => {
   assert.deepEqual(channelImageFileNames([
     { image_category: "stock", is_default_thumbnail: false, original_file_name: "stock-side.jpg" },

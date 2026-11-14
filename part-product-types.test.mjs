@@ -13,9 +13,11 @@ test("part workflows use Fixture Part Product Types instead of Part Roles", () =
 
   assert.doesNotMatch(settings, /Part Roles|part_role/);
   assert.match(partForm, /name="new_part_product_type_id"/);
+  assert.match(partForm, /name\.ilike\.Part/);
   assert.doesNotMatch(partForm, /name="new_part_role"|name="part_role"/);
   assert.match(router, /product_type_id: newPartProductType!\.id/);
   assert.match(router, /product_subcategory_id: activePartSubcategory\.id/);
+  assert.match(router, /\["fixture part", "part", "parts"\]/);
   assert.doesNotMatch(router, /part_role: optionalText|part_role: newPartRole/);
   assert.match(orderForm, /productTypeName/);
   assert.match(migration, /having count\(distinct product_type_id\) = 1/i);

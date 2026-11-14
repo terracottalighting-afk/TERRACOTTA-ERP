@@ -9926,8 +9926,8 @@ async function updateProductPartsAction(formData: FormData) {
     const partSubcategory = Array.isArray(newPartProductType?.product_subcategory)
       ? newPartProductType.product_subcategory[0]
       : newPartProductType?.product_subcategory;
-    const isFixturePart = ["fixture part", "parts"].includes(partSubcategory?.name?.toLowerCase() ?? "")
-      || ["fixture-part", "parts"].includes(partSubcategory?.subcategory_code?.toLowerCase() ?? "");
+    const isFixturePart = ["fixture part", "part", "parts"].includes(partSubcategory?.name?.toLowerCase() ?? "")
+      || ["fixture-part", "part", "parts"].includes(partSubcategory?.subcategory_code?.toLowerCase() ?? "");
     if (newPartProductTypeError || !newPartProductType?.is_active || !partSubcategory?.is_active || !isFixturePart) {
       redirectWithError(newPartProductTypeError?.message ?? "Choose an active Product Type under the Fixture Part subcategory.");
     }
@@ -11896,7 +11896,7 @@ async function searchProductParts(
       .from("product_subcategory")
       .select("id")
       .eq("is_active", true)
-      .or("name.ilike.Fixture Part,name.ilike.Parts,subcategory_code.ilike.FIXTURE-PART,subcategory_code.ilike.PARTS");
+      .or("name.ilike.Fixture Part,name.ilike.Part,name.ilike.Parts,subcategory_code.ilike.FIXTURE-PART,subcategory_code.ilike.PART,subcategory_code.ilike.PARTS");
 
   if (partSubcategoryError) {
     throw new Error(partSubcategoryError.message);
@@ -13367,7 +13367,7 @@ async function getOrderEntryData(customerId: string) {
       .from("product_subcategory")
       .select("id")
       .eq("is_active", true)
-      .or("name.ilike.Fixture Part,name.ilike.Parts,subcategory_code.ilike.FIXTURE-PART,subcategory_code.ilike.PARTS"),
+      .or("name.ilike.Fixture Part,name.ilike.Part,name.ilike.Parts,subcategory_code.ilike.FIXTURE-PART,subcategory_code.ilike.PART,subcategory_code.ilike.PARTS"),
     createSupabaseUntypedAdminClient()
       .from("system_setting")
       .select("setting_value")

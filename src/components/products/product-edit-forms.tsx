@@ -799,7 +799,7 @@ export async function EditProductPartsForm({
     .from("product_subcategory")
     .select("id")
     .eq("is_active", true)
-    .or("name.ilike.Fixture Part,name.ilike.Parts,subcategory_code.ilike.FIXTURE-PART,subcategory_code.ilike.PARTS");
+    .or("name.ilike.Fixture Part,name.ilike.Part,name.ilike.Parts,subcategory_code.ilike.FIXTURE-PART,subcategory_code.ilike.PART,subcategory_code.ilike.PARTS");
   const partSubcategoryIds = (partSubcategories ?? []).map((subcategory) => subcategory.id);
   const { data: partProductTypes, error: partProductTypesError } = partSubcategoryIds.length
     ? await untypedSupabase

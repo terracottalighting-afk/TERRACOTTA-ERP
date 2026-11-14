@@ -196,6 +196,12 @@ input {
   padding-top: 6px;
 }
 
+/* Keep short Admin tabs, such as Users and Roles, from stretching their
+   workspace and panel rows to fill the viewport. */
+.erp-workspace--admin {
+  align-content: start;
+}
+
 .workspace-header {
   align-items: center;
   display: flex;

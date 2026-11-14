@@ -4489,6 +4489,11 @@ dd {
   width: 230px;
 }
 
+.product-settings-table--grouped .product-setting-detail-cell {
+  min-width: 240px;
+  white-space: normal;
+}
+
 .product-setting-parent-cell strong {
   color: var(--foreground);
   display: block;

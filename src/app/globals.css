@@ -4468,45 +4468,34 @@ dd {
   color: var(--foreground);
 }
 
-.product-setting-group-row td {
-  background: color-mix(in srgb, var(--accent) 9%, var(--panel));
-  border-bottom-color: color-mix(in srgb, var(--accent) 28%, var(--line));
-  border-top: 2px solid color-mix(in srgb, var(--accent) 42%, var(--line));
-  padding: 11px 18px;
+.product-settings-table .product-setting-parent-cell {
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+  border-right: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+  min-width: 210px;
+  padding: 17px 18px;
+  vertical-align: top;
+  width: 20%;
 }
 
-.product-setting-group-heading {
-  align-items: center;
-  display: flex;
-  gap: 18px;
-  justify-content: space-between;
-}
-
-.product-setting-group-heading > div {
-  align-items: baseline;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-}
-
-.product-setting-group-heading span {
-  color: var(--accent);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.product-setting-group-heading strong {
+.product-setting-parent-cell strong {
   color: var(--foreground);
-  font-size: 16px;
+  display: block;
+  font-size: 15px;
+  line-height: 1.35;
 }
 
-.product-setting-group-heading small,
-.product-setting-group-heading b {
+.product-setting-parent-cell small {
   color: var(--muted);
+  display: block;
   font-size: 12px;
-  font-weight: 700;
+  margin-top: 6px;
+}
+
+.product-settings-table .product-setting-group-spacer td {
+  background: var(--panel-soft);
+  border: 0;
+  height: 14px;
+  padding: 0;
 }
 
 .suite-row--expandable {

@@ -11,10 +11,14 @@ test("product taxonomy settings are grouped by their direct parent", () => {
   assert.match(settings, /groupProductHierarchyRecords\(settingType, visibleRecords, categories, subcategories\)/);
   assert.match(settings, /type === "subcategory" \? \(record as Subcategory\)\.product_category_id/);
   assert.match(settings, /subcategories\.find\(\(item\) => item\.id === \(record as ProductType\)\.product_subcategory_id\)/);
-  assert.match(settings, /Product Category/);
-  assert.match(settings, /Product Subcategory/);
   assert.match(settings, /type === "product_type" && category \? category\.name : null/);
   assert.match(settings, /Category unavailable/);
   assert.match(settings, /Subcategory unavailable/);
-  assert.match(styles, /\.product-setting-group-row td/);
+  assert.match(settings, /rowSpan=\{parentGroup\.rowSpan\}/);
+  assert.match(settings, /className="product-setting-group-spacer"/);
+  assert.match(settings, /"Category" : "Subcategory"/);
+  assert.match(settings, /"Subcategory Code"/);
+  assert.match(settings, /"Product Type Code"/);
+  assert.match(styles, /\.product-settings-table \.product-setting-parent-cell/);
+  assert.match(styles, /\.product-settings-table \.product-setting-group-spacer td/);
 });

@@ -272,13 +272,6 @@ export function ProductSetupGuide({
       label: "Channel Data",
     },
     {
-      key: "related",
-      href: productId
-        ? `/?module=edit-product-related-products&product=${productId}${setupSuffix}`
-        : undefined,
-      label: "Related Products",
-    },
-    {
       key: "vendors",
       href: productId
         ? `/?module=edit-product-vendors&product=${productId}&vendor_action=add${setupSuffix}`

@@ -1425,6 +1425,18 @@ async function getProductRelatedProductsData(productId: string) {
   };
 }
 
+async function getProductChannelDataEditDetail(productId: string) {
+  const [product, relationships] = await Promise.all([
+    getProductDetail(productId),
+    getProductRelatedProductsData(productId),
+  ]);
+  if (!product) return null;
+  return {
+    ...product,
+    relatedProductIds: relationships?.relatedProductIds ?? [],
+  };
+}
+
 async function validateProductTaxonomy(categoryId: string | null, subcategoryId: string | null, typeId: string | null): Promise<string | null> {
   if (!subcategoryId && !typeId) return null;
   if (!categoryId || !subcategoryId) return "Choose a category and subcategory before choosing a product type.";
@@ -1580,14 +1592,7 @@ async function saveNewProductRelationships(
   return null;
 }
 
-async function updateProductRelatedProductsAction(formData: FormData) {
-  "use server";
-
-  const productId = String(formData.get("product_id") ?? "").trim();
-  const setupFlow = formData.get("setup_flow") === "product";
-  const editUrl = `/?module=edit-product-related-products&product=${encodeURIComponent(productId)}${setupFlow ? "&setup=product" : ""}`;
-  if (!productId) redirect("/?module=products");
-
+async function replaceProductRelatedProducts(productId: string, formData: FormData): Promise<string | null> {
   const relatedProductIds = [
     ...new Set(
       formData
@@ -1597,7 +1602,7 @@ async function updateProductRelatedProductsAction(formData: FormData) {
     ),
   ];
   if (relatedProductIds.includes(productId)) {
-    redirect(`${editUrl}&error=${encodeURIComponent("A product cannot be related to itself.")}`);
+    return "A product cannot be related to itself.";
   }
 
   const supabase = createSupabaseUntypedAdminClient();
@@ -1608,7 +1613,7 @@ async function updateProductRelatedProductsAction(formData: FormData) {
       .in("id", relatedProductIds)
       .neq("status", "deleted");
     if (productsError || (products ?? []).length !== relatedProductIds.length) {
-      redirect(`${editUrl}&error=${encodeURIComponent(productsError?.message ?? "One or more Related Products are unavailable.")}`);
+      return productsError?.message ?? "One or more Related Products are unavailable.";
     }
   }
 
@@ -1616,13 +1621,13 @@ async function updateProductRelatedProductsAction(formData: FormData) {
     .from("product_related_product")
     .select("product_id, related_product_id, sort_order")
     .eq("product_id", productId);
-  if (existingError) redirect(`${editUrl}&error=${encodeURIComponent(existingError.message)}`);
+  if (existingError) return existingError.message;
 
   const { error: deleteError } = await supabase
     .from("product_related_product")
     .delete()
     .eq("product_id", productId);
-  if (deleteError) redirect(`${editUrl}&error=${encodeURIComponent(deleteError.message)}`);
+  if (deleteError) return deleteError.message;
 
   if (relatedProductIds.length) {
     const { error: insertError } = await supabase.from("product_related_product").insert(
@@ -1634,9 +1639,23 @@ async function updateProductRelatedProductsAction(formData: FormData) {
     );
     if (insertError) {
       if (existingLinks?.length) await supabase.from("product_related_product").insert(existingLinks);
-      redirect(`${editUrl}&error=${encodeURIComponent(insertError.message)}`);
+      return insertError.message;
     }
   }
+
+  return null;
+}
+
+async function updateProductRelatedProductsAction(formData: FormData) {
+  "use server";
+
+  const productId = String(formData.get("product_id") ?? "").trim();
+  const setupFlow = formData.get("setup_flow") === "product";
+  const editUrl = `/?module=edit-product-related-products&product=${encodeURIComponent(productId)}${setupFlow ? "&setup=product" : ""}`;
+  if (!productId) redirect("/?module=products");
+
+  const error = await replaceProductRelatedProducts(productId, formData);
+  if (error) redirect(`${editUrl}&error=${encodeURIComponent(error)}`);
 
   revalidatePath("/");
   redirect(
@@ -8671,11 +8690,15 @@ async function updateProductChannelDataAction(formData: FormData) {
   }
   const error = await saveProductChannelDataFields(productId, { ...fields, updated_at: new Date().toISOString() });
   if (error) redirect(`${editUrl}&error=${encodeURIComponent(error)}`);
+  if (section === "catalog") {
+    const relationshipError = await replaceProductRelatedProducts(productId, formData);
+    if (relationshipError) redirect(`${editUrl}&error=${encodeURIComponent(relationshipError)}`);
+  }
   revalidatePath("/");
   redirect(setupFlow
     ? isChannelDataSection(nextSection)
       ? `/?module=edit-product-channel-data&product=${encodeURIComponent(productId)}&channel_section=${nextSection}&setup=product`
-      : `/?module=edit-product-related-products&product=${encodeURIComponent(productId)}&setup=product`
+      : `/?module=edit-product-vendors&product=${encodeURIComponent(productId)}&vendor_action=add&setup=product`
     : `/?module=products&product=${encodeURIComponent(productId)}&product_tab=channel`);
 }
 
@@ -17701,7 +17724,7 @@ export async function ErpRouter({
   ]);
   const accountTypes = toLookup(accountTypeOptions);
   const businessTypes = toLookup(businessTypeOptions);
-  const productRelationshipOptions = ["add-product", "edit-product-related-products"].includes(activeModule)
+  const productRelationshipOptions = ["add-product", "edit-product-channel-data", "edit-product-related-products"].includes(activeModule)
     ? await loadOptionalLookup("Product relationships", getProductRelationshipOptions)
     : [];
   const customerAccountCounts = activeModule === "customers" && !selectedCustomerId
@@ -18519,8 +18542,9 @@ export async function ErpRouter({
         ) : activeModule === "edit-product-channel-data" ? (
           <ProductChannelDataForm
             error={params.error}
-            loadProduct={getProductDetail}
+            loadProduct={getProductChannelDataEditDetail}
             productId={params.product}
+            productOptions={productRelationshipOptions}
             sectionKey={params.channel_section}
             setupFlow={params.setup === "product"}
             saveAction={updateProductChannelDataAction}

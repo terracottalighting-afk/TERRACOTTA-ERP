@@ -2,6 +2,10 @@ import Link from "next/link";
 import { channelImageFileNames, latestSpecSheetDocument, latestSpecSheetName, type ChannelDataSection, type ChannelDocument, type ProductChannelData } from "@/lib/product-channel-data";
 import { summarizeProductFinishes, type ProductFinishDetail } from "@/lib/product-finish-details";
 import { ProductSetupGuide } from "./product-edit-forms";
+import {
+  ProductRelationshipFields,
+  type ProductRelationshipOption,
+} from "./product-relationship-fields";
 
 type Product = {
   id: string;
@@ -13,6 +17,7 @@ type Product = {
   channelDataAvailable: boolean;
   finishDetails: ProductFinishDetail[];
   hangingConfig: { mounting_type: string | null; downrod_included: boolean | null } | null;
+  relatedProductIds: string[];
 };
 
 const groups: { key: ChannelDataSection; title: string; fields: { key: keyof ProductChannelData; label: string; kind?: "textarea" | "boolean" | "url" | "number"; fullWidth?: boolean; rows?: number }[] }[] = [
@@ -20,7 +25,6 @@ const groups: { key: ChannelDataSection; title: string; fields: { key: keyof Pro
     { key: "base_item_number", label: "Base Item Number" },
     { key: "short_description", label: "Short Description", kind: "textarea" },
     { key: "keywords", label: "Keywords", kind: "textarea" },
-    { key: "compatible_items", label: "Compatible Items (SKUs, separated by commas)", fullWidth: true },
   ] },
   { key: "media", title: "Media & Documents", fields: [
     { key: "spec_sheet_url", label: "Spec Sheet URL", kind: "url" },
@@ -49,8 +53,9 @@ const groups: { key: ChannelDataSection; title: string; fields: { key: keyof Pro
   ] },
 ];
 
-export async function ProductChannelDataForm({ productId, sectionKey, setupFlow = false, error, loadProduct, saveAction }: {
+export async function ProductChannelDataForm({ productId, productOptions, sectionKey, setupFlow = false, error, loadProduct, saveAction }: {
   productId?: string;
+  productOptions: ProductRelationshipOption[];
   sectionKey?: string;
   setupFlow?: boolean;
   error?: string;
@@ -118,14 +123,22 @@ export async function ProductChannelDataForm({ productId, sectionKey, setupFlow 
                 : <input defaultValue={String(value ?? "")} inputMode={field.kind === "url" ? "url" : undefined} min={field.kind === "number" ? 0 : undefined} name={field.key} step={field.kind === "number" ? "0.01" : undefined} type={field.kind === "number" ? "number" : "text"} />}
             </label>;
           })}
+          {group.key === "catalog" ? (
+            <ProductRelationshipFields
+              currentProductId={product.id}
+              initialRelatedProductIds={product.relatedProductIds}
+              products={productOptions}
+              showParentProduct={false}
+            />
+          ) : null}
         </div>
       </fieldset>
       <div className="form-actions">
         <button className="primary-action" disabled={!product.channelDataAvailable} name={setupFlow ? "channel_next_section" : undefined} type="submit" value={nextGroup?.key ?? ""}>
-          {setupFlow ? nextGroup ? `Save and Continue to ${nextGroup.title}` : "Save and Continue to Related Products" : `Save ${group.title}`}
+          {setupFlow ? nextGroup ? `Save and Continue to ${nextGroup.title}` : "Save and Continue to Vendors" : `Save ${group.title}`}
         </button>
         <Link className="secondary-action secondary-action--light" href={returnHref}>Cancel</Link>
-        {setupFlow ? <Link className="secondary-action secondary-action--light" href={`/?module=edit-product-related-products&product=${product.id}&setup=product`}>Skip to Related Products</Link> : null}
+        {setupFlow ? <Link className="secondary-action secondary-action--light" href={`/?module=edit-product-vendors&product=${product.id}&vendor_action=add&setup=product`}>Skip to Vendors</Link> : null}
       </div>
     </form>
   </section>;

@@ -2914,14 +2914,16 @@ export async function EditProductInventoryForm({
     <section className="dashboard-panel">
       <section className="record-hero">
         <div>
-          <Link className="subtle-link" href={inventoryHref}>
-            Inventory / Locations
+          <Link className="subtle-link" href={returnToPart ? "/?module=product-parts" : "/?module=products"}>
+            {returnToPart ? "Parts Dashboard" : "Product Dashboard"}
           </Link>
           <div className="record-title-row">
             <h2>Edit Inventory / Locations</h2>
           </div>
           <p>
-            {product.sku} / {product.name}
+            <Link className="subtle-link" href={inventoryHref}>
+              {product.sku} / {product.name}
+            </Link>
           </p>
         </div>
       </section>

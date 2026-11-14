@@ -140,7 +140,8 @@ export function VendorProductEditor({
             <label>Vendor Product Name<input {...field("vendor_item_name")} /></label>
             <label>Catalog Product Type<input readOnly value={selectedProduct?.category ?? ""} /></label>
             <label>Catalog HS Code<input readOnly value={selectedProduct?.hs_code ?? ""} /></label>
-            <label>Price ({vendor.currency})<input min="0" required step="0.0001" type="number" {...field("unit_cost")} /></label>
+            <label>Price<input min="0" required step="0.0001" type="number" {...field("unit_cost")} /></label>
+            <label>Price Currency<select defaultValue={vendor.currency === "CNY" ? "CNY" : "USD"} name="currency" required><option value="USD">USD — US Dollar</option><option value="CNY">CNY — Chinese Yuan</option></select></label>
             <label>MOQ<input min="0.001" step="0.001" type="number" {...field("minimum_order_quantity")} /></label>
             <label>Lead Time (days)<input min="0" type="number" {...field("lead_time_days")} /></label>
           </div>

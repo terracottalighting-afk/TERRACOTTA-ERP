@@ -506,7 +506,7 @@ begin
     end if;
   end if;
 
-  new.customer_name_snapshot := coalesce(nullif(new.customer_name_snapshot, ''), account_record.account_name);
+  new.customer_name_snapshot := coalesce(nullif(new.customer_name_snapshot, ''), account_record.name);
   new.customer_account_number_snapshot := coalesce(nullif(new.customer_account_number_snapshot, ''), account_record.account_number);
   new.legacy_account_id_snapshot := coalesce(nullif(new.legacy_account_id_snapshot, ''), account_record.legacy_account_id);
 
@@ -575,7 +575,7 @@ begin
   new.brand_id_snapshot := coalesce(new.brand_id_snapshot, line_record.brand_id_snapshot);
   new.brand_name_snapshot := coalesce(nullif(new.brand_name_snapshot, ''), line_record.brand_name_snapshot);
   new.product_sku_snapshot := coalesce(nullif(new.product_sku_snapshot, ''), line_record.product_sku_snapshot, product_record.sku);
-  new.product_name_snapshot := coalesce(nullif(new.product_name_snapshot, ''), line_record.product_name_snapshot, product_record.product_name);
+  new.product_name_snapshot := coalesce(nullif(new.product_name_snapshot, ''), line_record.product_name_snapshot, product_record.name);
   new.quantity_shipped_snapshot := coalesce(nullif(new.quantity_shipped_snapshot, 0), line_record.quantity_shipped);
   new.previous_rga_quantity_snapshot := prior_quantity;
   new.available_rga_quantity_snapshot := line_record.quantity_shipped - prior_quantity;
@@ -685,7 +685,7 @@ begin
     new.posted_at := now();
   end if;
 
-  new.customer_name_snapshot := coalesce(nullif(new.customer_name_snapshot, ''), account_record.account_name);
+  new.customer_name_snapshot := coalesce(nullif(new.customer_name_snapshot, ''), account_record.name);
   new.customer_account_number_snapshot := coalesce(nullif(new.customer_account_number_snapshot, ''), account_record.account_number);
   new.legacy_account_id_snapshot := coalesce(nullif(new.legacy_account_id_snapshot, ''), account_record.legacy_account_id);
   new.brand_name_snapshot := coalesce(nullif(new.brand_name_snapshot, ''), brand_record.brand_name);

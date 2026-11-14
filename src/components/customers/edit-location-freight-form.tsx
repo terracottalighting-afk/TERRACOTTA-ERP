@@ -129,7 +129,7 @@ export async function EditLocationFreightForm({
         </div>
         <Link
           className="secondary-action secondary-action--light"
-          href={`/?customer=${customerId}&tab=freight`}
+          href={`/?customer=${customerId}&tab=overview&overview_section=freight#freight`}
         >
           Back to Freight
         </Link>
@@ -164,7 +164,7 @@ export async function EditLocationFreightForm({
           </button>
           <Link
             className="secondary-action secondary-action--light"
-            href={`/?customer=${customerId}&tab=freight`}
+            href={`/?customer=${customerId}&tab=overview&overview_section=freight#freight`}
           >
             Cancel
           </Link>

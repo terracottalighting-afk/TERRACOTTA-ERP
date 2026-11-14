@@ -14,6 +14,7 @@ type ProductDetailPartRow = {
   is_required: boolean;
   next_incoming_eta: string | null;
   notes: string | null;
+  on_hand_quantity: number | null;
   part_name: string | null;
   part_role: string | null;
   sellable_quantity: number | null;
@@ -120,7 +121,7 @@ export function ProductDetailPartsTable({ parts, productId }: { parts: ProductDe
               <th>Part Name</th>
               <th>Role</th>
               <th>Required</th>
-              <th>Inventory</th>
+              <th>On Hand</th>
               <th>ETA</th>
               <th>Status</th>
               <th>Notes</th>
@@ -135,6 +136,7 @@ export function ProductDetailPartsTable({ parts, productId }: { parts: ProductDe
               parts.map((part) => {
                 const isSelected = selectedPartIds.has(part.id);
                 const sellableQuantity = Number(part.sellable_quantity ?? 0);
+                const onHandQuantity = Number(part.on_hand_quantity ?? 0);
 
                 return (
                   <tr
@@ -156,7 +158,12 @@ export function ProductDetailPartsTable({ parts, productId }: { parts: ProductDe
                     <td>{part.part_name ?? part.component_name}</td>
                     <td>{label(part.part_role)}</td>
                     <td>{part.is_required ? "Yes" : "No"}</td>
-                    <td>{numberFormatter.format(sellableQuantity)}</td>
+                    <td>
+                      <div className="inventory-cell">
+                        <strong>{numberFormatter.format(onHandQuantity)}</strong>
+                        <span>{numberFormatter.format(sellableQuantity)} available</span>
+                      </div>
+                    </td>
                     <td>{sellableQuantity > 0 ? "In stock" : part.next_incoming_eta ? dateLabel(part.next_incoming_eta) : "No ETA"}</td>
                     <td>
                       <div className="badge-row">

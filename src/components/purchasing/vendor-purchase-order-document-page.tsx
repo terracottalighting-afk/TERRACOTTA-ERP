@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandNames } from "@/components/brand-names";
 import { Fragment } from "react";
 import { dateLabel, money, numberFormatter } from "@/lib/formatters";
 import { expectedImportTariff } from "@/lib/purchasing";
@@ -23,7 +24,7 @@ export function VendorPurchaseOrderDocumentPage({ lines, order, tariffRatePercen
     </div>
     <article className="quote-document">
       <header className="quote-document-header">
-        <div><span className="eyebrow">Terracotta Designs and Kanova &amp; Co.</span><h2>Purchase Order</h2><p>{order.vendor_name}</p></div>
+        <div><span className="eyebrow"><BrandNames /></span><h2>Purchase Order</h2><p>{order.vendor_name}</p></div>
         <dl><div><dt>PO Number</dt><dd>{order.vendor_po_number}</dd></div><div><dt>PO Date</dt><dd>{dateLabel(order.po_date)}</dd></div><div><dt>Expected Ready</dt><dd>{dateLabel(order.expected_ready_date)}</dd></div><div><dt>Expected Ship</dt><dd>{dateLabel(order.expected_ship_date)}</dd></div><div><dt>Expected Available</dt><dd>{dateLabel(order.expected_available_date)}</dd></div></dl>
       </header>
       <table className="quote-document-table"><thead><tr><th>SKU</th><th>Vendor Code</th><th>Product</th><th>Quantity</th><th>Unit Cost</th><th>Line Total</th></tr></thead><tbody>{lines.map(line => <Fragment key={line.id}><tr><td>{line.sku}</td><td>{line.vendor_item_number}</td><td>{line.name}</td><td>{numberFormatter.format(line.quantity_ordered)}</td><td>{money(line.unit_cost)} {order.currency}</td><td>{money(line.line_total)} {order.currency}</td></tr>{line.notes ? <tr className="quote-document-line-note"><td colSpan={6}><strong>Production Instructions:</strong> {line.notes}</td></tr> : null}{line.production_status === "cancelled" ? <tr className="quote-document-line-note"><td colSpan={6}><strong>Cancelled:</strong> {line.cancellation_reason}. This line is excluded from the PO totals.</td></tr> : null}</Fragment>)}</tbody></table>

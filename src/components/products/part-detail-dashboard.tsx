@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { StatusBadge } from "@/components/ui";
-import { dateLabel, label, numberFormatter } from "@/lib/formatters";
+import { dateLabel, label, money, numberFormatter } from "@/lib/formatters";
 
 type PartDetail = {
   brand_name: string;
+  currency: string;
+  default_price: number | null;
   id: string;
   images: {
     display_name: string | null;
@@ -80,6 +82,14 @@ export function PartDetailDashboard({
       : part.next_incoming_eta
         ? `${dateLabel(part.next_incoming_eta)} (${numberFormatter.format(Number(part.incoming_quantity ?? 0))})`
         : "No ETA";
+  const onHandQuantity = part.inventoryBalances.reduce(
+    (total, balance) => total + (balance.inventory_condition === "demolished_trash" ? 0 : balance.quantity_on_hand),
+    0,
+  );
+  const heldQuantity = part.inventoryBalances.reduce(
+    (total, balance) => total + (balance.inventory_condition === "hold" ? balance.quantity_on_hand : 0),
+    0,
+  );
 
   return (
     <section className="dashboard-panel">
@@ -105,10 +115,16 @@ export function PartDetailDashboard({
           <strong>{part.brand_name}</strong>
         </div>
         <div className="metric-card">
-          <span>Inventory</span>
+          <span>Customer Price</span>
+          <strong>{part.default_price === null ? "Not set" : part.currency === "USD" ? money(part.default_price) : `${part.currency} ${Number(part.default_price).toFixed(2)}`}</strong>
+          <Link className="text-action" href={`/?module=edit-part-price&product=${part.id}`}>Edit Price</Link>
+        </div>
+        <div className="metric-card">
+          <span>On Hand</span>
           <strong>
-            {numberFormatter.format(Number(part.sellable_quantity ?? 0))}
+            {numberFormatter.format(onHandQuantity)}
           </strong>
+          <small>{numberFormatter.format(Number(part.sellable_quantity ?? 0))} available{heldQuantity > 0 ? ` · ${numberFormatter.format(heldQuantity)} on hold` : ""}</small>
         </div>
         <div className="metric-card">
           <span>ETA</span>

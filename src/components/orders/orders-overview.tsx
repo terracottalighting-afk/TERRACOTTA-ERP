@@ -99,6 +99,7 @@ export async function OrdersOverview({
   notice,
   orderAction,
   orderAdvanced,
+  orderBackorder,
   orderCustomer,
   orderCustomerName,
   orderDateFrom,
@@ -128,6 +129,7 @@ export async function OrdersOverview({
   notice?: string;
   orderAction?: string;
   orderAdvanced?: string;
+  orderBackorder?: string;
   orderCustomer?: string;
   orderCustomerName?: string;
   orderDateFrom?: string;
@@ -227,6 +229,94 @@ export async function OrdersOverview({
   const { data, error: ordersError } = await ordersQuery.order("order_date", { ascending: false }).limit(100);
   if (ordersError) throw new Error(ordersError.message);
 
+  const today = new Date();
+  const twelveMonthsAgo = new Date(today);
+  twelveMonthsAgo.setFullYear(today.getFullYear() - 1);
+  const thirtyDaysAgo = new Date(today);
+  thirtyDaysAgo.setDate(today.getDate() - 30);
+  const twelveMonthsAgoDate = twelveMonthsAgo.toISOString().slice(0, 10);
+  const thirtyDaysAgoDate = thirtyDaysAgo.toISOString().slice(0, 10);
+
+  const [summaryOrdersResult, shippedPackingListsResult, summaryQuotesResult] = await Promise.all([
+    supabase
+      .from("sales_order")
+      .select("id, customer_account_id, order_type, status, total_amount")
+      .gte("order_date", twelveMonthsAgoDate)
+      .neq("order_type", "quote")
+      .not("status", "in", "(draft,cancelled,void,deleted)"),
+    supabase
+      .from("packing_list")
+      .select("id")
+      .eq("status", "shipped")
+      .gte("ship_date", thirtyDaysAgoDate),
+    supabase
+      .from("sales_order")
+      .select("id")
+      .eq("order_type", "quote")
+      .gte("order_date", twelveMonthsAgoDate)
+      .neq("status", "deleted"),
+  ]);
+  if (summaryOrdersResult.error || shippedPackingListsResult.error || summaryQuotesResult.error) {
+    throw new Error(summaryOrdersResult.error?.message ?? shippedPackingListsResult.error?.message ?? summaryQuotesResult.error?.message ?? "Unable to load order dashboard totals.");
+  }
+  const summaryOrders = summaryOrdersResult.data ?? [];
+  const summaryOrderIds = summaryOrders.map((order) => order.id);
+  const summaryLinesResult = summaryOrderIds.length
+    ? await supabase
+        .from("sales_order_line")
+        .select("sales_order_id, product_id, quantity_ordered, quantity_shipped, quantity_cancelled, quantity_cleared")
+        .in("sales_order_id", summaryOrderIds)
+    : { data: [], error: null };
+  if (summaryLinesResult.error) throw new Error(summaryLinesResult.error.message);
+  const summaryProductIds = [...new Set((summaryLinesResult.data ?? []).map((line) => line.product_id))];
+  const summaryInventoryResult = summaryProductIds.length
+    ? await supabase.from("inventory_sku_summary").select("product_id, sellable_quantity").in("product_id", summaryProductIds)
+    : { data: [], error: null };
+  if (summaryInventoryResult.error) throw new Error(summaryInventoryResult.error.message);
+  const summaryInventoryByProduct = new Map((summaryInventoryResult.data ?? []).map((row) => [row.product_id, Number(row.sellable_quantity ?? 0)]));
+
+  const summaryCustomerIds = [...new Set(summaryOrders.map((order) => order.customer_account_id))];
+  const summaryCustomersResult = summaryCustomerIds.length
+    ? await supabase.from("customer_account").select("id, account_type_id").in("id", summaryCustomerIds)
+    : { data: [], error: null };
+  const accountTypesResult = await supabase.from("customer_account_type").select("id, name");
+  if (summaryCustomersResult.error || accountTypesResult.error) {
+    throw new Error(summaryCustomersResult.error?.message ?? accountTypesResult.error?.message ?? "Unable to load account types for order totals.");
+  }
+  const accountTypeNameById = new Map((accountTypesResult.data ?? []).map((type) => [type.id, type.name]));
+  const accountTypeByCustomerId = new Map((summaryCustomersResult.data ?? []).map((customer) => [customer.id, accountTypeNameById.get(customer.account_type_id) ?? ""]));
+  const isActiveOrder = (status: string) => ["open", "partially_shipped", "pending", "hold"].includes(status);
+  const summaryShipping = new Map<string, { backordered: number; ready: number }>();
+  for (const order of summaryOrders) {
+    const lines = (summaryLinesResult.data ?? []).filter((line) => line.sales_order_id === order.id);
+    let backordered = 0;
+    let ready = 0;
+    for (const line of lines) {
+      const remaining = Math.max(0, Number(line.quantity_ordered ?? 0) - Number(line.quantity_shipped ?? 0) - Number(line.quantity_cancelled ?? 0) - Number(line.quantity_cleared ?? 0));
+      const available = summaryInventoryByProduct.get(line.product_id) ?? 0;
+      ready += Math.min(remaining, available);
+      backordered += Math.max(0, remaining - available);
+    }
+    summaryShipping.set(order.id, { backordered, ready });
+  }
+  const lastTwelveMonthOrderTotal = summaryOrders.reduce((total, order) => total + Number(order.total_amount ?? 0), 0);
+  const stockingDealerOrderTotal = summaryOrders
+    .filter((order) => accountTypeByCustomerId.get(order.customer_account_id) === "Stocking Dealer")
+    .reduce((total, order) => total + Number(order.total_amount ?? 0), 0);
+  const nonStockingDealerOrderTotal = lastTwelveMonthOrderTotal - stockingDealerOrderTotal;
+  const readyToShipOrderTotal = summaryOrders.filter((order) => isActiveOrder(order.status) && (summaryShipping.get(order.id)?.ready ?? 0) > 0).length;
+  const backorderedOrderTotal = summaryOrders.filter((order) => isActiveOrder(order.status) && (summaryShipping.get(order.id)?.backordered ?? 0) > 0).length;
+  const shippedPackingListIds = (shippedPackingListsResult.data ?? []).map((packingList) => packingList.id);
+  const shippedLinesResult = shippedPackingListIds.length
+    ? await supabase.from("packing_list_line").select("line_total, quantity_shipped, unit_price_snapshot").in("packing_list_id", shippedPackingListIds)
+    : { data: [], error: null };
+  if (shippedLinesResult.error) throw new Error(shippedLinesResult.error.message);
+  const shippedLastThirtyDaysAmount = (shippedLinesResult.data ?? []).reduce(
+    (total, line) => total + Number(line.line_total ?? Number(line.quantity_shipped ?? 0) * Number(line.unit_price_snapshot ?? 0)),
+    0,
+  );
+  const lastTwelveMonthQuoteCount = (summaryQuotesResult.data ?? []).length;
+
   const backToCustomerId = orderCustomer ?? null;
   const orderIds = (data ?? []).map((order) => order.id);
   const orderLinesResult = orderIds.length
@@ -308,6 +398,7 @@ export async function OrdersOverview({
   const allOrders = (data ?? []).filter((order) => {
     const matchesQuoteMode = quoteMode ? order.order_type === "quote" : order.order_type !== "quote";
     const matchesReady = orderReady !== "true" || (orderShipping.get(order.id)?.readyToShip ?? 0) > 0;
+    const matchesBackorder = orderBackorder !== "true" || (orderShipping.get(order.id)?.backorders ?? 0) > 0;
     const matchesCustomer = !quickSearch || order.customer_name_snapshot.toLowerCase().includes(quickSearch);
     const matchesSku =
       !orderSearch ||
@@ -324,7 +415,7 @@ export async function OrdersOverview({
       );
     const matchesTerritory = !territoryQuery || territoryIds.has(String(order.territory_id_snapshot ?? ""));
     const matchesRep = !repQuery || repIds.has(String(order.sales_rep_id_snapshot ?? ""));
-    return matchesQuoteMode && matchesReady && matchesCustomer && matchesSku && matchesQuick && matchesTerritory && matchesRep;
+    return matchesQuoteMode && matchesReady && matchesBackorder && matchesCustomer && matchesSku && matchesQuick && matchesTerritory && matchesRep;
   });
   const activeSort = orderSort === "order_date" || orderSort === "ready_to_ship" ? orderSort : "priority";
   const activeDirection = orderDir === "asc" ? "asc" : "desc";
@@ -353,6 +444,7 @@ export async function OrdersOverview({
     orderStatus ? `order_status=${encodeURIComponent(orderStatus)}` : "",
     orderCustomer ? `order_customer=${encodeURIComponent(orderCustomer)}` : "",
     orderReady === "true" ? "order_ready=true" : "",
+    orderBackorder === "true" ? "order_backorder=true" : "",
     orderPageSize ? `order_page_size=${pageSize}` : "",
     orderQuery ? `order_q=${encodeURIComponent(orderQuery)}` : "",
     orderCustomerName ? `order_customer_name=${encodeURIComponent(orderCustomerName)}` : "",
@@ -373,8 +465,48 @@ export async function OrdersOverview({
   };
 
   return (
-    <section className="dashboard-panel">
-      <section className="list-header-panel list-header-panel--compact">
+    <section className={`dashboard-panel${orderCustomer ? "" : " orders-dashboard-panel"}`}>
+      {!orderCustomer ? (
+        <section aria-label="Order dashboard summary" className="orders-summary-tabs">
+          <Link href="/?module=orders">
+            <span>Total Order Amount — Last 12 Months</span>
+            <strong>{money(lastTwelveMonthOrderTotal)}</strong>
+            <small>Stocking Dealer: {money(stockingDealerOrderTotal)}</small>
+            <small>Non-Stocking Dealer: {money(nonStockingDealerOrderTotal)}</small>
+          </Link>
+          <Link href="/?module=orders&order_ready=true">
+            <span>Ready-to-Ship Orders</span>
+            <strong>{numberFormatter.format(readyToShipOrderTotal)}</strong>
+            <small>View ready orders</small>
+          </Link>
+          <Link href="/?module=orders&order_backorder=true">
+            <span>Backorders</span>
+            <strong>{numberFormatter.format(backorderedOrderTotal)}</strong>
+            <small>View backordered orders</small>
+          </Link>
+          <article>
+            <span>Shipped in Last 30 Days</span>
+            <strong>{money(shippedLastThirtyDaysAmount)}</strong>
+            <Link className="orders-summary-value-link" href="/?module=shipping&shipping_tab=shipped">
+              {numberFormatter.format(shippedPackingListIds.length)} shipments
+            </Link>
+          </article>
+          {quoteMode ? (
+            <article className="orders-summary-tab--active">
+              <span>Quotes — Last 12 Months</span>
+              <strong>{numberFormatter.format(lastTwelveMonthQuoteCount)}</strong>
+              <small>Viewing recent quotes</small>
+            </article>
+          ) : (
+            <Link href={`/?module=quotes&order_date_from=${twelveMonthsAgoDate}&order_sort=order_date&order_dir=desc`}>
+              <span>Quotes — Last 12 Months</span>
+              <strong>{numberFormatter.format(lastTwelveMonthQuoteCount)}</strong>
+              <small>View recent quotes</small>
+            </Link>
+          )}
+        </section>
+      ) : null}
+      <section className="list-header-panel list-header-panel--compact orders-list-header">
         <div>
           {backToCustomerId ? (
             <Link className="context-parent-link" href={`/?customer=${backToCustomerId}`}>
@@ -383,22 +515,15 @@ export async function OrdersOverview({
           ) : null}
           {backToCustomerId ? (
             <span className="orders-context-customer">{data?.[0]?.customer_name_snapshot}</span>
-          ) : (
-            <Link className="context-parent-link" href="/">
-              ERP Dashboard
-            </Link>
-          )}
+          ) : null}
           <h2>
-            {quoteMode ? "Quotes" : orderReady === "true" ? "Ready to Ship Orders" : orderStatus === "open" ? "Open Orders" : "Orders"}
+            {quoteMode ? "Quotes" : orderBackorder === "true" ? "Backordered Orders" : orderReady === "true" ? "Ready to Ship Orders" : orderStatus === "open" ? "Open Orders" : "Orders"}
           </h2>
         </div>
       </section>
       {notice ? <p className="form-alert form-alert--success">{notice}</p> : null}
       <OrdersOverviewControls
-        advanced={
-          orderAdvanced === "true" ||
-          Boolean(orderCustomerName || orderDateFrom || orderDateTo || orderSku || orderTerritory || orderRep || orderStatus)
-        }
+        advanced={orderAdvanced === "true"}
         moduleKey={moduleKey}
         pageSize={pageSize}
         values={{

@@ -1,32 +1,92 @@
 import Link from "next/link";
 import { Fragment } from "react";
 import { dateLabel, fileSizeLabel, label, numberFormatter } from "@/lib/formatters";
+import { isDemolishedBalance, isUnassignedInventoryBalance } from "@/lib/inventory-quantity";
+import { unassignedInventoryOnHold } from "@/lib/unassigned-inventory-policy";
 import { productPartRoleOptions } from "@/lib/product-part-roles";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { createSupabaseAdminClient, createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
 import { PartParentProductPicker } from "./part-parent-product-picker";
 import { ProductLedSpecFields } from "./product-led-spec-fields";
 import { ProductPartsEditRows } from "./product-parts-edit-rows";
+import { InventoryLocationPicker } from "./inventory-location-picker";
+import { InventoryLocationDrafts } from "./inventory-location-drafts";
+import { InventoryReconciliationGuard } from "./inventory-reconciliation-guard";
+import { ProductClassificationFields } from "./product-classification-fields";
+import { ProductPricingFields } from "./product-pricing-fields";
+import { ProductFinishFields } from "./product-finish-fields";
+import { ProductHangingFields } from "./product-hanging-fields";
+import { ProductSpecSaveButton } from "./product-spec-save-button";
+import { ProductSpecEditTabs } from "./product-spec-edit-tabs";
+import type { HangingRod } from "@/lib/product-hanging-rods";
+import { normalizeInchLength } from "@/lib/product-hanging-length";
+import { canopyParts } from "@/lib/product-canopy-dimensions";
+import { BoxMeasurementFields } from "./box-measurement-fields";
+import { DEFAULT_PRICING_MULTIPLIERS } from "@/lib/product-pricing";
+import type { DesignStyleOption, StyleSuiteOption } from "@/lib/product-design-style";
+import { BODY_DIMENSION_UNITS, formatBodyDimensions, type BodyDimensionUnit } from "@/lib/product-body-dimensions";
+import { BULB_CATEGORIES } from "@/lib/product-bulb-category";
+import { BULB_BASE_OPTIONS } from "@/lib/product-bulb-base";
 
 type FormAction = (formData: FormData) => Promise<void>;
 type ProductImageCategory = "stock" | "detail" | "lifestyle" | "drawing" | "other";
+type ImageEditFilter = ProductImageCategory | "all";
+const PRODUCT_DETAIL_TABS = [
+  { key: "profile", label: "Profile" },
+  { key: "specs", label: "Specs" },
+  { key: "packing", label: "Packing / Boxes" },
+  { key: "images", label: "Images" },
+  { key: "inventory", label: "Inventory / Locations" },
+  { key: "demolished", label: "Demolished" },
+  { key: "parts", label: "Parts" },
+  { key: "documents", label: "Documents" },
+  { key: "channel", label: "Channel Data" },
+  { key: "vendors", label: "Vendors" },
+];
 type SelectOption = { id: string; name: string };
-type WarehouseLocationOption = SelectOption & { warehouse_id: string; warehouse_name: string };
-const DEFAULT_BOX_ON_SAVE = "__create_default_box_1__";
+type SubcategoryOption = SelectOption & { product_category_id: string };
+type ProductTypeOption = SelectOption & { product_subcategory_id: string };
+type WarehouseLocationOption = SelectOption & {
+  warehouse_id: string;
+  warehouse_name: string;
+  is_pickable: boolean;
+  zone_id: string | null;
+  zone_code: string | null;
+  aisle_id: string | null;
+  aisle_code: string | null;
+};
 type ProductEditProduct = {
+  body_width: number | null;
+  body_depth: number | null;
+  body_height: number | null;
+  body_dimension_unit: string;
   brand_id: string;
   category_id: string | null;
+  category_name: string | null;
+  subcategory_id: string | null;
+  type_id: string | null;
   collection: string | null;
   counts_toward_primary_showroom_default: boolean | null;
   customer_eligibility_tag: string;
   default_price: number | null;
+  currency: string;
   default_vendor_item_number: string | null;
+  imap_multiplier: number | null;
+  imap_price: number | null;
+  msrp_multiplier: number | null;
+  msrp_price: number | null;
+  non_stocking_multiplier: number | null;
+  non_stocking_price: number | null;
+  design_style_id: string | null;
   description: string | null;
+  finishes: string[];
   hangingConfig: {
     canopy_detail: string | null;
     chain_length: string | null;
+    downrod_included: boolean | null;
     mounting_type: string | null;
     notes: string | null;
     rod_length: string | null;
+    rods: HangingRod[];
     wire_length: string | null;
   } | null;
   id: string;
@@ -46,15 +106,22 @@ type ProductEditProduct = {
     box_sequence: number | null;
     id: string;
     inventory_condition: string;
+    zone_code: string | null;
+    aisle_code: string | null;
     location_code: string;
+    warehouse_location_id: string;
     quantity_allocated: number;
     quantity_available: number;
     quantity_on_hand: number;
     warehouse_id: string;
+    warehouse_name: string;
   }[];
   material_ids: string[];
   name: string;
   no_box_needed: boolean;
+  allocated_quantity: number;
+  on_hand_quantity: number;
+  sellable_on_hand_quantity: number;
   pieces_per_carton: number;
   packingBoxes: {
     box_height: number | null;
@@ -110,6 +177,7 @@ type ProductEditProduct = {
     lead_time_days: number | null;
     minimum_order_quantity: number | null;
     unit_cost: number;
+    currency: string;
     vendor_id: string;
     vendor_item_number: string;
     vendor_name: string;
@@ -119,15 +187,18 @@ type LoadProduct = (productId: string) => Promise<ProductEditProduct | null>;
 
 type ProductSetupStep =
   | "profile"
+  | "pricing"
   | "specs"
   | "images"
   | "packing"
   | "inventory"
   | "parts"
+  | "documents"
+  | "channel"
   | "vendors"
   | "done";
 
-function ProductSetupGuide({
+export function ProductSetupGuide({
   currentStep,
   productId,
 }: {
@@ -142,6 +213,13 @@ function ProductSetupGuide({
         ? `/?module=edit-product-profile&product=${productId}${setupSuffix}`
         : undefined,
       label: "Profile",
+    },
+    {
+      key: "pricing",
+      href: productId
+        ? `/?module=edit-product-pricing-finishes&product=${productId}${setupSuffix}`
+        : undefined,
+      label: "Pricing / Finish",
     },
     {
       key: "specs",
@@ -177,6 +255,20 @@ function ProductSetupGuide({
         ? `/?module=edit-product-parts&product=${productId}&part_action=add${setupSuffix}`
         : undefined,
       label: "Parts",
+    },
+    {
+      key: "documents",
+      href: productId
+        ? `/?module=edit-product-documents&product=${productId}${setupSuffix}`
+        : undefined,
+      label: "Documents",
+    },
+    {
+      key: "channel",
+      href: productId
+        ? `/?module=edit-product-channel-data&product=${productId}&channel_section=catalog${setupSuffix}`
+        : undefined,
+      label: "Channel Data",
     },
     {
       key: "vendors",
@@ -230,24 +322,30 @@ function ProductSetupGuide({
 export function AddProductForm({
   brandOptions,
   categoryOptions,
+  subcategoryOptions,
+  productTypeOptions,
   createProductAction,
+  designStyleOptions,
   error,
   materialOptions,
   styleOptions,
 }: {
   brandOptions: SelectOption[];
   categoryOptions: SelectOption[];
+  subcategoryOptions: SubcategoryOption[];
+  productTypeOptions: ProductTypeOption[];
   createProductAction: FormAction;
+  designStyleOptions: DesignStyleOption[];
   error?: string;
   materialOptions: SelectOption[];
-  styleOptions: SelectOption[];
+  styleOptions: StyleSuiteOption[];
 }) {
   return (
     <section className="dashboard-panel">
       <section className="record-hero">
         <div>
           <Link className="subtle-link" href="/?module=products">
-            Product List
+            Product Dashboard
           </Link>
           <div className="record-title-row">
             <h2>Add Product</h2>
@@ -273,46 +371,14 @@ export function AddProductForm({
               Product Name
               <input name="name" required />
             </label>
-            <label>
-              Brand
-              <select name="brand_id" required>
-                <option value="">Select brand</option>
-                {brandOptions.map((brand) => (
-                  <option key={brand.id} value={brand.id}>
-                    {brand.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Category
-              <select name="product_category_id">
-                <option value="">Not set</option>
-                {categoryOptions.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Style / Suite
-              <select name="signature_suite_id">
-                <option value="">Not set</option>
-                {styleOptions.map((style) => (
-                  <option key={style.id} value={style.id}>
-                    {style.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <ProductClassificationFields brands={brandOptions} categories={categoryOptions} subcategories={subcategoryOptions} productTypes={productTypeOptions} designStyles={designStyleOptions} suites={styleOptions} />
             <label>
               Collection / Family
               <input name="collection" />
             </label>
             <div className="full-width-field">
               <span className="field-label">Main Materials</span>
-              <div className="checkbox-option-list">
+              <div className="checkbox-option-list product-material-options">
                 {materialOptions.map((material) => <label className="checkbox-label" key={material.id}><input name="material_id" type="checkbox" value={material.id} />{material.name}</label>)}
                 {materialOptions.length === 0 ? <span className="fieldset-note">No active materials have been configured.</span> : null}
               </div>
@@ -366,23 +432,11 @@ export function AddProductForm({
         </fieldset>
 
         <fieldset>
-          <legend>Pricing / Description</legend>
+          <legend>DN Base Price / Description</legend>
           <div className="form-grid">
             <label>
-              Default Price
+              DN Base Price
               <input min="0" name="default_price" step="0.01" type="number" />
-            </label>
-            <label>
-              Default Vendor Item No.
-              <input name="default_vendor_item_number" />
-            </label>
-            <label>
-              Pieces Per Carton (Pcs/Ctn)
-              <input defaultValue={1} min="0.001" name="pieces_per_carton" required step="0.001" type="number" />
-            </label>
-            <label className="checkbox-label">
-              <input name="no_box_needed" type="checkbox" />
-              No box needed
             </label>
             <label className="full-width-field">
               Product Description
@@ -392,7 +446,7 @@ export function AddProductForm({
         </fieldset>
 
         <div className="form-actions">
-          <button type="submit">Create Product and Continue to Specs</button>
+          <button type="submit">Create Product and Continue to Pricing / Finish</button>
           <Link className="secondary-action secondary-action--light" href="/?module=products">
             Cancel
           </Link>
@@ -405,6 +459,7 @@ export function AddProductForm({
 export async function EditProductImagesForm({
   error,
   imageCategory,
+  uploadCategory,
   notice,
   productId,
   returnModule,
@@ -415,6 +470,7 @@ export async function EditProductImagesForm({
 }: {
   error?: string;
   imageCategory?: string;
+  uploadCategory?: string;
   notice?: string;
   productId?: string;
   returnModule?: string;
@@ -429,7 +485,7 @@ export async function EditProductImagesForm({
   const imagesHref = returnToPart
     ? `/?module=product-parts&part=${productId}&product_tab=images`
     : `/?module=products&product=${productId}&product_tab=images`;
-  const editImagesHref = (category: ProductImageCategory) =>
+  const editImagesHref = (category: ImageEditFilter) =>
     `/?module=edit-product-images&product=${productId}&image_category=${category}${returnToPart ? "&return_module=product-parts" : ""}${setupSuffix}`;
 
   if (!productId || !product) {
@@ -440,7 +496,7 @@ export async function EditProductImagesForm({
           className="secondary-action secondary-action--light"
           href="/?module=products"
         >
-          Back to Product List
+          Back to Product Dashboard
         </Link>
       </section>
     );
@@ -453,21 +509,35 @@ export async function EditProductImagesForm({
     { key: "drawing", label: "Drawing Images" },
     { key: "other", label: "Other Images" },
   ];
-  const activeCategory = imageCategories.some(
-    (category) => category.key === imageCategory,
-  )
-    ? (imageCategory as ProductImageCategory)
-    : "stock";
-  const visibleImages = product.images.filter(
-    (image) => image.image_category === activeCategory,
-  );
+  const activeCategory: ImageEditFilter = imageCategory === "all" || !imageCategory
+    ? "all"
+    : imageCategories.some((category) => category.key === imageCategory)
+      ? (imageCategory as ProductImageCategory)
+      : "all";
+  const visibleImages = activeCategory === "all"
+    ? product.images
+    : product.images.filter((image) => image.image_category === activeCategory);
+  const selectedUploadCategory = activeCategory === "all"
+    ? imageCategories.find((category) => category.key === uploadCategory)?.key ?? "stock"
+    : activeCategory;
+  const mainTabs = returnToPart
+    ? [
+        { key: "profile", label: "Profile" },
+        { key: "images", label: "Images" },
+        { key: "inventory", label: "Inventory / Locations" },
+        { key: "parents", label: "Parent Products" },
+      ]
+    : PRODUCT_DETAIL_TABS;
+  const mainTabHref = (tabKey: string) => returnToPart
+    ? `/?module=product-parts&part=${product.id}&product_tab=${tabKey}`
+    : `/?module=products&product=${product.id}&product_tab=${tabKey}`;
 
   return (
     <section className="dashboard-panel">
       <section className="record-hero">
         <div>
-          <Link className="subtle-link" href={imagesHref}>
-            {returnToPart ? "Part Images" : "Product Images"}
+          <Link className="subtle-link" href={mainTabHref("profile")}>
+            {returnToPart ? "Part Detail" : "Product Detail"}
           </Link>
           <div className="record-title-row">
             <h2>{returnToPart ? "Edit Part Images" : "Edit Product Images"}</h2>
@@ -486,16 +556,34 @@ export async function EditProductImagesForm({
       ) : null}
       {setupFlow ? (
         <ProductSetupGuide currentStep="images" productId={product.id} />
-      ) : null}
+      ) : (
+        <nav className="tab-nav" aria-label={returnToPart ? "Part detail tabs" : "Product detail tabs"}>
+          {mainTabs.map((tab) => (
+            <Link
+              aria-current={tab.key === "images" ? "page" : undefined}
+              href={mainTabHref(tab.key)}
+              key={tab.key}
+            >
+              {tab.label}
+            </Link>
+          ))}
+        </nav>
+      )}
 
       <nav className="tab-nav" aria-label="Image edit categories">
+        <Link
+          aria-current={activeCategory === "all" ? "page" : undefined}
+          href={editImagesHref("all")}
+        >
+          All Images ({product.images.length})
+        </Link>
         {imageCategories.map((category) => (
           <Link
             aria-current={activeCategory === category.key ? "page" : undefined}
             href={editImagesHref(category.key)}
             key={category.key}
           >
-            {category.label}
+            {category.label} ({product.images.filter((image) => image.image_category === category.key).length})
           </Link>
         ))}
       </nav>
@@ -523,7 +611,7 @@ export async function EditProductImagesForm({
             <label>
               Image Category
               <select
-                defaultValue={activeCategory}
+                defaultValue={selectedUploadCategory}
                 key={`upload-image-category-${activeCategory}`}
                 name="image_category"
               >
@@ -534,24 +622,17 @@ export async function EditProductImagesForm({
                 ))}
               </select>
             </label>
-            <label>
-              Image Name / Description
-              <input
-                name="display_name"
-                placeholder="Optional image name or short description"
-              />
-            </label>
             <label className="checkbox-label">
               <input
-                disabled={activeCategory !== "stock"}
+                disabled={activeCategory !== "stock" && activeCategory !== "all"}
                 name="is_default_thumbnail"
                 type="checkbox"
               />
-              Set as default thumbnail
+              Set as default thumbnail (stock images only)
             </label>
           </div>
           <p className="fieldset-note">
-            Supported image formats include JPG, PNG, WEBP, GIF, BMP, and TIFF.
+            Upload Image saves the file immediately. Save Image Changes applies only to category, order, thumbnail, or deletion edits below. Supported formats: JPG, PNG, WEBP, GIF, BMP, and TIFF.
           </p>
         </fieldset>
         <div className="form-actions">
@@ -573,7 +654,7 @@ export async function EditProductImagesForm({
           <input name="return_module" type="hidden" value="product-parts" />
         ) : null}
         <fieldset>
-          <legend>Existing Images</legend>
+          <legend>Existing Images ({visibleImages.length}{activeCategory === "all" ? " total" : ` in ${imageCategories.find((category) => category.key === activeCategory)?.label ?? "this category"}`})</legend>
           {visibleImages.length === 0 ? (
             <p className="fieldset-note">
               No images uploaded in this category yet.
@@ -590,13 +671,7 @@ export async function EditProductImagesForm({
                   />
                 </div>
                 <div className="form-grid image-edit-grid">
-                  <label>
-                    Image Name / Description
-                    <input
-                      defaultValue={image.display_name ?? ""}
-                      name={`display_name_${image.id}`}
-                    />
-                  </label>
+                  <div className="image-edit-meta"><strong>{image.display_name ?? image.original_file_name}</strong></div>
                   <label>
                     Category
                     <select
@@ -719,7 +794,7 @@ export async function EditProductPartsForm({
           className="secondary-action secondary-action--light"
           href="/?module=products"
         >
-          Back to Product List
+          Back to Product Dashboard
         </Link>
       </section>
     );
@@ -914,6 +989,15 @@ export async function EditProductPartsForm({
                 />
               </label>
               <label>
+                Customer Price (USD)
+                <input
+                  min={0}
+                  name="new_part_customer_price"
+                  step="0.01"
+                  type="number"
+                />
+              </label>
+              <label>
                 Role
                 <select name="new_part_role">
                   <option value="">Not set</option>
@@ -968,9 +1052,9 @@ export async function EditProductPartsForm({
           {setupFlow && product ? (
             <Link
               className="primary-action"
-              href={`/?module=edit-product-vendors&product=${product.id}&vendor_action=add&setup=product`}
+              href={`/?module=edit-product-documents&product=${product.id}&setup=product`}
             >
-              Continue to Vendors
+              Continue to Documents
             </Link>
           ) : null}
         </div>
@@ -1267,6 +1351,13 @@ export async function EditProductVendorsForm({
                 />
               </label>
               <label>
+                Price Currency
+                <select name="currency" defaultValue="USD" required>
+                  <option value="USD">USD — US Dollar</option>
+                  <option value="CNY">CNY — Chinese Yuan</option>
+                </select>
+              </label>
+              <label>
                 MOQ
                 <input
                   min={0.001}
@@ -1322,6 +1413,13 @@ export async function EditProductVendorsForm({
                         step="0.0001"
                         type="number"
                       />
+                    </label>
+                    <label>
+                      Price Currency
+                      <select defaultValue={vendor.currency} name={`currency_${vendor.id}`} required>
+                        <option value="USD">USD — US Dollar</option>
+                        <option value="CNY">CNY — Chinese Yuan</option>
+                      </select>
                     </label>
                     <label>
                       MOQ
@@ -1381,12 +1479,109 @@ export async function EditProductVendorsForm({
   );
 }
 
+export async function EditProductDescriptionForm({
+  error,
+  loadProduct,
+  productId,
+  saveAction,
+}: {
+  error?: string;
+  loadProduct: LoadProduct;
+  productId?: string;
+  saveAction: FormAction;
+}) {
+  const product = productId ? await loadProduct(productId) : null;
+  if (!product) {
+    return <section className="dashboard-panel"><div className="form-alert">Product was not found.</div></section>;
+  }
+  const returnHref = `/?module=products&product=${product.id}&product_tab=profile`;
+
+  return (
+    <section className="dashboard-panel">
+      <section className="record-hero">
+        <div>
+          <Link className="subtle-link" href={returnHref}>Product Detail</Link>
+          <div className="record-title-row"><h2>Edit Product Description</h2></div>
+          <p>{product.sku} / {product.name}</p>
+        </div>
+      </section>
+      {error ? <div className="form-alert" role="alert">{decodeURIComponent(error)}</div> : null}
+      <form action={saveAction} className="customer-form">
+        <input name="product_id" type="hidden" value={product.id} />
+        <fieldset>
+          <legend>Description</legend>
+          <div className="form-grid">
+            <label className="full-width-field">
+              Product Description
+              <textarea defaultValue={product.description ?? ""} maxLength={3500} name="description" rows={10} />
+            </label>
+          </div>
+        </fieldset>
+        <div className="form-actions">
+          <button type="submit">Save Description</button>
+          <Link className="secondary-action secondary-action--light" href={returnHref}>Cancel</Link>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+export async function EditPartPriceForm({
+  error,
+  loadProduct,
+  partId,
+  saveAction,
+}: {
+  error?: string;
+  loadProduct: LoadProduct;
+  partId?: string;
+  saveAction: FormAction;
+}) {
+  const part = partId ? await loadProduct(partId) : null;
+  if (!part) return <section className="dashboard-panel"><div className="form-alert">Part was not found.</div></section>;
+  const returnHref = `/?module=product-parts&part=${part.id}&product_tab=profile`;
+
+  return (
+    <section className="dashboard-panel">
+      <section className="record-hero">
+        <div>
+          <Link className="subtle-link" href={returnHref}>Part Detail</Link>
+          <div className="record-title-row"><h2>Edit Part Customer Price</h2></div>
+          <p>{part.sku} / {part.name}</p>
+        </div>
+      </section>
+      {error ? <div className="form-alert" role="alert">{decodeURIComponent(error)}</div> : null}
+      <form action={saveAction} className="customer-form">
+        <input name="part_id" type="hidden" value={part.id} />
+        <fieldset>
+          <legend>Customer Pricing</legend>
+          <div className="form-grid">
+            <label>
+              Customer Price ({part.currency})
+              <input defaultValue={part.default_price ?? ""} min={0} name="customer_price" step="0.01" type="number" />
+            </label>
+            <p className="fieldset-note full-width-field">Leave the price blank when this part has no set selling price. Enter 0 for a free part.</p>
+          </div>
+        </fieldset>
+        <div className="form-actions">
+          <button type="submit">Save Part Price</button>
+          <Link className="secondary-action secondary-action--light" href={returnHref}>Cancel</Link>
+        </div>
+      </form>
+    </section>
+  );
+}
+
 export async function EditProductProfileForm({
   brandOptions,
   categoryOptions,
+  subcategoryOptions,
+  productTypeOptions,
+  designStyleOptions,
   error,
   materialOptions,
   productId,
+  profileOnly = false,
   setupFlow,
   styleOptions,
   loadProduct,
@@ -1394,11 +1589,15 @@ export async function EditProductProfileForm({
 }: {
   brandOptions: SelectOption[];
   categoryOptions: SelectOption[];
+  subcategoryOptions: SubcategoryOption[];
+  productTypeOptions: ProductTypeOption[];
+  designStyleOptions: DesignStyleOption[];
   error?: string;
   materialOptions: SelectOption[];
   productId?: string;
+  profileOnly?: boolean;
   setupFlow?: boolean;
-  styleOptions: SelectOption[];
+  styleOptions: StyleSuiteOption[];
   loadProduct: LoadProduct;
   updateProductProfileAction: FormAction;
 }) {
@@ -1412,7 +1611,7 @@ export async function EditProductProfileForm({
           className="secondary-action secondary-action--light"
           href="/?module=products"
         >
-          Back to Product List
+          Back to Product Dashboard
         </Link>
       </section>
     );
@@ -1424,15 +1623,17 @@ export async function EditProductProfileForm({
         <div>
           <Link
             className="subtle-link"
-            href={`/?module=products&product=${product.id}`}
+            href="/?module=products"
           >
-            Product Detail
+            Product Dashboard
           </Link>
           <div className="record-title-row">
             <h2>Edit Product Profile</h2>
           </div>
           <p>
-            {product.sku} / {product.name}
+            <Link className="subtle-link" href={`/?module=products&product=${product.id}`}>
+              {product.sku} / {product.name}
+            </Link>
           </p>
         </div>
       </section>
@@ -1446,6 +1647,8 @@ export async function EditProductProfileForm({
 
       <form action={updateProductProfileAction} className="customer-form">
         <input name="product_id" type="hidden" value={product.id} />
+        <input name="original_sku" type="hidden" value={product.sku} />
+        {profileOnly ? <input name="profile_section" type="hidden" value="profile" /> : null}
         {setupFlow ? (
           <input name="setup_flow" type="hidden" value="product" />
         ) : null}
@@ -1455,50 +1658,41 @@ export async function EditProductProfileForm({
           <div className="form-grid">
             <label>
               SKU
-              <input defaultValue={product.sku} name="sku" required />
+              <input readOnly value={product.sku} />
             </label>
             <label>
               Product Name
               <input defaultValue={product.name} name="name" required />
             </label>
-            <label>
-              Brand
-              <select defaultValue={product.brand_id} name="brand_id" required>
-                {brandOptions.map((brand) => (
-                  <option key={brand.id} value={brand.id}>
-                    {brand.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Category
-              <select
-                defaultValue={product.category_id ?? ""}
-                name="product_category_id"
-              >
-                <option value="">Not set</option>
-                {categoryOptions.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Style / Suite
-              <select
-                defaultValue={product.signature_suite_id ?? ""}
-                name="signature_suite_id"
-              >
-                <option value="">Not set</option>
-                {styleOptions.map((style) => (
-                  <option key={style.id} value={style.id}>
-                    {style.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <details className="sku-correction full-width-field">
+              <summary>Correct SKU</summary>
+              <div className="form-grid">
+                <label>
+                  Corrected SKU
+                  <input autoComplete="off" name="corrected_sku" placeholder="Enter corrected SKU" />
+                </label>
+                <label>
+                  Reason for correction
+                  <input name="sku_correction_reason" placeholder="Example: Typo in original SKU" />
+                </label>
+              </div>
+              <p className="fieldset-note">Historical order and invoice snapshots will keep the SKU recorded at the time.</p>
+            </details>
+            <ProductClassificationFields
+              brands={brandOptions}
+              categories={categoryOptions}
+              subcategories={subcategoryOptions}
+              productTypes={productTypeOptions}
+              designStyles={designStyleOptions}
+              initialBrandId={product.brand_id}
+              initialCategoryId={product.category_id ?? ""}
+              initialCategoryName={product.category_name ?? ""}
+              initialSubcategoryId={product.subcategory_id ?? ""}
+              initialProductTypeId={product.type_id ?? ""}
+              initialDesignStyleId={product.design_style_id ?? ""}
+              initialSuiteId={product.signature_suite_id ?? ""}
+              suites={styleOptions}
+            />
             <label>
               Collection / Family
               <input
@@ -1508,7 +1702,7 @@ export async function EditProductProfileForm({
             </label>
             <div className="full-width-field">
               <span className="field-label">Main Materials</span>
-              <div className="checkbox-option-list">
+              <div className="checkbox-option-list product-material-options">
                 {materialOptions.map((material) => <label className="checkbox-label" key={material.id}><input defaultChecked={product.material_ids.includes(material.id)} name="material_id" type="checkbox" value={material.id} />{material.name}</label>)}
                 {materialOptions.length === 0 ? <span className="fieldset-note">No active materials have been configured.</span> : null}
               </div>
@@ -1517,19 +1711,19 @@ export async function EditProductProfileForm({
         </fieldset>
 
         <fieldset>
-          <legend>Status / Eligibility</legend>
+          <legend>{profileOnly ? "Profile Settings" : "Status / Eligibility"}</legend>
           <div className="form-grid">
-            <label>
+            <label id="product-lifecycle-status">
               Lifecycle Status
               <select defaultValue={product.status} name="status">
                 <option value="pending">Pending</option>
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
                 <option value="discontinued">Discontinued</option>
-                <option value="deleted">Deleted</option>
+                {!profileOnly || product.status === "deleted" ? <option value="deleted">Deleted</option> : null}
               </select>
             </label>
-            <label>
+            {!profileOnly ? <label>
               Sellability
               <select
                 defaultValue={product.sellability_status}
@@ -1540,7 +1734,7 @@ export async function EditProductProfileForm({
                 <option value="blocked">Blocked</option>
                 <option value="override_required">Override Required</option>
               </select>
-            </label>
+            </label> : null}
             <label>
               Customer Eligibility
               <select
@@ -1577,45 +1771,9 @@ export async function EditProductProfileForm({
           </div>
         </fieldset>
 
-        <fieldset>
-          <legend>Pricing / Description</legend>
+        {!profileOnly ? <fieldset>
+          <legend>Description</legend>
           <div className="form-grid">
-            <label>
-              Default Price
-              <input
-                defaultValue={product.default_price ?? ""}
-                min="0"
-                name="default_price"
-                step="0.01"
-                type="number"
-              />
-            </label>
-            <label>
-              Default Vendor Item No.
-              <input
-                defaultValue={product.default_vendor_item_number ?? ""}
-                name="default_vendor_item_number"
-              />
-            </label>
-            <label>
-              Pieces Per Carton (Pcs/Ctn)
-              <input
-                defaultValue={product.pieces_per_carton}
-                min="0.001"
-                name="pieces_per_carton"
-                required
-                step="0.001"
-                type="number"
-              />
-            </label>
-            <label className="checkbox-label">
-              <input
-                defaultChecked={product.no_box_needed}
-                name="no_box_needed"
-                type="checkbox"
-              />
-              No box needed
-            </label>
             <label className="full-width-field">
               Product Description
               <textarea
@@ -1626,11 +1784,11 @@ export async function EditProductProfileForm({
               />
             </label>
           </div>
-        </fieldset>
+        </fieldset> : null}
 
         <div className="form-actions">
           <button type="submit">
-            {setupFlow ? "Save Profile and Continue to Specs" : "Save Product Profile"}
+            {setupFlow ? "Save Profile and Continue to Pricing / Finish" : "Save Product Profile"}
           </button>
           <Link
             className="secondary-action secondary-action--light"
@@ -1642,6 +1800,51 @@ export async function EditProductProfileForm({
       </form>
     </section>
   );
+}
+
+export async function EditProductPricingForm({ error, finishOptions, loadProduct, productId, saveAction, setupFlow = false }: {
+  error?: string;
+  finishOptions: SelectOption[];
+  loadProduct: LoadProduct;
+  productId?: string;
+  saveAction: FormAction;
+  setupFlow?: boolean;
+}) {
+  const product = productId ? await loadProduct(productId) : null;
+  if (!product) return <section className="dashboard-panel"><div className="form-alert">Product was not found.</div></section>;
+  const { data: brandPricing, error: pricingError } = await createSupabaseUntypedAdminClient()
+    .from("brand_product_pricing_setting")
+    .select("imap_multiplier, msrp_multiplier, non_stocking_multiplier")
+    .eq("brand_id", product.brand_id)
+    .maybeSingle();
+  if (pricingError && !["42P01", "PGRST205"].includes(pricingError.code)) throw new Error(pricingError.message);
+  const finishClient = createSupabaseUntypedAdminClient();
+  const [finishCategories, finishSubcategories, surfaceProcesses] = await Promise.all([
+    finishClient.from("finish_category").select("id, name").eq("is_active", true).order("sort_order").order("name"),
+    finishClient.from("finish_subcategory").select("id, name, finish_category_id").eq("is_active", true).order("name"),
+    finishClient.from("finish_surface_process").select("id, name, finish_subcategory_id").eq("is_active", true).order("name"),
+  ]);
+  const finishTaxonomyError = finishCategories.error ?? finishSubcategories.error ?? surfaceProcesses.error;
+  if (finishTaxonomyError) throw new Error(finishTaxonomyError.message);
+  const defaults = {
+    imap: product.imap_multiplier ?? Number(brandPricing?.imap_multiplier ?? DEFAULT_PRICING_MULTIPLIERS.imap),
+    msrp: product.msrp_multiplier ?? Number(brandPricing?.msrp_multiplier ?? DEFAULT_PRICING_MULTIPLIERS.msrp),
+    nonStocking: product.non_stocking_multiplier ?? Number(brandPricing?.non_stocking_multiplier ?? DEFAULT_PRICING_MULTIPLIERS.nonStocking),
+  };
+  const mainFinishId = finishOptions.find((finish) => product.finishes.includes(finish.name))?.id ?? "";
+
+  return <section className="dashboard-panel">
+    <section className="record-hero"><div><Link className="subtle-link" href={`/?module=products&product=${product.id}&product_tab=profile`}>Product Profile</Link><div className="record-title-row"><h2>Edit Pricing / Finish</h2></div><p>{product.sku} / {product.name}</p></div></section>
+    {error ? <div className="form-alert">{decodeURIComponent(error)}</div> : null}
+    {setupFlow ? <ProductSetupGuide currentStep="pricing" productId={product.id} /> : null}
+    <form action={saveAction} className="customer-form">
+      <input name="product_id" type="hidden" value={product.id} />
+      {setupFlow ? <input name="setup_flow" type="hidden" value="product" /> : null}
+      <fieldset><legend>Product Pricing</legend><ProductPricingFields basePrice={product.default_price} currency={product.currency} defaults={defaults} /></fieldset>
+      <fieldset><legend>Main Finish</legend><ProductFinishFields categories={finishCategories.data ?? []} finishes={finishOptions} initialFinishId={mainFinishId} processes={surfaceProcesses.data ?? []} subcategories={finishSubcategories.data ?? []} /></fieldset>
+      <div className="form-actions"><button type="submit">{setupFlow ? "Save Pricing / Finish and Continue to Specs" : "Save Pricing / Finish"}</button><Link className="secondary-action secondary-action--light" href={`/?module=products&product=${product.id}&product_tab=profile`}>Cancel</Link>{setupFlow ? <Link className="secondary-action secondary-action--light" href={`/?module=edit-product-specs&product=${product.id}&spec_section=dimensions&setup=product`}>Skip to Specs</Link> : null}</div>
+    </form>
+  </section>;
 }
 
 export async function EditProductSpecsForm({
@@ -1656,7 +1859,7 @@ export async function EditProductSpecsForm({
   productId?: string;
   setupFlow?: boolean;
   specSection?: string;
-  loadProduct: LoadProduct;
+  loadProduct: (productId: string) => Promise<(Pick<ProductEditProduct, "id" | "sku" | "name" | "body_width" | "body_depth" | "body_height" | "body_dimension_unit" | "specAttributes" | "hangingConfig"> & { slopedCeilingCompatible: boolean | null; minHeightIn: number | null; maxHeightIn: number | null }) | null>;
   updateProductSpecsAction: FormAction;
 }) {
   const product = productId ? await loadProduct(productId) : null;
@@ -1669,7 +1872,7 @@ export async function EditProductSpecsForm({
           className="secondary-action secondary-action--light"
           href="/?module=products"
         >
-          Back to Product List
+          Back to Product Dashboard
         </Link>
       </section>
     );
@@ -1693,8 +1896,9 @@ export async function EditProductSpecsForm({
         key: string;
         label: string;
         names: string[];
+        attributeName?: string;
         unit?: string;
-        inputType?: "checkbox";
+        inputType?: "yesNo";
         showUnit?: boolean;
       }[];
     }
@@ -1712,18 +1916,6 @@ export async function EditProductSpecsForm({
           key: "shade_dimension",
           label: "Shade Dimension",
           names: ["shade dimension", "shade dimensions", "shade size"],
-          unit: "in",
-        },
-        {
-          key: "canopy_shape_size",
-          label: "Canopy Shape / Size",
-          names: [
-            "canopy shape / size",
-            "canopy shape and size",
-            "canopy detail",
-            "canopy shape",
-            "canopy size",
-          ],
           unit: "in",
         },
         {
@@ -1745,15 +1937,22 @@ export async function EditProductSpecsForm({
         },
         { key: "voltage", label: "Voltage", names: ["voltage"], unit: "V" },
         {
-          key: "socket_type",
-          label: "Socket Type",
-          names: ["socket type"],
+          key: "bulb_base",
+          label: "Bulb Base",
+          attributeName: "Socket Type",
+          names: ["socket type", "bulb base"],
           showUnit: false,
         },
         {
           key: "number_of_bulbs",
           label: "Number of Bulbs",
           names: ["number of bulbs", "bulb count"],
+          showUnit: false,
+        },
+        {
+          key: "bulb_category",
+          label: "Bulb Category",
+          names: ["bulb category"],
           showUnit: false,
         },
         {
@@ -1778,7 +1977,7 @@ export async function EditProductSpecsForm({
           key: "bulbs_included",
           label: "Bulbs Included",
           names: ["bulbs included", "bulb included"],
-          inputType: "checkbox",
+          inputType: "yesNo",
           showUnit: false,
         },
       ],
@@ -1786,6 +1985,12 @@ export async function EditProductSpecsForm({
     hanging: {
       label: "Hanging / Suspension",
       fields: [
+        {
+          key: "canopy_dimensions",
+          label: "Canopy Dimensions",
+          names: ["canopy dimensions", "canopy shape / size", "canopy shape and size", "canopy size"],
+          unit: "in",
+        },
         {
           key: "suspension_system",
           label: "Suspension System",
@@ -1801,14 +2006,14 @@ export async function EditProductSpecsForm({
           key: "integrated_led",
           label: "Integrated LED",
           names: ["integrated led", "integrated led fixture"],
-          inputType: "checkbox",
+          inputType: "yesNo",
           showUnit: false,
         },
         {
           key: "dimmable",
           label: "Dimmable",
           names: ["dimmable"],
-          inputType: "checkbox",
+          inputType: "yesNo",
           showUnit: false,
         },
         {
@@ -1834,6 +2039,20 @@ export async function EditProductSpecsForm({
     safety: {
       label: "Safety / Identifiers",
       fields: [
+        {
+          key: "dry_rated",
+          label: "Dry Rated",
+          names: ["dry rated"],
+          inputType: "yesNo",
+          showUnit: false,
+        },
+        {
+          key: "damp_rated",
+          label: "Damp Rated",
+          names: ["damp rated"],
+          inputType: "yesNo",
+          showUnit: false,
+        },
         {
           key: "safety_rating",
           label: "Safety Rating",
@@ -1869,6 +2088,8 @@ export async function EditProductSpecsForm({
     ? specSection
     : "dimensions";
   const section = fieldGroups[sectionKey];
+  const canopySpec = findSpec(["canopy dimensions", "canopy shape / size", "canopy shape and size", "canopy size"]);
+  const legacyCanopy = canopySpec ? canopyParts(canopySpec.attribute_name, canopySpec.attribute_value) : null;
   const knownSpecNames = new Set(
     Object.values(fieldGroups).flatMap((group) =>
       group.fields.flatMap((field) => field.names.map(normalizeSpecName)),
@@ -1898,35 +2119,38 @@ export async function EditProductSpecsForm({
       </section>
 
       {error ? (
-        <div className="form-alert">{decodeURIComponent(error)}</div>
+        <div className="form-alert" role="alert">{decodeURIComponent(error)}</div>
       ) : null}
       {setupFlow ? (
         <ProductSetupGuide currentStep="specs" productId={product.id} />
-      ) : null}
+      ) : (
+        <nav className="tab-nav" aria-label="Product detail tabs">
+          {PRODUCT_DETAIL_TABS.map((tab) => (
+            <Link
+              aria-current={tab.key === "specs" ? "page" : undefined}
+              href={`/?module=products&product=${product.id}&product_tab=${tab.key}`}
+              key={tab.key}
+            >
+              {tab.label}
+            </Link>
+          ))}
+        </nav>
+      )}
 
-      <nav className="tab-nav" aria-label="Spec edit sections">
-        {[
+      <ProductSpecEditTabs
+        currentSection={specSection === "other" ? "other" : sectionKey}
+        productId={product.id}
+        setupFlow={Boolean(setupFlow)}
+        tabs={[
           ...Object.entries(fieldGroups).map(([key, group]) => ({
             key,
             label: group.label,
           })),
           { key: "other", label: "Other Specs" },
-        ].map((tab) => (
-          <Link
-            aria-current={
-              (specSection === "other" ? "other" : sectionKey) === tab.key
-                ? "page"
-                : undefined
-            }
-            href={`/?module=edit-product-specs&product=${product.id}&spec_section=${tab.key}${setupFlow ? "&setup=product" : ""}`}
-            key={tab.key}
-          >
-            {tab.label}
-          </Link>
-        ))}
-      </nav>
+        ]}
+      />
 
-      <form action={updateProductSpecsAction} className="customer-form">
+      <form action={updateProductSpecsAction} className="customer-form" id="product-spec-edit-form">
         <input name="product_id" type="hidden" value={product.id} />
         <input
           name="spec_section"
@@ -2009,6 +2233,42 @@ export async function EditProductSpecsForm({
         ) : section.fields.length > 0 ? (
           <fieldset>
             <legend>{section.label}</legend>
+            {sectionKey === "dimensions" ? (
+              <div className="body-dimension-edit">
+                <div className="body-dimension-fields">
+                  {([
+                    ["body_width", "Width", product.body_width],
+                    ["body_depth", "Depth", product.body_depth],
+                    ["body_height", "Height", product.body_height],
+                  ] as const).map(([name, fieldLabel, value]) => (
+                    <label key={name}>
+                      {fieldLabel}
+                      <input defaultValue={value ?? ""} min="0.001" name={name} required step="0.001" type="number" />
+                    </label>
+                  ))}
+                  <label>
+                    Unit
+                    <select defaultValue={product.body_dimension_unit || "in"} name="body_dimension_unit" required>
+                      {BODY_DIMENSION_UNITS.map((unit) => (
+                        <option key={unit} value={unit}>
+                          {{ in: "Inch", cm: "Centimeter", mm: "Millimeter", m: "Meter", ft: "Foot" }[unit]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                {product.body_width !== null && product.body_depth !== null && product.body_height !== null ? (
+                  <p className="fieldset-note">Body Dimension: {formatBodyDimensions({
+                    width: product.body_width,
+                    depth: product.body_depth,
+                    height: product.body_height,
+                    unit: product.body_dimension_unit as BodyDimensionUnit,
+                  })}</p>
+                ) : findSpec(["body dimension", "body dimensions", "body size"]) ? (
+                  <p className="fieldset-note">Legacy Body Dimension: {findSpec(["body dimension", "body dimensions", "body size"])?.attribute_value}</p>
+                ) : null}
+              </div>
+            ) : null}
             {sectionKey === "led" ? (
               <ProductLedSpecFields
                 fields={section.fields.map((field) => {
@@ -2026,8 +2286,8 @@ export async function EditProductSpecsForm({
                 })}
               />
             ) : (
-              <div className="form-grid">
-                {section.fields.map((field) => {
+              <div className={sectionKey === "electrical" ? "form-grid electrical-spec-grid" : "form-grid"}>
+                {section.fields.filter((field) => sectionKey !== "dimensions" || field.key !== "body_dimension").map((field) => {
                   const existingSpec = findSpec(field.names);
                   const isChecked = ["yes", "true", "included", "1"].includes(
                     (existingSpec?.attribute_value ?? "").toLowerCase(),
@@ -2038,7 +2298,7 @@ export async function EditProductSpecsForm({
                       <input
                         name="spec_fields"
                         type="hidden"
-                        value={`${field.key}|${field.label}`}
+                        value={`${field.key}|${field.attributeName ?? field.label}`}
                       />
                       {existingSpec ? (
                         <input
@@ -2047,22 +2307,20 @@ export async function EditProductSpecsForm({
                           value={existingSpec.id}
                         />
                       ) : null}
-                      {field.inputType === "checkbox" ? (
-                        <label className="checkbox-label">
-                          <input
-                            defaultChecked={isChecked}
-                            name={`spec_value_${field.key}`}
-                            type="checkbox"
-                            value="Yes"
-                          />
+                      {field.inputType === "yesNo" ? (
+                        <label>
                           {field.label}
+                          <select defaultValue={isChecked ? "Yes" : "No"} name={`spec_value_${field.key}`} required>
+                            <option value="Yes">Yes</option>
+                            <option value="No">No</option>
+                          </select>
                         </label>
                       ) : field.showUnit !== false ? (
                         <label className="full-width-field">
                           {field.label}
                           <span className="spec-input-row">
                             <input
-                              defaultValue={existingSpec?.attribute_value ?? ""}
+                              defaultValue={field.key === "canopy_dimensions" ? legacyCanopy?.dimensions ?? "" : existingSpec?.attribute_value ?? ""}
                               name={`spec_value_${field.key}`}
                             />
                             <input
@@ -2073,6 +2331,22 @@ export async function EditProductSpecsForm({
                               name={`spec_unit_${field.key}`}
                             />
                           </span>
+                        </label>
+                      ) : field.key === "bulb_base" ? (
+                        <label>
+                          {field.label}
+                          <select defaultValue={existingSpec?.attribute_value ?? ""} name={`spec_value_${field.key}`}>
+                            <option value="">Not set</option>
+                            {BULB_BASE_OPTIONS.map((option) => <option key={option.code} value={option.code}>{option.label}</option>)}
+                          </select>
+                        </label>
+                      ) : field.key === "bulb_category" ? (
+                        <label>
+                          {field.label}
+                          <select defaultValue={existingSpec?.attribute_value ?? ""} name={`spec_value_${field.key}`} required>
+                            <option disabled value="">Select bulb category</option>
+                            {BULB_CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
+                          </select>
                         </label>
                       ) : field.key === "suspension_system" ? (
                         <label>
@@ -2119,49 +2393,35 @@ export async function EditProductSpecsForm({
             <legend>Hanging Configuration</legend>
             <input name="include_hanging_config" type="hidden" value="yes" />
             <div className="form-grid">
+              <ProductHangingFields
+                chainLength={product.hangingConfig?.chain_length ?? null}
+                initialDownrodIncluded={product.hangingConfig?.downrod_included ?? null}
+                initialMountingType={product.hangingConfig?.mounting_type ?? null}
+                legacyRodLength={product.hangingConfig?.rod_length ?? null}
+                rods={product.hangingConfig?.rods ?? []}
+                minHeight={product.minHeightIn}
+                maxHeight={product.maxHeightIn}
+              />
               <label>
-                Mounting Type
-                <select
-                  defaultValue={product.hangingConfig?.mounting_type ?? ""}
-                  name="hanging_mounting_type"
-                >
+                Sloped Ceiling Compatible
+                <select defaultValue={product.slopedCeilingCompatible === true ? "yes" : product.slopedCeilingCompatible === false ? "no" : ""} name="hanging_sloped_ceiling_compatible">
                   <option value="">Not set</option>
-                  <option value="Ceiling Mounted / Hardwired">
-                    Ceiling Mounted / Hardwired
-                  </option>
-                  <option value="Chain Hung">Chain Hung</option>
-                  <option value="Rod Hung">Rod Hung</option>
-                  <option value="Cable Hung">Cable Hung</option>
-                  <option value="Semi-Flush Mounted">Semi-Flush Mounted</option>
-                  <option value="Flush Mounted">Flush Mounted</option>
-                  <option value="Others">Others</option>
+                  <option value="yes">Yes</option>
+                  <option value="no">No</option>
                 </select>
               </label>
               <label>
-                Wire Length
+                Wire Length (in)
                 <input
-                  defaultValue={product.hangingConfig?.wire_length ?? ""}
+                  defaultValue={normalizeInchLength(product.hangingConfig?.wire_length) ?? product.hangingConfig?.wire_length ?? ""}
+                  inputMode="decimal"
                   name="hanging_wire_length"
                 />
               </label>
               <label>
-                Chain Length
+                Canopy Shape
                 <input
-                  defaultValue={product.hangingConfig?.chain_length ?? ""}
-                  name="hanging_chain_length"
-                />
-              </label>
-              <label>
-                Rod Length / Sizes
-                <input
-                  defaultValue={product.hangingConfig?.rod_length ?? ""}
-                  name="hanging_rod_length"
-                />
-              </label>
-              <label>
-                Canopy Detail
-                <input
-                  defaultValue={product.hangingConfig?.canopy_detail ?? ""}
+                  defaultValue={product.hangingConfig?.canopy_detail ?? legacyCanopy?.shape ?? ""}
                   name="hanging_canopy_detail"
                 />
               </label>
@@ -2177,10 +2437,11 @@ export async function EditProductSpecsForm({
           </fieldset>
         ) : null}
 
+        {error && sectionKey === "hanging" ? (
+          <div className="form-alert" role="alert">{decodeURIComponent(error)}</div>
+        ) : null}
         <div className="form-actions">
-          <button type="submit">
-            {setupFlow ? "Save Specs and Continue to Packing" : "Save Product Specs"}
-          </button>
+          <ProductSpecSaveButton label={setupFlow ? "Save Specs and Continue to Packing" : sectionKey === "hanging" ? "Save Hanging / Suspension Specs" : "Save Product Specs"} />
           <Link
             className="secondary-action secondary-action--light"
             href={`/?module=products&product=${product.id}&product_tab=specs`}
@@ -2190,9 +2451,9 @@ export async function EditProductSpecsForm({
           {setupFlow ? (
             <Link
               className="secondary-action secondary-action--light"
-              href={`/?module=edit-product-images&product=${product.id}&setup=product`}
+              href={`/?module=add-product-box&product=${product.id}&setup=product`}
             >
-              Skip to Images
+              Skip to Packing
             </Link>
           ) : null}
         </div>
@@ -2202,13 +2463,17 @@ export async function EditProductSpecsForm({
 }
 
 export async function EditProductBoxesForm({
+  boxId,
   error,
+  packingOnly = false,
   productId,
   setupFlow,
   loadProduct,
   updateProductBoxesAction,
 }: {
+  boxId?: string;
   error?: string;
+  packingOnly?: boolean;
   productId?: string;
   setupFlow?: boolean;
   loadProduct: LoadProduct;
@@ -2224,11 +2489,14 @@ export async function EditProductBoxesForm({
           className="secondary-action secondary-action--light"
           href="/?module=products"
         >
-          Back to Product List
+          Back to Product Dashboard
         </Link>
       </section>
     );
   }
+  const selectedBox = boxId ? product.packingBoxes.find((box) => box.id === boxId) : null;
+  if (boxId && !selectedBox) return <section className="dashboard-panel"><div className="form-alert">Box was not found.</div></section>;
+  const boxesToEdit = selectedBox ? [selectedBox] : product.packingBoxes;
 
   const normalizePackingSpecName = (value: string) =>
     value.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -2252,7 +2520,7 @@ export async function EditProductBoxesForm({
             Packing / Boxes
           </Link>
           <div className="record-title-row">
-            <h2>Edit Product Boxes</h2>
+            <h2>{selectedBox ? `Edit Box ${selectedBox.box_sequence}` : packingOnly ? "Edit Packing Specification" : "Edit Product Boxes"}</h2>
           </div>
           <p>
             {product.sku} / {product.name}
@@ -2269,13 +2537,23 @@ export async function EditProductBoxesForm({
 
       <form action={updateProductBoxesAction} className="customer-form">
         <input name="product_id" type="hidden" value={product.id} />
+        {selectedBox ? <input name="target_box_id" type="hidden" value={selectedBox.id} /> : null}
+        {packingOnly ? <input name="packing_only" type="hidden" value="1" /> : null}
         {setupFlow ? (
           <input name="setup_flow" type="hidden" value="product" />
         ) : null}
 
-        <fieldset>
+        {!selectedBox ? <fieldset>
           <legend>Packing Specification</legend>
           <div className="form-grid">
+            <label>
+              Pieces Per Carton (Pcs/Ctn)
+              <input defaultValue={product.pieces_per_carton} min="0.001" name="pieces_per_carton" required step="0.001" type="number" />
+            </label>
+            <label className="checkbox-label">
+              <input defaultChecked={product.no_box_needed} name="no_box_needed" type="checkbox" />
+              No box needed
+            </label>
             <label>
               Cardboard Spec
               <input
@@ -2300,17 +2578,17 @@ export async function EditProductBoxesForm({
             These packing standards can be provided to vendors/factories for
             production and packaging requirements.
           </p>
-        </fieldset>
+        </fieldset> : null}
 
-        <fieldset>
+        {!packingOnly ? <fieldset>
           <legend>Existing Boxes</legend>
           <div className="box-edit-list">
-            {product.packingBoxes.length === 0 ? (
+            {boxesToEdit.length === 0 ? (
               <p className="fieldset-note">
                 No active boxes yet. Use Add Box from the Packing / Boxes page.
               </p>
             ) : (
-              product.packingBoxes.map((box) => (
+              boxesToEdit.map((box) => (
                 <section className="box-edit-panel" key={box.id}>
                   <div className="box-edit-header">
                     <div className="box-edit-title-row">
@@ -2342,56 +2620,7 @@ export async function EditProductBoxesForm({
                         name={`box_label_${box.id}`}
                       />
                     </label>
-                    <label className="box-field--number">
-                      L
-                      <input
-                        defaultValue={box.box_length ?? ""}
-                        min={0}
-                        name={`box_length_${box.id}`}
-                        step="0.001"
-                        type="number"
-                      />
-                    </label>
-                    <label className="box-field--number">
-                      W
-                      <input
-                        defaultValue={box.box_width ?? ""}
-                        min={0}
-                        name={`box_width_${box.id}`}
-                        step="0.001"
-                        type="number"
-                      />
-                    </label>
-                    <label className="box-field--number">
-                      H
-                      <input
-                        defaultValue={box.box_height ?? ""}
-                        min={0}
-                        name={`box_height_${box.id}`}
-                        step="0.001"
-                        type="number"
-                      />
-                    </label>
-                    <label className="box-field--number">
-                      Net lb
-                      <input
-                        defaultValue={box.net_weight ?? ""}
-                        min={0}
-                        name={`net_weight_${box.id}`}
-                        step="0.001"
-                        type="number"
-                      />
-                    </label>
-                    <label className="box-field--number">
-                      Gross lb
-                      <input
-                        defaultValue={box.gross_weight ?? ""}
-                        min={0}
-                        name={`gross_weight_${box.id}`}
-                        step="0.001"
-                        type="number"
-                      />
-                    </label>
+                    <BoxMeasurementFields compact suffix={`_${box.id}`} values={{ width: box.box_width, depth: box.box_length, height: box.box_height, netWeight: box.net_weight, grossWeight: box.gross_weight }} />
                     <label className="box-field--notes">
                       Notes
                       <input
@@ -2404,11 +2633,11 @@ export async function EditProductBoxesForm({
               ))
             )}
           </div>
-        </fieldset>
+        </fieldset> : null}
 
         <div className="form-actions">
           <button type="submit">
-            {setupFlow ? "Save Packing and Continue to Images" : "Save Product Boxes"}
+            {setupFlow ? "Save Packing and Continue to Images" : selectedBox ? "Save Box" : packingOnly ? "Save Packing Specification" : "Save Product Boxes"}
           </button>
           <Link
             className="secondary-action secondary-action--light"
@@ -2445,7 +2674,7 @@ export async function AddProductBoxForm({
           className="secondary-action secondary-action--light"
           href="/?module=products"
         >
-          Back to Product List
+          Back to Product Dashboard
         </Link>
       </section>
     );
@@ -2503,31 +2732,7 @@ export async function AddProductBoxForm({
               Label
               <input name="new_box_label" placeholder="Optional box label" />
             </label>
-            <label>
-              Length
-              <input min={0} name="new_box_length" step="0.001" type="number" />
-            </label>
-            <label>
-              Width
-              <input min={0} name="new_box_width" step="0.001" type="number" />
-            </label>
-            <label>
-              Height
-              <input min={0} name="new_box_height" step="0.001" type="number" />
-            </label>
-            <label>
-              Net lb
-              <input min={0} name="new_net_weight" step="0.001" type="number" />
-            </label>
-            <label>
-              Gross lb
-              <input
-                min={0}
-                name="new_gross_weight"
-                step="0.001"
-                type="number"
-              />
-            </label>
+            <BoxMeasurementFields prefix="new_" />
             <label className="checkbox-label">
               <input
                 defaultChecked
@@ -2544,9 +2749,9 @@ export async function AddProductBoxForm({
         </fieldset>
 
         <div className="form-actions">
-          <button type="submit">Add Product Box</button>
+          <button className="primary-action product-box-form-action" type="submit">Save Box</button>
           <Link
-            className="secondary-action secondary-action--light"
+            className="secondary-action secondary-action--light product-box-form-action"
             href={`/?module=products&product=${product.id}&product_tab=packing`}
           >
             Cancel
@@ -2585,6 +2790,7 @@ export async function EditProductInventoryForm({
   updateProductInventoryAction: FormAction;
 }) {
   const product = productId ? await loadProduct(productId) : null;
+  const holdUnassigned = await unassignedInventoryOnHold();
   const returnToPart = returnModule === "product-parts";
   const inventoryHref = returnToPart
     ? `/?module=product-parts&part=${productId}&product_tab=inventory`
@@ -2598,22 +2804,16 @@ export async function EditProductInventoryForm({
           className="secondary-action secondary-action--light"
           href="/?module=products"
         >
-          Back to Product List
+          Back to Product Dashboard
         </Link>
       </section>
     );
   }
 
-  const warehouseSelect = (name: string, defaultValue?: string | null) => (
-    <select defaultValue={defaultValue ?? ""} name={name}>
-      <option value="">Not set</option>
-      {warehouseOptions.map((warehouse) => (
-        <option key={warehouse.id} value={warehouse.id}>
-          {warehouse.name}
-        </option>
-      ))}
-    </select>
+  const editableBalances = product.inventoryBalances.filter(
+    (balance) => balance.quantity_on_hand > 0 && !isDemolishedBalance(balance),
   );
+  const unassignedBalances = editableBalances.filter(isUnassignedInventoryBalance);
 
   return (
     <section className="dashboard-panel">
@@ -2638,6 +2838,12 @@ export async function EditProductInventoryForm({
         <ProductSetupGuide currentStep="inventory" productId={product.id} />
       ) : null}
 
+      {unassignedBalances.length > 0 ? (
+        <div className="inventory-unassigned-warning" role="status">
+          <strong>Location Unassigned:</strong> {unassignedBalances.map((balance) => `${balance.box_sequence ? `Box ${balance.box_sequence}: ` : ""}${numberFormatter.format(balance.quantity_on_hand)}`).join(", ")} units are at a temporary location. {unassignedBalances.some((balance) => balance.inventory_condition === "regular") ? "Regular units are available for sales and allocations." : "These units are on hold."} Move this balance to its real section when known. If you add a separate location row, reduce this balance by the same quantity.
+        </div>
+      ) : null}
+
       <form action={updateProductInventoryAction} className="customer-form">
         <input name="product_id" type="hidden" value={product.id} />
         {setupFlow ? (
@@ -2648,234 +2854,99 @@ export async function EditProductInventoryForm({
         ) : null}
 
         <fieldset>
-          <legend>Top-Level Sellable Quantity</legend>
+          <legend>Inventory Totals</legend>
+          <p className="fieldset-note">
+            Enter the new physical total below. Stock without a known location will be saved as Location Unassigned and treated as {holdUnassigned ? "on hold" : "regular inventory"} under Admin Product Settings. Current totals are calculated after saving.
+          </p>
           <div className="form-grid">
             <label>
-              Current Sellable Quantity
+              {product.no_box_needed ? "Expected Physical Total" : "Expected Physical Complete SKU Sets"}
               <input
-                readOnly
-                value={numberFormatter.format(
-                  Number(product.sellable_quantity ?? 0),
-                )}
-              />
-            </label>
-            <label>
-              Set Sellable Quantity
-              <input
+                defaultValue={product.on_hand_quantity}
                 min={0}
-                name="target_sellable_quantity"
-                step={1}
-                type="number"
-              />
-            </label>
-          </div>
-          <p className="fieldset-note">
-            For products with required boxes, this updates each required box
-            balance to the same quantity. Product-level inventory is
-            recalculated from box balances.
-          </p>
-        </fieldset>
-
-        <fieldset>
-          <legend>Inventory Balances</legend>
-          <div className="table-wrap">
-            <table className="editable-table">
-              <thead>
-                <tr>
-                  <th>Delete</th>
-                  <th>Box</th>
-                  <th>Warehouse</th>
-                  <th>Bin / Location</th>
-                  <th>Condition</th>
-                  <th>On Hand</th>
-                  <th>Allocated</th>
-                  <th>Available</th>
-                </tr>
-              </thead>
-              <tbody>
-                {product.inventoryBalances.length === 0 ? (
-                  <tr>
-                    <td colSpan={8}>
-                      No inventory balances found. Use Set Sellable Quantity to
-                      create balances for required boxes.
-                    </td>
-                  </tr>
-                ) : (
-                  product.inventoryBalances.map((balance) => {
-                    const canDeleteBalance =
-                      balance.quantity_on_hand === 0 &&
-                      balance.quantity_allocated === 0;
-
-                    return (
-                      <tr key={balance.id}>
-                        <td>
-                          {canDeleteBalance ? (
-                            <label className="checkbox-label checkbox-label--compact">
-                              <input
-                                name="delete_balance_ids"
-                                type="checkbox"
-                                value={balance.id}
-                              />
-                              Delete
-                            </label>
-                          ) : (
-                            "Locked"
-                          )}
-                        </td>
-                        <td>
-                          {balance.box_sequence
-                            ? `Box ${balance.box_sequence}${balance.box_label ? ` / ${balance.box_label}` : ""}`
-                            : "SKU balance"}
-                          <input
-                            name="balance_ids"
-                            type="hidden"
-                            value={balance.id}
-                          />
-                        </td>
-                        <td>
-                          {warehouseSelect(
-                            `warehouse_id_${balance.id}`,
-                            balance.warehouse_id,
-                          )}
-                        </td>
-                        <td>
-                          <input
-                            defaultValue={balance.location_code}
-                            list="inventory-location-codes"
-                            name={`location_code_${balance.id}`}
-                          />
-                        </td>
-                        <td>
-                          <select
-                            defaultValue={balance.inventory_condition}
-                            name={`inventory_condition_${balance.id}`}
-                          >
-                            <option value="regular">Regular</option>
-                            <option value="to_be_inspected">
-                              To Be Inspected
-                            </option>
-                            <option value="hold">Hold</option>
-                            <option value="damaged">Damaged</option>
-                            <option value="demolished_trash">
-                              Demolished / Trash
-                            </option>
-                          </select>
-                        </td>
-                        <td>
-                          <input
-                            defaultValue={Math.trunc(balance.quantity_on_hand)}
-                            min={0}
-                            name={`quantity_on_hand_${balance.id}`}
-                            step={1}
-                            type="number"
-                          />
-                        </td>
-                        <td>
-                          <input
-                            defaultValue={Math.trunc(
-                              balance.quantity_allocated,
-                            )}
-                            min={0}
-                            name={`quantity_allocated_${balance.id}`}
-                            step={1}
-                            type="number"
-                          />
-                        </td>
-                        <td>
-                          {numberFormatter.format(balance.quantity_available)}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-            <datalist id="inventory-location-codes">
-              {warehouseLocationOptions.map((location) => (
-                <option key={location.id} value={location.name.split(" / ")[0]}>
-                  {location.warehouse_name} / {location.name}
-                </option>
-              ))}
-            </datalist>
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend>Add Inventory Location</legend>
-          <div className="form-grid">
-            <label>
-              Box
-              <select
-                defaultValue={
-                  product.no_box_needed
-                    ? ""
-                    : product.packingBoxes[0]?.id ?? DEFAULT_BOX_ON_SAVE
-                }
-                name="new_product_packing_box_id"
-              >
-                {product.no_box_needed ? (
-                  <option value="">SKU balance / no specific box</option>
-                ) : null}
-                {!product.no_box_needed && product.packingBoxes.length === 0 ? (
-                  <option value={DEFAULT_BOX_ON_SAVE}>Box 1</option>
-                ) : null}
-                {product.packingBoxes.map((box) => (
-                  <option key={box.id} value={box.id}>
-                    Box {box.box_sequence}
-                    {box.box_label ? ` / ${box.box_label}` : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Warehouse
-              {warehouseSelect("new_warehouse_id")}
-            </label>
-            <label>
-              Bin / Location
-              <input
-                list="inventory-location-codes"
-                name="new_location_code"
-                placeholder="Leave blank for Unspecified Pick Location"
-              />
-            </label>
-            <label>
-              Condition
-              <select defaultValue="regular" name="new_inventory_condition">
-                <option value="regular">Regular</option>
-                <option value="to_be_inspected">To Be Inspected</option>
-                <option value="hold">Hold</option>
-                <option value="damaged">Damaged</option>
-                <option value="demolished_trash">Demolished / Trash</option>
-              </select>
-            </label>
-            <label>
-              On Hand
-              <input
-                min={0}
-                name="new_quantity_on_hand"
+                name="expected_on_hand_quantity"
+                required
                 step={1}
                 type="number"
               />
             </label>
             <label>
-              Allocated
+              {product.no_box_needed ? "Allocated" : "Allocated Complete SKU Sets"}
               <input
-                defaultValue={0}
+                defaultValue={product.allocated_quantity}
                 min={0}
-                name="new_quantity_allocated"
+                name="allocated_quantity"
+                required
                 step={1}
                 type="number"
               />
             </label>
           </div>
-          <p className="fieldset-note">
-            Use this when restocked inventory is stored in an additional
-            warehouse/bin location after receiving or putaway. Leave the bin
-            blank when the physical location is not yet recorded; the system
-            will use the pickable Unspecified Pick Location.
-          </p>
+          <InventoryReconciliationGuard
+            holdUnassigned={holdUnassigned}
+            existingBalances={editableBalances.map((balance) => ({
+              id: balance.id,
+              boxId: product.packingBoxes.find((box) => box.box_sequence === balance.box_sequence)?.id ?? null,
+            }))}
+            locations={warehouseLocationOptions.map((location) => ({ id: location.id, zoneCode: location.zone_code, isPickable: location.is_pickable }))}
+            noBoxNeeded={product.no_box_needed}
+            requiredBoxIds={product.packingBoxes.length === 0 && !product.no_box_needed
+              ? ["__create_default_box_1__"]
+              : product.packingBoxes.filter((box) => box.is_required_for_sale).map((box) => box.id)}
+          />
         </fieldset>
+
+        <InventoryLocationDrafts
+          boxes={product.packingBoxes}
+          existingCount={editableBalances.length}
+          locations={warehouseLocationOptions}
+          noBoxNeeded={product.no_box_needed}
+          warehouses={warehouseOptions}
+          existingRows={editableBalances.map((balance) => (
+                <div className={`inventory-balance-entry${isUnassignedInventoryBalance(balance) ? " inventory-balance-entry--unassigned" : ""}`} key={balance.id}>
+                  <input name="balance_ids" type="hidden" value={balance.id} />
+                  <strong className="inventory-balance-box-name">
+                    {balance.box_sequence
+                      ? `Box ${balance.box_sequence}${balance.box_label ? ` / ${balance.box_label}` : ""}`
+                      : "Unassigned to box"}
+                    {isUnassignedInventoryBalance(balance) ? <span className="inventory-unassigned-badge">Location Unassigned</span> : null}
+                  </strong>
+                  <label className="inventory-balance-field inventory-balance-field--on-hand">
+                    <span>On Hand</span>
+                    <input
+                      aria-label="On Hand"
+                      defaultValue={Math.trunc(balance.quantity_on_hand)}
+                      min={0}
+                      name={`quantity_on_hand_${balance.id}`}
+                      step={1}
+                      type="number"
+                    />
+                  </label>
+                  <label className="inventory-balance-field inventory-balance-field--condition">
+                    <span>Condition</span>
+                    <select
+                      aria-label="Condition"
+                      defaultValue={balance.inventory_condition}
+                      name={`inventory_condition_${balance.id}`}
+                    >
+                      <option value="regular">Regular</option>
+                      <option value="to_be_inspected">To Be Inspected</option>
+                      <option value="hold">Hold</option>
+                      <option value="damaged">Damaged</option>
+                      <option value="demolished_trash">Demolished / Trash</option>
+                    </select>
+                  </label>
+                  <InventoryLocationPicker
+                    balanceId={balance.id}
+                    initialLocationId={balance.warehouse_location_id}
+                    initialWarehouseId={balance.warehouse_id}
+                    initialWarehouseName={balance.warehouse_name}
+                    locations={warehouseLocationOptions}
+                    warehouses={warehouseOptions}
+                  />
+                </div>
+          ))}
+        />
 
         <div className="form-actions">
           <button type="submit">

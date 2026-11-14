@@ -14,9 +14,12 @@
   "dependencies": {
     "@supabase/ssr": "latest",
     "@supabase/supabase-js": "latest",
+    "exceljs": "^4.4.0",
     "next": "latest",
+    "playwright-core": "^1.64.0",
     "react": "latest",
     "react-dom": "latest",
+    "xlsx": "^0.18.5",
     "zod": "latest"
   },
   "devDependencies": {

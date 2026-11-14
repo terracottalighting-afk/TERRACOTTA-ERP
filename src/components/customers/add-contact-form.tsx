@@ -45,7 +45,7 @@ export async function AddContactForm({
         </div>
         <Link
           className="secondary-action secondary-action--light"
-          href={`/?customer=${customerId}&tab=contacts`}
+          href={`/?customer=${customerId}&tab=overview&overview_section=contacts#contacts`}
         >
           Back to Account
         </Link>
@@ -141,7 +141,7 @@ export async function AddContactForm({
           </button>
           <Link
             className="secondary-action secondary-action--light"
-            href={`/?customer=${customerId}&tab=contacts`}
+            href={`/?customer=${customerId}&tab=overview&overview_section=contacts#contacts`}
           >
             Cancel
           </Link>

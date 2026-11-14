@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { ProductCategorySubcategoryFilter } from "@/components/products/product-category-subcategory-filter";
 import { ProductListRows } from "@/components/products/product-list-rows";
 import { numberFormatter } from "@/lib/formatters";
 
@@ -10,7 +11,10 @@ type SelectOption = {
 
 type ProductSearchFilters = {
   brandId?: string;
+  view?: string;
+  metric?: string;
   categoryId?: string;
+  subcategoryId?: string;
   eligibility?: string;
   finishId?: string;
   lightCount?: string;
@@ -35,6 +39,7 @@ type ProductComponentPartItem = {
 type ProductListItem = {
   brand_name: string;
   category_name: string | null;
+  subcategory_name: string | null;
   customer_eligibility_tag: string;
   default_price: number | null;
   id: string;
@@ -50,7 +55,9 @@ type ProductListItem = {
 
 export function ProductListOverview({
   brandOptions,
+  dashboardProducts,
   categoryOptions,
+  subcategoryOptions,
   deleteAction,
   error,
   filters,
@@ -67,7 +74,9 @@ export function ProductListOverview({
   totalPages,
 }: {
   brandOptions: SelectOption[];
+  dashboardProducts: Array<{ id: string; brandId: string | null; active: boolean; inStock: boolean; marketing: boolean }>;
   categoryOptions: SelectOption[];
+  subcategoryOptions: Array<{ id: string; name: string; product_category_id: string; is_active: boolean }>;
   deleteAction: (formData: FormData) => void | Promise<void>;
   error?: string;
   filters: ProductSearchFilters;
@@ -83,9 +92,6 @@ export function ProductListOverview({
   totalCount: number;
   totalPages: number;
 }) {
-  const regularCategoryOptions = categoryOptions.filter(
-    (category) => category.name.toLowerCase() !== "accessory",
-  );
   const buildProductListParams = (
     overrides: Record<string, string | number | undefined> = {},
   ) => {
@@ -101,6 +107,8 @@ export function ProductListOverview({
     if (filters.brandId) {
       searchParams.set("product_brand", filters.brandId);
     }
+    if (filters.view && filters.view !== "all") searchParams.set("product_view", filters.view);
+    if (filters.metric) searchParams.set("product_metric", filters.metric);
 
     if (filters.styleId) {
       searchParams.set("product_style", filters.styleId);
@@ -108,6 +116,9 @@ export function ProductListOverview({
 
     if (filters.categoryId) {
       searchParams.set("product_category", filters.categoryId);
+    }
+    if (filters.subcategoryId) {
+      searchParams.set("product_subcategory", filters.subcategoryId);
     }
 
     if (filters.eligibility) {
@@ -157,12 +168,95 @@ export function ProductListOverview({
       ),
     ),
   ).sort((a, b) => a - b);
-
+  const view = listMode === "discontinued" ? "all" : filters.view ?? "all";
+  const cards = [
+    { key: "all", label: "All Products", brandId: "", products: dashboardProducts },
+    ...brandOptions.map((brand) => ({
+      key: `brand:${brand.id}`,
+      label: brand.name,
+      brandId: brand.id,
+      products: dashboardProducts.filter((product) => product.brandId === brand.id),
+    })),
+    { key: "marketing", label: "For Marketing", brandId: "", products: dashboardProducts.filter((product) => product.marketing) },
+  ];
+  const categoryFor = (pattern: RegExp) => categoryOptions.find((category) => pattern.test(category.name));
+  const indoorCategory = categoryFor(/indoor.*(fixture|light)/i);
+  const subcategoryFor = (pattern: RegExp) => subcategoryOptions.find((subcategory) =>
+    subcategory.is_active && subcategory.product_category_id === indoorCategory?.id && pattern.test(subcategory.name),
+  );
+  const outdoorCategory = categoryFor(/outdoor.*(fixture|light)/i);
+  const dashboardTabs = [
+    { key: "all", label: "All" },
+    { key: "chandelier", label: "Chandelier", subcategoryId: subcategoryFor(/chandelier/i)?.id },
+    { key: "pendant", label: "Pendent", subcategoryId: subcategoryFor(/pendant|pendent/i)?.id },
+    { key: "sconce", label: "Sconce", subcategoryId: subcategoryFor(/sconce/i)?.id },
+    { key: "flush", label: "Flush-mount", subcategoryId: subcategoryFor(/flush\s*-?\s*mount/i)?.id },
+    { key: "outdoor", label: "Outdoor", categoryId: outdoorCategory?.id },
+    { key: "out_of_stock", label: "Out of Stock", metric: "out_of_stock" },
+    { key: "discontinued", label: "Discontinued", status: "discontinued" },
+  ];
+  const selectedTab = filters.status === "discontinued" ? "discontinued"
+    : filters.metric === "out_of_stock" ? "out_of_stock"
+      : filters.categoryId === outdoorCategory?.id && outdoorCategory ? "outdoor"
+        : dashboardTabs.find((tab) => tab.subcategoryId && tab.subcategoryId === filters.subcategoryId)?.key ?? "all";
+  const selectedCard = cards.find((card) =>
+    card.key === "marketing"
+      ? view === "marketing"
+      : card.key === "all"
+        ? view === "all"
+        : view === "brand" && filters.brandId === card.brandId,
+  );
+  const selectedCategoryLabel = selectedCard?.label ?? "All Products";
   return (
-    <section className="dashboard-panel">
-      <section className="list-header-panel">
-        <span>{numberFormatter.format(totalCount)} total products</span>
-        <div className="list-actions">
+    <section className="dashboard-panel product-dashboard-panel">
+      {listMode === "active" ? <>
+        <div className="product-dashboard-cards account-dashboard-cards" aria-label="Product groups">
+          {cards.map((card) => {
+            const selected = card.key === "marketing" ? view === "marketing" : card.key === "all" ? view === "all" : view === "brand" && filters.brandId === card.brandId;
+            const scopeParams = {
+              product_view: card.key === "marketing" ? "marketing" : card.key === "all" ? "all" : "brand",
+              product_brand: card.brandId,
+              product_page: 1,
+              q: undefined,
+              product_status: undefined,
+              product_category: undefined,
+              product_subcategory: undefined,
+              product_metric: undefined,
+            };
+            return <Link key={card.key} className={`product-dashboard-card${selected ? " product-dashboard-card--active" : ""}`}
+              aria-current={selected ? "page" : undefined} href={buildProductListParams(scopeParams)}>
+              <span className="product-dashboard-card-title">{card.label}</span>
+              <span className="account-dashboard-card-count">Total: {numberFormatter.format(card.products.length)}</span>
+            </Link>;
+          })}
+        </div>
+        <div className="product-dashboard-heading-group">
+          <header className="product-dashboard-category-header">
+            <div>
+              <span>Product Category</span>
+              <h2>{selectedCategoryLabel}</h2>
+            </div>
+            <div className="list-actions product-list-actions">
+              <button
+                className="danger-action"
+                form="product-delete-form"
+                type="submit"
+              >
+                Delete Selected
+              </button>
+              <Link className="primary-action" href="/?module=add-product">
+                Add Product
+              </Link>
+            </div>
+          </header>
+          {view === "marketing" ? <nav className="dashboard-tabs product-dashboard-subtabs" aria-label="Marketing brands">
+            <Link className={`dashboard-tab${!filters.brandId ? " dashboard-tab--active" : ""}`} aria-current={!filters.brandId ? "page" : undefined} href={buildProductListParams({ product_brand: undefined, product_page: 1 })}>All brands</Link>
+            {brandOptions.map((brand) => <Link key={brand.id} className={`dashboard-tab${filters.brandId === brand.id ? " dashboard-tab--active" : ""}`} aria-current={filters.brandId === brand.id ? "page" : undefined} href={buildProductListParams({ product_brand: brand.id, product_page: 1 })}>{brand.name}</Link>)}
+          </nav> : null}
+        </div>
+      </> : null}
+      {listMode !== "active" ? <section className="list-header-panel">
+        <div className="list-actions product-list-actions">
           <button
             className="danger-action"
             form="product-delete-form"
@@ -174,9 +268,25 @@ export function ProductListOverview({
             Add Product
           </Link>
         </div>
-      </section>
+      </section> : null}
 
-      <form action="/" className="list-search-form">
+      {listMode === "active" && view !== "marketing" ? (
+        <nav className="dashboard-tabs product-dashboard-subtabs" aria-label="Product groups and status">
+          {dashboardTabs.map((tab) => (
+            <Link key={tab.key} className={`dashboard-tab${selectedTab === tab.key ? " dashboard-tab--active" : ""}`}
+              aria-current={selectedTab === tab.key ? "page" : undefined}
+              href={buildProductListParams({
+                product_page: 1,
+                product_category: tab.categoryId,
+                product_subcategory: tab.subcategoryId,
+                product_metric: tab.metric,
+                product_status: tab.status,
+              })}>{tab.label}</Link>
+          ))}
+        </nav>
+      ) : null}
+
+      <form action="/" className={`list-search-form${view === "marketing" ? " list-search-form--marketing" : ""}`}>
         <input
           name="module"
           type="hidden"
@@ -185,6 +295,8 @@ export function ProductListOverview({
           }
         />
         <input name="product_page" type="hidden" value="1" />
+        {filters.view && filters.view !== "all" ? <input name="product_view" type="hidden" value={filters.view} /> : null}
+        {filters.metric ? <input name="product_metric" type="hidden" value={filters.metric} /> : null}
         {!showAdvanced && filters.brandId ? (
           <input name="product_brand" type="hidden" value={filters.brandId} />
         ) : null}
@@ -197,6 +309,9 @@ export function ProductListOverview({
             type="hidden"
             value={filters.categoryId}
           />
+        ) : null}
+        {!showAdvanced && filters.subcategoryId ? (
+          <input name="product_subcategory" type="hidden" value={filters.subcategoryId} />
         ) : null}
         {!showAdvanced && filters.eligibility ? (
           <input
@@ -255,20 +370,12 @@ export function ProductListOverview({
                   ))}
                 </select>
               </label>
-              <label>
-                Category
-                <select
-                  defaultValue={filters.categoryId ?? ""}
-                  name="product_category"
-                >
-                  <option value="">All categories</option>
-                  {regularCategoryOptions.map((category) => (
-                    <option key={category.id} value={category.id}>
-                      {category.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <ProductCategorySubcategoryFilter
+                categories={categoryOptions}
+                subcategories={subcategoryOptions}
+                initialCategoryId={filters.categoryId}
+                initialSubcategoryId={filters.subcategoryId}
+              />
               <label>
                 Eligibility
                 <select
@@ -337,7 +444,7 @@ export function ProductListOverview({
             </div>
           </section>
         ) : null}
-        <label htmlFor="product-search">Search products</label>
+        <label className="sr-only" htmlFor="product-search">Search products</label>
         <div className="product-list-controls">
           <label className="inline-select-label">
             Per Page
@@ -385,6 +492,8 @@ export function ProductListOverview({
           }
         />
         <input name="advanced" type="hidden" value={showAdvanced ? "1" : ""} />
+        <input name="product_view" type="hidden" value={filters.view ?? "all"} />
+        <input name="product_metric" type="hidden" value={filters.metric ?? ""} />
         <input
           name="product_brand"
           type="hidden"
@@ -395,6 +504,7 @@ export function ProductListOverview({
           type="hidden"
           value={filters.categoryId ?? ""}
         />
+        <input name="product_subcategory" type="hidden" value={filters.subcategoryId ?? ""} />
         <input
           name="product_eligibility"
           type="hidden"
@@ -424,6 +534,18 @@ export function ProductListOverview({
         />
         <div className="table-wrap">
           <table className="product-list-table">
+            <colgroup>
+              <col className="product-list-table__parts" />
+              <col className="product-list-table__sku" />
+              <col className="product-list-table__name" />
+              <col className="product-list-table__brand" />
+              <col className="product-list-table__category" />
+              <col className="product-list-table__eligibility" />
+              <col className="product-list-table__inventory" />
+              <col className="product-list-table__eta" />
+              <col className="product-list-table__price" />
+              <col className="product-list-table__status" />
+            </colgroup>
             <thead>
               <tr>
                 <th className="expand-column">Parts</th>

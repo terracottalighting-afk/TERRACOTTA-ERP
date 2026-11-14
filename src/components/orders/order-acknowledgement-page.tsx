@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandNames } from "@/components/brand-names";
 
 import { ModulePlaceholder } from "@/components/ui";
 import {
@@ -115,7 +116,7 @@ export async function OrderAcknowledgementPage({
       <article className="quote-document">
         <header className="quote-document-header">
           <div>
-            <span className="eyebrow">Terracotta Designs and Kanova &amp; Co.</span>
+            <span className="eyebrow"><BrandNames /></span>
             <h2>{documentLabel}</h2>
           </div>
           <dl>

@@ -88,6 +88,16 @@ export async function SalesRepAgencyPage({ agencyId, prepareCommissionStatementA
     supabase.from("sales_rep").select("id, name, email, phone, role_title, is_principal, city, state_province").eq("sales_rep_agency_id", agency.id).eq("status", "active").order("name", { ascending: true }),
   ]);
   if (territoriesError || salesRepsError) throw new Error(territoriesError?.message ?? salesRepsError?.message);
+
+  const lastTwelveMonthsStart = new Date();
+  lastTwelveMonthsStart.setFullYear(lastTwelveMonthsStart.getFullYear() - 1);
+  const { data: lastTwelveMonthsOrders, error: lastTwelveMonthsOrdersError } = await supabase
+    .from("sales_order")
+    .select("total_amount, status")
+    .eq("sales_rep_agency_id_snapshot", agency.id)
+    .gte("order_date", lastTwelveMonthsStart.toISOString().slice(0, 10));
+  if (lastTwelveMonthsOrdersError) throw new Error(lastTwelveMonthsOrdersError.message);
+
   const { data: orders, error: ordersError } = activeTab === "orders"
     ? await supabase
         .from("sales_order")
@@ -115,15 +125,13 @@ export async function SalesRepAgencyPage({ agencyId, prepareCommissionStatementA
   const commissionEligibleOrders = (orders ?? []).filter(
     (order) => !nonCommissionOrderIds.has(order.id),
   );
-  const needsCommissionData = activeTab === "commissions" || activeTab === "shipment-statements";
-  const { data: commissionSnapshots, error: commissionSnapshotsError } = needsCommissionData
-    ? await supabase
-        .from("commission_snapshot")
-        .select("id, customer_invoice_id, sales_order_id, sales_rep_id, territory_id, commission_percent, commission_base_amount, commission_amount, paid_amount, commission_status")
-        .eq("sales_rep_agency_id", agency.id)
-        .order("created_at", { ascending: false })
-        .limit(500)
-    : { data: [] as CommissionSnapshot[], error: null };
+  const needsCommissionData = true;
+  const { data: commissionSnapshots, error: commissionSnapshotsError } = await supabase
+    .from("commission_snapshot")
+    .select("id, customer_invoice_id, sales_order_id, sales_rep_id, territory_id, commission_percent, commission_base_amount, commission_amount, paid_amount, commission_status")
+    .eq("sales_rep_agency_id", agency.id)
+    .order("created_at", { ascending: false })
+    .limit(500);
   if (commissionSnapshotsError) throw new Error(commissionSnapshotsError.message);
   const commissionInvoiceIds = [...new Set((commissionSnapshots ?? []).map((snapshot) => snapshot.customer_invoice_id))];
   const commissionSnapshotIds = (commissionSnapshots ?? []).map((snapshot) => snapshot.id);
@@ -142,17 +150,15 @@ export async function SalesRepAgencyPage({ agencyId, prepareCommissionStatementA
   if (commissionInvoicesResult.error || commissionTerritoriesResult.error || commissionRepsResult.error || commissionPaymentsResult.error || commissionPaymentLinesResult.error || commissionSalesOrdersResult.error || commissionCreditApplicationsResult.error) {
     throw new Error(commissionInvoicesResult.error?.message ?? commissionTerritoriesResult.error?.message ?? commissionRepsResult.error?.message ?? commissionPaymentsResult.error?.message ?? commissionPaymentLinesResult.error?.message ?? commissionSalesOrdersResult.error?.message ?? commissionCreditApplicationsResult.error?.message ?? "Unable to load commissions.");
   }
-  const { data: accountTypes, error: accountTypesError } = activeTab === "customers"
-    ? await supabase
-        .from("customer_account_type")
-        .select("id, name, type_code")
-        .eq("is_active", true)
-        .neq("type_code", "rep")
-        .order("sort_order", { ascending: true })
-    : { data: [] as CustomerAccountType[], error: null };
+  const { data: accountTypes, error: accountTypesError } = await supabase
+    .from("customer_account_type")
+    .select("id, name, type_code")
+    .eq("is_active", true)
+    .neq("type_code", "rep")
+    .order("sort_order", { ascending: true });
   if (accountTypesError) throw new Error(accountTypesError.message);
 
-  const { data: customerLocations, error: customerLocationsError } = activeTab === "customers" && territoryIds.length
+  const { data: customerLocations, error: customerLocationsError } = territoryIds.length
     ? await supabase
         .from("customer_location")
         .select("id, customer_account_id, location_name, city, state_province, postal_code, territory_id")
@@ -161,7 +167,7 @@ export async function SalesRepAgencyPage({ agencyId, prepareCommissionStatementA
     : { data: [] as CustomerLocation[], error: null };
   if (customerLocationsError) throw new Error(customerLocationsError.message);
   const customerAccountIds = [...new Set((customerLocations ?? []).map((location) => location.customer_account_id))];
-  const { data: customerAccounts, error: customerAccountsError } = activeTab === "customers" && customerAccountIds.length
+  const { data: customerAccounts, error: customerAccountsError } = customerAccountIds.length
     ? await supabase
         .from("customer_account")
         .select("id, account_number, account_type_id, name, status")
@@ -241,6 +247,9 @@ export async function SalesRepAgencyPage({ agencyId, prepareCommissionStatementA
   const commissionReadyRows = commissionRows.filter((row) => row.invoice?.payment_status === "paid" && row.status === "commission_ready" && row.statements.length === 0);
   const awaitingCustomerPaymentRows = commissionRows.filter((row) => row.invoice && row.invoice.invoice_status !== "void" && row.invoice.payment_status !== "paid");
   const shipmentStatementRows = commissionRows.filter((row) => row.invoice?.invoice_status !== "void" && row.status !== "void");
+  const lastTwelveMonthsSales = (lastTwelveMonthsOrders ?? [])
+    .filter((order) => !["cancelled", "void"].includes(order.status))
+    .reduce((total, order) => total + Number(order.total_amount ?? 0), 0);
   const commissionPaymentLineCounts = new Map<string, number>();
   const commissionPaymentStatementAmounts = new Map<string, number>();
   for (const paymentLine of commissionPaymentLinesResult.data ?? []) {
@@ -249,12 +258,20 @@ export async function SalesRepAgencyPage({ agencyId, prepareCommissionStatementA
   }
 
   return (
-    <section className="dashboard-panel">
-      <section className="account-header">
-        <div><span className="eyebrow">Sales Rep Agency</span><div className="header-line"><h2>{agency.name}</h2><StatusBadge tone={agency.status === "active" ? "good" : "warn"} value={agency.status === "active" ? "Active" : "Inactive"} /></div><Link className="text-action" href="/?module=sales-rep-agencies">Back to Sales Agencies</Link></div>
+    <section className="dashboard-panel sales-rep-agency-page">
+      <section className="account-header sales-rep-agency-page__header">
+        <div><span className="eyebrow">Sales Rep Agency</span><div className="header-line"><h2>{agency.name}</h2><StatusBadge tone={agency.status === "active" ? "good" : "warn"} value={agency.status === "active" ? "Active" : "Inactive"} /></div><div className="section-actions"><Link className="text-action" href="/?module=sales-rep-agencies">Back to Sales Agencies</Link></div></div>
       </section>
 
-      <nav aria-label="Sales rep agency dashboard" className="agency-dashboard-tabs">
+      <section aria-label="Agency summary" className="agency-summary-tabs">
+        <Link href={`/?module=sales-rep-agency&agency=${agency.id}&agency_tab=territories`}><span>Territories</span><strong>{territories?.length ?? 0}</strong><small>Assigned territories</small></Link>
+        <Link href={`/?module=sales-rep-agency&agency=${agency.id}&agency_tab=customers`}><span>Customers</span><strong>{coveredCustomers.length}</strong><small>Covered accounts</small></Link>
+        <Link href={`/?module=sales-rep-agency&agency=${agency.id}&agency_tab=orders`}><span>Total Sales — Last 12 Months</span><strong>{currency.format(lastTwelveMonthsSales)}</strong><small>Agency order total</small></Link>
+        <Link href={`/?module=sales-rep-agency&agency=${agency.id}&agency_tab=commissions&commission_tab=ready`}><span>Invoices Pending Commission</span><strong>{commissionReadyRows.length}</strong><small>Paid, not processed</small></Link>
+        <Link href={`/?module=sales-rep-agency&agency=${agency.id}&agency_tab=commissions&commission_tab=awaiting-payment`}><span>Invoices Pending Payment</span><strong>{awaitingCustomerPaymentRows.length}</strong><small>Not yet paid</small></Link>
+      </section>
+
+      <nav aria-label="Sales rep agency dashboard" className="agency-dashboard-tabs sales-rep-agency-page__tabs">
         {tabs.map((tab) => <Link className={activeTab === tab.key ? "agency-dashboard-tab agency-dashboard-tab--active" : "agency-dashboard-tab"} href={`/?module=sales-rep-agency&agency=${agency.id}&agency_tab=${tab.key}`} key={tab.key}>{tab.label}</Link>)}
       </nav>
 
@@ -263,7 +280,7 @@ export async function SalesRepAgencyPage({ agencyId, prepareCommissionStatementA
         <article className="info-panel"><div className="section-title"><h3>Agency Address</h3><Link className="text-action" href={`/?module=sales-rep-agency-edit&agency=${agency.id}`}>Edit</Link></div><dl><div><dt>Address</dt><dd>{agency.address_line_1 ?? "Not set"}{agency.address_line_2 ? <><br />{agency.address_line_2}</> : null}</dd></div><div><dt>City / State</dt><dd>{[agency.city, agency.state_province].filter(Boolean).join(", ") || "Not set"}</dd></div><div><dt>ZIP / Postal Code</dt><dd>{agency.postal_code ?? "Not set"}</dd></div></dl></article>
       </section> : null}
 
-      {activeTab === "sales-reps" ? <section className="data-section"><div className="section-title"><div><h3>Sales Reps</h3><p>Individual sales reps working under this agency.</p></div><Link className="small-action" href={`/?module=sales-rep-edit&agency=${agency.id}`}>Add Sales Rep</Link></div>{salesReps?.length ? <div className="compact-list">{(salesReps as SalesRep[]).map((rep) => <div className="compact-row" key={rep.id}><div><strong><Link className="record-link" href={`/?module=sales-rep&rep=${rep.id}`}>{rep.name}{rep.is_principal ? " - Principal" : ""}</Link></strong><span>{[rep.role_title, rep.email, rep.phone].filter(Boolean).join(" | ") || "No contact information"}{rep.city || rep.state_province ? ` - ${[rep.city, rep.state_province].filter(Boolean).join(", ")}` : ""}</span></div><div className="section-actions"><StatusBadge tone="good" value="Active" /><form action={removeSalesRepAction}><input name="agency_id" type="hidden" value={agency.id} /><input name="sales_rep_id" type="hidden" value={rep.id} /><ConfirmRemoveButton message="This removes the sales rep from this agency and clears their sub-territory coverage. The Sales Rep record will remain in the system." /></form></div></div>)}</div> : <p className="fieldset-note">No individual sales reps have been added.</p>}</section> : null}
+      {activeTab === "sales-reps" ? <section className="data-section"><div className="section-title"><div><h3>Sales Reps</h3><p>Individual sales reps working under this agency. Removing a rep keeps their ERP record, but ends their agency and sub-territory coverage.</p></div><Link className="small-action" href={`/?module=sales-rep-edit&agency=${agency.id}`}>Add Sales Rep</Link></div>{salesReps?.length ? <div className="compact-list">{(salesReps as SalesRep[]).map((rep) => <div className="compact-row" key={rep.id}><div><strong><Link className="record-link" href={`/?module=sales-rep&rep=${rep.id}`}>{rep.name}{rep.is_principal ? " - Principal" : ""}</Link></strong><span>{[rep.role_title, rep.email, rep.phone].filter(Boolean).join(" | ") || "No contact information"}{rep.city || rep.state_province ? ` - ${[rep.city, rep.state_province].filter(Boolean).join(", ")}` : ""}</span></div><div className="section-actions"><StatusBadge tone="good" value="Active" /><form action={removeSalesRepAction}><input name="agency_id" type="hidden" value={agency.id} /><input name="sales_rep_id" type="hidden" value={rep.id} /><ConfirmRemoveButton label="Remove from Agency" message="This removes the sales rep from this agency and clears their sub-territory coverage. The Sales Rep record will remain in the system." /></form></div></div>)}</div> : <p className="fieldset-note">No individual sales reps have been added.</p>}</section> : null}
 
       {activeTab === "territories" ? <section className="data-section"><div className="section-title"><div><h3>Assigned Territories</h3><p>Base territories this agency covers. Individual sales reps can later receive a subset of these territories.</p></div><Link className="small-action" href={`/?module=sales-rep-agency-territory-add&agency=${agency.id}`}>Add Territory</Link></div>{territories?.length ? <div className="compact-list">{territories.map((territory: Territory) => <div className="compact-row" key={territory.id}><div><strong>{territory.name}</strong><span>{territory.territory_code}{territory.description ? ` - ${territory.description}` : ""}</span></div><form action={removeTerritoryAction}><input name="agency_id" type="hidden" value={agency.id} /><input name="assignment_id" type="hidden" value={assignmentByTerritory.get(territory.id)} /><input name="territory_id" type="hidden" value={territory.id} /><ConfirmRemoveButton message="This removes the territory from the agency and clears it from every sales rep’s sub-territory coverage at this agency." /></form></div>)}</div> : <p className="fieldset-note">No territories are assigned to this agency.</p>}</section> : null}
       {activeTab === "customers" ? <section className="data-section"><div className="section-title"><div><h3>Customers</h3><p>Customer accounts with an active location in this agency&apos;s assigned territories.</p></div></div><AgencyCustomersDashboard accountTypes={eligibleAccountTypes.map((accountType) => ({ id: accountType.id, name: accountType.name }))} customers={coveredCustomers} /></section> : null}

@@ -21,6 +21,7 @@ export function AddCustomerForm({
   accountTypeOptions,
   businessTypeOptions,
   error,
+  freightLevels,
   salesRepOptions,
   saveAction,
   statusOptions,
@@ -29,6 +30,7 @@ export function AddCustomerForm({
   accountTypeOptions: SelectOption[];
   businessTypeOptions: SelectOption[];
   error?: string;
+  freightLevels: { id: string; levelName: string; freeFreightAllowance: number; freightRatePercent: number }[];
   salesRepOptions: RepOption[];
   saveAction: (formData: FormData) => void | Promise<void>;
   statusOptions: SelectOption[];
@@ -256,10 +258,11 @@ export function AddCustomerForm({
 
         <PaymentTermsCreditFields />
 
-        <FreightTermsFields />
+        <FreightTermsFields freightLevels={freightLevels} />
 
         <fieldset>
           <legend>Sales Rep / Territory</legend>
+          <p className="fieldset-note">Sales rep assignments apply only when the main location is a shipping address or showroom.</p>
           <div className="form-grid">
             <label>
               Territory

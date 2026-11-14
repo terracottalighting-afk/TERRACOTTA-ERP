@@ -26,6 +26,7 @@ type SelectOption = {
 type RepAssignment = {
   coverage_role: string;
   customer_location_id: string;
+  end_date: string | null;
   id: string;
   sales_rep_id: string | null;
   status: string;
@@ -33,6 +34,7 @@ type RepAssignment = {
 };
 
 export async function EditSalesRepForm({
+  assignmentId,
   customerId,
   error,
   loadAssignments,
@@ -41,6 +43,7 @@ export async function EditSalesRepForm({
   saveAction,
   territoryOptions,
 }: {
+  assignmentId?: string;
   customerId?: string;
   error?: string;
   loadAssignments: (customerId: string) => Promise<{
@@ -61,6 +64,16 @@ export async function EditSalesRepForm({
     loadAssignments(customerId),
   ]);
   const { assignments, locations } = assignmentData;
+  const today = new Date().toISOString().slice(0, 10);
+  const assignedLocationIds = new Set(
+    assignments
+      .filter((assignment) => assignment.status === "active" && (!assignment.end_date || assignment.end_date >= today) && assignment.sales_rep_id)
+      .map((assignment) => assignment.customer_location_id),
+  );
+  const unassignedLocations = locations.filter((location) => !assignedLocationIds.has(location.id));
+  const selectedAssignment = assignmentId && assignmentId !== "new"
+    ? assignments.find((assignment) => assignment.id === assignmentId)
+    : undefined;
 
   const assignmentForm = (assignment?: RepAssignment) => (
     <form action={saveAction} className="customer-form" key={assignment?.id ?? "new"}>
@@ -73,7 +86,7 @@ export async function EditSalesRepForm({
             Location
             <select defaultValue={assignment?.customer_location_id ?? ""} name="location_id" required>
               <option value="">Select location</option>
-              {locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
+              {(assignment ? locations : unassignedLocations).map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
             </select>
           </label>
           <label>
@@ -122,16 +135,34 @@ export async function EditSalesRepForm({
           <h2>Edit Sales Rep</h2>
           <p>{customer.name}</p>
         </div>
-        <Link className="secondary-action secondary-action--light" href={`/?customer=${customerId}&tab=sales-rep`}>Back to Account</Link>
+        <Link className="secondary-action secondary-action--light" href={`/?customer=${customerId}&tab=overview&overview_section=sales-rep#sales-rep`}>Back to Account</Link>
       </section>
 
       {error ? <div className="form-alert">{error === "missing_required" ? "Location and sales rep are required." : decodeURIComponent(error)}</div> : null}
 
-      {assignments.map(assignmentForm)}
-      {assignmentForm()}
+      {selectedAssignment ? assignmentForm(selectedAssignment) : null}
+      {assignmentId && assignmentId !== "new" && !selectedAssignment ? (
+        <div className="form-alert">Sales rep assignment was not found for this customer.</div>
+      ) : null}
+      {assignmentId === "new" && unassignedLocations.length > 0 ? assignmentForm() : null}
+      {assignmentId === "new" && unassignedLocations.length === 0 ? (
+        <p>Every customer location already has an active sales rep assignment.</p>
+      ) : null}
+      {!assignmentId ? (
+        <div className="compact-list">
+          {assignments.map((assignment) => (
+            <Link className="compact-row" href={`/?module=edit-sales-rep&customer=${customerId}&assignment=${assignment.id}`} key={assignment.id}>
+              {locations.find((location) => location.id === assignment.customer_location_id)?.name ?? "Location"} — Edit Assignment
+            </Link>
+          ))}
+          {unassignedLocations.length > 0 ? (
+            <Link className="text-action" href={`/?module=edit-sales-rep&customer=${customerId}&assignment=new`}>Add Assignment</Link>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="form-actions">
-        <Link className="secondary-action secondary-action--light" href={`/?customer=${customerId}&tab=sales-rep`}>Done</Link>
+        <Link className="secondary-action secondary-action--light" href={`/?customer=${customerId}&tab=overview&overview_section=sales-rep#sales-rep`}>Done</Link>
       </div>
     </section>
   );

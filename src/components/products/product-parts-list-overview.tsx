@@ -10,6 +10,7 @@ type AccessoryPartListItem = {
   incoming_quantity: number | null;
   name: string;
   next_incoming_eta: string | null;
+  on_hand_quantity: number | null;
   parent_products: {
     id: string;
     name: string;
@@ -126,7 +127,7 @@ export function ProductPartsListOverview({
               <th>Brand</th>
               <th>Parent SKU(s)</th>
               <th>Parent Product(s)</th>
-              <th>Inventory</th>
+              <th>On Hand</th>
               <th>ETA</th>
               <th>Price</th>
               <th>Status</th>
@@ -184,13 +185,11 @@ export function ProductPartsListOverview({
                     <div className="inventory-cell">
                       <strong>
                         {numberFormatter.format(
-                          Number(part.sellable_quantity ?? 0),
+                          Number(part.on_hand_quantity ?? 0),
                         )}
                       </strong>
                       <span>
-                        {Number(part.sellable_quantity ?? 0) > 0
-                          ? "Available"
-                          : "Out of stock"}
+                        {numberFormatter.format(Number(part.sellable_quantity ?? 0))} available
                       </span>
                     </div>
                   </td>
@@ -201,7 +200,7 @@ export function ProductPartsListOverview({
                         ? `${dateLabel(part.next_incoming_eta)} (${numberFormatter.format(Number(part.incoming_quantity ?? 0))})`
                         : "No ETA"}
                   </td>
-                  <td>{money(part.default_price)}</td>
+                  <td>{part.default_price === null ? "Not set" : money(part.default_price)}</td>
                   <td>
                     <div className="badge-row">
                       <StatusBadge

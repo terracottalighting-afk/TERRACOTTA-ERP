@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandNames } from "@/components/brand-names";
 import { ModulePlaceholder } from "@/components/ui";
 import { dateLabel, money, numberFormatter } from "@/lib/formatters";
 import { QuoteDocumentControls } from "@/components/orders/quote-document-controls";
@@ -53,7 +54,7 @@ export async function QuoteDocumentPage({
         <header className="quote-document-header">
           <div>
             <span className="eyebrow">
-              Terracotta Designs and Kanova &amp; Co.
+              <BrandNames />
             </span>
             <h2>Quote</h2>
           </div>

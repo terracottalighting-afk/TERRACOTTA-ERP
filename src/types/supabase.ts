@@ -6830,6 +6830,10 @@ export type Database = {
       }
       product: {
         Row: {
+          body_width: number | null
+          body_depth: number | null
+          body_height: number | null
+          body_dimension_unit: string
           brand_id: string
           collection: string | null
           counts_toward_primary_showroom_default: boolean | null
@@ -6838,6 +6842,13 @@ export type Database = {
           currency: string
           customer_eligibility_tag: Database["public"]["Enums"]["product_customer_eligibility_tag"]
           default_price: number | null
+          imap_multiplier: number | null
+          imap_price: number | null
+          msrp_multiplier: number | null
+          msrp_price: number | null
+          non_stocking_multiplier: number | null
+          non_stocking_price: number | null
+          design_style_id: string | null
           default_vendor_id: string | null
           default_vendor_item_number: string | null
           description: string | null
@@ -6860,6 +6871,10 @@ export type Database = {
           updated_by_user_id: string | null
         }
         Insert: {
+          body_width?: number | null
+          body_depth?: number | null
+          body_height?: number | null
+          body_dimension_unit?: string
           brand_id: string
           collection?: string | null
           counts_toward_primary_showroom_default?: boolean | null
@@ -6868,6 +6883,13 @@ export type Database = {
           currency?: string
           customer_eligibility_tag?: Database["public"]["Enums"]["product_customer_eligibility_tag"]
           default_price?: number | null
+          imap_multiplier?: number | null
+          imap_price?: number | null
+          msrp_multiplier?: number | null
+          msrp_price?: number | null
+          non_stocking_multiplier?: number | null
+          non_stocking_price?: number | null
+          design_style_id?: string | null
           default_vendor_id?: string | null
           default_vendor_item_number?: string | null
           description?: string | null
@@ -6890,6 +6912,10 @@ export type Database = {
           updated_by_user_id?: string | null
         }
         Update: {
+          body_width?: number | null
+          body_depth?: number | null
+          body_height?: number | null
+          body_dimension_unit?: string
           brand_id?: string
           collection?: string | null
           counts_toward_primary_showroom_default?: boolean | null
@@ -6898,6 +6924,13 @@ export type Database = {
           currency?: string
           customer_eligibility_tag?: Database["public"]["Enums"]["product_customer_eligibility_tag"]
           default_price?: number | null
+          imap_multiplier?: number | null
+          imap_price?: number | null
+          msrp_multiplier?: number | null
+          msrp_price?: number | null
+          non_stocking_multiplier?: number | null
+          non_stocking_price?: number | null
+          design_style_id?: string | null
           default_vendor_id?: string | null
           default_vendor_item_number?: string | null
           description?: string | null

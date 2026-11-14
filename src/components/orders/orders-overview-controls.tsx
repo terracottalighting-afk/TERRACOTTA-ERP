@@ -20,6 +20,8 @@ export function OrdersOverviewControls({
     status: string;
   };
 }) {
+  const dateLabel = moduleKey === "quotes" ? "Quote date" : "Order date";
+
   return (
     <div className="orders-overview-controls">
       <form method="get" className="orders-quick-controls">
@@ -45,8 +47,8 @@ export function OrdersOverviewControls({
           <input type="hidden" name="order_page" value="1" />
           <input type="hidden" name="order_page_size" value={pageSize} />
           <input type="hidden" name="order_advanced" value="true" />
-          <label>Order date from<input type="date" name="order_date_from" defaultValue={values.dateFrom} /></label>
-          <label>Order date to<input type="date" name="order_date_to" defaultValue={values.dateTo} /></label>
+          <label>{dateLabel} from<input type="date" name="order_date_from" defaultValue={values.dateFrom} /></label>
+          <label>{dateLabel} to<input type="date" name="order_date_to" defaultValue={values.dateTo} /></label>
           <label>Customer name<input name="order_customer_name" placeholder="Customer" defaultValue={values.customer} /></label>
           <label>SKU<input name="order_sku" placeholder="SKU" defaultValue={values.sku} /></label>
           <label>Territory<input name="order_territory" placeholder="Territory" defaultValue={values.territory} /></label>

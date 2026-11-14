@@ -4,7 +4,7 @@ import { useState } from "react";
 
 type LedSpecField = {
   existingId: string | null;
-  inputType?: "checkbox";
+  inputType?: "yesNo";
   key: string;
   label: string;
   showUnit?: boolean;
@@ -28,17 +28,18 @@ export function ProductLedSpecFields({ fields }: { fields: LedSpecField[] }) {
           <div className={field.showUnit === false ? undefined : "full-width-field"} key={field.key}>
             <input name="spec_fields" type="hidden" value={`${field.key}|${field.label}`} />
             {field.existingId ? <input name={`spec_id_${field.key}`} type="hidden" value={field.existingId} /> : null}
-            {field.inputType === "checkbox" ? (
-              <label className="checkbox-label">
-                <input
-                  defaultChecked={isChecked}
-                  disabled={isDisabled}
-                  name={`spec_value_${field.key}`}
-                  onChange={isIntegratedControl ? (event) => setIsIntegratedLed(event.currentTarget.checked) : undefined}
-                  type="checkbox"
-                  value="Yes"
-                />
+            {field.inputType === "yesNo" ? (
+              <label>
                 {field.label}
+                <select
+                  defaultValue={isChecked ? "Yes" : "No"}
+                  name={`spec_value_${field.key}`}
+                  onChange={isIntegratedControl ? (event) => setIsIntegratedLed(event.currentTarget.value === "Yes") : undefined}
+                  required
+                >
+                  <option value="Yes">Yes</option>
+                  <option value="No">No</option>
+                </select>
               </label>
             ) : field.showUnit !== false ? (
               <label>

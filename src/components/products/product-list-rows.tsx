@@ -6,6 +6,7 @@ import { Fragment, useState } from "react";
 type ProductListRow = {
   brand_name: string;
   category_name: string | null;
+  subcategory_name: string | null;
   customer_eligibility_tag: string;
   default_price: number | null;
   id: string;
@@ -150,7 +151,7 @@ export function ProductListRows({ products }: { products: ProductListRow[] }) {
               </td>
               <td>{product.name}</td>
               <td>{product.brand_name}</td>
-              <td>{product.category_name ?? "Not set"}</td>
+              <td>{product.subcategory_name ?? "Not set"}</td>
               <td>{label(product.customer_eligibility_tag)}</td>
               <td>
                 <div className="inventory-cell">

@@ -31,6 +31,7 @@ type FreightPolicy = {
 };
 
 export function EditDropshipSettingsForm({
+  adminDropshipSettings,
   customerId,
   customerName,
   error,
@@ -38,6 +39,7 @@ export function EditDropshipSettingsForm({
   freightPolicy,
   saveAction,
 }: {
+  adminDropshipSettings: { ratePercent: number; residentialSurchargeRatePercent: number };
   customerId: string;
   customerName: string;
   error?: string;
@@ -82,7 +84,7 @@ export function EditDropshipSettingsForm({
           <h2>Edit Dropship Settings</h2>
           <p>{customerName}</p>
         </div>
-        <Link className="secondary-action secondary-action--light" href={`/?customer=${customerId}&tab=freight`}>
+        <Link className="secondary-action secondary-action--light" href={`/?customer=${customerId}&tab=overview&overview_section=freight#freight`}>
           Back to Account
         </Link>
       </section>
@@ -103,9 +105,13 @@ export function EditDropshipSettingsForm({
           </div>
           <div className="dropship-override-fields dropship-override-fields--single">
             <label>
-              Dropship Rate (%)
-              <input defaultValue={freightPolicy?.dropship_rate_percent?.toString() ?? ""} disabled={!overrideDropship} min="0" name="dropship_rate_percent" required={overrideDropship} step="0.01" type="number" />
+              Admin Dropship Rate (%)
+              <input readOnly type="number" value={adminDropshipSettings.ratePercent} />
             </label>
+            {overrideDropship ? <label>
+              Account Dropship Rate (%)
+              <input defaultValue={freightPolicy?.dropship_rate_percent?.toString() ?? ""} min="0" name="dropship_rate_percent" required step="0.01" type="number" />
+            </label> : null}
           </div>
         </fieldset>
 
@@ -120,9 +126,13 @@ export function EditDropshipSettingsForm({
           </div>
           <div className="dropship-override-fields dropship-override-fields--single">
             <label>
-              Residential Surcharge Rate (%)
-              <input defaultValue={freightPolicy?.residential_surcharge_rate_percent?.toString() ?? ""} disabled={!overrideResidential} min="0" name="residential_surcharge_rate_percent" required={overrideResidential} step="0.01" type="number" />
+              Admin Residential Surcharge Rate (%)
+              <input readOnly type="number" value={adminDropshipSettings.residentialSurchargeRatePercent} />
             </label>
+            {overrideResidential ? <label>
+              Account Residential Surcharge Rate (%)
+              <input defaultValue={freightPolicy?.residential_surcharge_rate_percent?.toString() ?? ""} min="0" name="residential_surcharge_rate_percent" required step="0.01" type="number" />
+            </label> : null}
           </div>
         </fieldset>
 
@@ -201,7 +211,7 @@ export function EditDropshipSettingsForm({
 
         <div className="form-actions">
           <button className="primary-action" type="submit">Save Dropship Settings</button>
-          <Link className="secondary-action secondary-action--light" href={`/?customer=${customerId}&tab=freight`}>Cancel</Link>
+          <Link className="secondary-action secondary-action--light" href={`/?customer=${customerId}&tab=overview&overview_section=freight#freight`}>Cancel</Link>
         </div>
       </form>
     </section>

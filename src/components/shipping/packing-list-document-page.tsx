@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandNames } from "@/components/brand-names";
 import { ModulePlaceholder } from "@/components/ui";
 import { addressSnapshotLines, numberFormatter } from "@/lib/formatters";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -107,7 +108,7 @@ export async function PackingListDocumentPage({
         <header className="quote-document-header">
           <div>
             <span className="eyebrow">
-              Terracotta Designs and Kanova &amp; Co.
+              <BrandNames />
             </span>
             <h2>Packing List</h2>
           </div>

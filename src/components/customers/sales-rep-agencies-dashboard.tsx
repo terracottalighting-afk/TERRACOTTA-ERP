@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { StatusBadge } from "@/components/ui";
+import { ConfirmRemoveButton } from "@/components/ui/confirm-remove-button";
+import { SalesRepAgencyStatusControl } from "@/components/customers/sales-rep-agency-status-control";
 
 type Agency = {
   agency_code: string;
@@ -29,10 +31,14 @@ type DashboardView = "active" | "inactive" | "sales-reps";
 
 export function SalesRepAgenciesDashboard({
   agencies,
+  removeSalesRepAction,
   salesReps,
+  updateAgencyStatusAction,
 }: {
   agencies: Agency[];
+  removeSalesRepAction: (formData: FormData) => void | Promise<void>;
   salesReps: SalesRep[];
+  updateAgencyStatusAction: (formData: FormData) => void | Promise<void>;
 }) {
   const [view, setView] = useState<DashboardView>("active");
   const activeAgencies = agencies.filter((agency) => agency.status === "active");
@@ -42,7 +48,7 @@ export function SalesRepAgenciesDashboard({
   const visibleAgencies = view === "active" ? activeAgencies : inactiveAgencies;
 
   return (
-    <section className="dashboard-panel">
+    <section className="dashboard-panel sales-rep-agencies-dashboard">
       <section className="account-header">
         <div>
           <span className="eyebrow">Sales Coverage</span>
@@ -109,6 +115,7 @@ export function SalesRepAgenciesDashboard({
                 <th>Email</th>
                 <th>Phone</th>
                 <th>Status</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -143,11 +150,14 @@ export function SalesRepAgenciesDashboard({
                       value={salesRep.status === "active" ? "Active" : "Inactive"}
                     />
                   </td>
+                  <td>
+                    {salesRep.agency ? <form action={removeSalesRepAction}><input name="agency_id" type="hidden" value={salesRep.agency.id} /><input name="sales_rep_id" type="hidden" value={salesRep.id} /><ConfirmRemoveButton label="Remove from Agency" message="This removes the sales rep from their agency and clears their sub-territory coverage. The Sales Rep record will remain in the system." variant="text" /></form> : "-"}
+                  </td>
                 </tr>
               ))}
               {!salesReps.length ? (
                 <tr>
-                  <td colSpan={6}>No sales reps have been configured.</td>
+                  <td colSpan={7}>No sales reps have been configured.</td>
                 </tr>
               ) : null}
             </tbody>
@@ -164,6 +174,7 @@ export function SalesRepAgenciesDashboard({
                 <th>Email</th>
                 <th>Default Commission</th>
                 <th>Status</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -187,11 +198,14 @@ export function SalesRepAgenciesDashboard({
                       value={agency.status === "active" ? "Active" : "Inactive"}
                     />
                   </td>
+                  <td>
+                    <SalesRepAgencyStatusControl agencyId={agency.id} agencyName={agency.name} status={agency.status} updateAction={updateAgencyStatusAction} />
+                  </td>
                 </tr>
               ))}
               {!visibleAgencies.length ? (
                 <tr>
-                  <td colSpan={6}>No {view} sales rep agencies have been configured.</td>
+                  <td colSpan={7}>No {view} sales rep agencies have been configured.</td>
                 </tr>
               ) : null}
             </tbody>

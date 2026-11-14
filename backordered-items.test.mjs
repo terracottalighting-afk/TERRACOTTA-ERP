@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { buildBackorderedItems } from "./src/lib/backordered-items.ts";
+
+function line(id, productId, orderDate, quantityOrdered, overrides = {}) {
+  return { id, productId, sku: productId, productName: productId, orderId: id, customerPo: `PO-${id}`,
+    salesOrderNumber: `SO-${id}`, orderDate, quantityOrdered, quantityShipped: 0,
+    quantityCancelled: 0, quantityCleared: 0, reservedOnHand: 0, ...overrides };
+}
+
+test("backorders account for reservations and available stock, with oldest shortages first", () => {
+  const rows = buildBackorderedItems([
+    line("new", "B", "2026-02-02", 8),
+    line("older", "B", "2026-01-01", 10, { quantityShipped: 2, reservedOnHand: 3 }),
+    line("first", "A", "2025-12-01", 4),
+  ], new Map([
+    ["A", { sellable: 1, eta: "2026-04-01" }],
+    ["B", { sellable: 2, eta: "2026-03-01" }],
+  ]));
+  assert.deepEqual(rows.map((row) => [row.sku, row.totalBackordered, row.oldestOrderDate, row.eta]), [
+    ["A", 3, "2025-12-01", "2026-04-01"],
+    ["B", 11, "2026-01-01", "2026-03-01"],
+  ]);
+  assert.deepEqual(rows[1].customerPos.map((po) => [po.customerPo, po.quantity]), [["PO-older", 3], ["PO-new", 8]]);
+});
+
+test("fully covered orders and cancelled or shipped pieces do not appear", () => {
+  const rows = buildBackorderedItems([
+    line("covered", "A", "2026-01-01", 3),
+    line("closed", "B", "2026-01-02", 5, { quantityShipped: 3, quantityCancelled: 2 }),
+  ], new Map([["A", { sellable: 3, eta: null }]]));
+  assert.deepEqual(rows, []);
+});

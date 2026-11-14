@@ -3,19 +3,19 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { formatVendorPrice } from "@/lib/vendor-price-currency";
 
 type ProductVendor = {
   id: string;
   lead_time_days: number | null;
   minimum_order_quantity: number | null;
   unit_cost: number;
+  currency: string;
   updated_at: string;
   vendor_id: string;
   vendor_item_number: string;
   vendor_name: string;
 };
-
-const moneyFormatter = new Intl.NumberFormat("en-US", { currency: "USD", style: "currency" });
 
 export function ProductVendorRows({ productId, vendors }: { productId: string; vendors: ProductVendor[] }) {
   const router = useRouter();
@@ -71,7 +71,7 @@ export function ProductVendorRows({ productId, vendors }: { productId: string; v
               <tr className={selectedIds.has(vendor.id) ? "selectable-table-row selectable-table-row--selected" : "selectable-table-row"} key={vendor.id} onClick={() => toggle(vendor.id)}>
                 <td><Link className="table-link" href={`/?module=purchasing&vendor=${vendor.vendor_id}`}>{vendor.vendor_name}</Link></td>
                 <td>{vendor.vendor_item_number}</td>
-                <td>{moneyFormatter.format(vendor.unit_cost)}</td>
+                <td>{formatVendorPrice(vendor.unit_cost, vendor.currency)}</td>
                 <td>{vendor.minimum_order_quantity ?? "Not set"}</td>
                 <td>{vendor.lead_time_days === null ? "Not set" : `${vendor.lead_time_days} days`}</td>
                 <td>{new Intl.DateTimeFormat("en-US", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(vendor.updated_at))}</td>

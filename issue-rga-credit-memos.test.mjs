@@ -6,11 +6,13 @@ const root = new URL(".", import.meta.url);
 const read = (file) => readFileSync(new URL(file, root), "utf8");
 
 test("authorized credit RGAs issue brand-specific posted credit memos exactly once", () => {
-  const page = read("src/app/page.tsx");
+  const router = read("src/app/erp-router.tsx");
+  const solution = read("src/components/rga/rga-solution-page.tsx");
   const migration = read("supabase/migrations/202608240001_issue_rga_credit_memos.sql");
 
-  assert.match(page, /<form action=\{issueRgaCreditMemoAction\} className="form-actions">/);
-  assert.match(page, />Issue Credit Memo</);
+  assert.match(router, /issueCreditMemoAction=\{issueRgaCreditMemoAction\}/);
+  assert.match(solution, /<form action=\{issueCreditMemoAction\} className="form-actions">/);
+  assert.match(solution, />\s*Issue Credit Memo\s*</);
   assert.match(migration, /create or replace function public\.issue_rga_credit_memos\(p_rga_id uuid\)/i);
   assert.match(migration, /for update;/i);
   assert.match(migration, /group by rl\.brand_id_snapshot/i);

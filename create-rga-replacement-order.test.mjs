@@ -5,16 +5,20 @@ import test from "node:test";
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 test("approved replacement RGAs expose one no-charge replacement-order action", () => {
-  const page = read("src/app/page.tsx");
+  const router = read("src/app/erp-router.tsx");
+  const dashboard = read("src/components/rga/rga-dashboard-page.tsx");
+  const solution = read("src/components/rga/rga-solution-page.tsx");
   const migration = read("supabase/migrations/202608240002_create_rga_replacement_order.sql");
   const ambiguityFix = read("supabase/migrations/202608240003_fix_rga_replacement_order_sales_order_number_ambiguity.sql");
 
-  assert.match(page, /action=\{createRgaReplacementOrderAction\}/);
-  assert.match(page, />Create Replacement Order</);
-  assert.match(page, /module=orders&order=\$\{encodeURIComponent\(replacementOrder\.sales_order_id\)\}/);
-  assert.match(page, /label: "Credit Memo"/);
-  assert.match(page, /label: "Replacement Orders"/);
-  assert.match(page, /approved_resolution_type === tab\.solution/);
+  assert.match(router, /createReplacementOrderAction=\{prepareRgaReplacementOrderAction\}/);
+  assert.match(router, /createAction=\{createRgaReplacementOrderAction\}/);
+  assert.match(solution, /action=\{createReplacementOrderAction\}/);
+  assert.match(solution, />\s*Create Replacement Order\s*</);
+  assert.match(router, /module=orders&order=\$\{encodeURIComponent\(replacementOrder\.sales_order_id\)\}/);
+  assert.match(dashboard, /label: "Credit Memo"/);
+  assert.match(dashboard, /label: "Replacement Orders"/);
+  assert.match(dashboard, /approved_resolution_type === tab\.solution/);
   assert.match(migration, /create or replace function public\.create_rga_replacement_order\(p_rga_id uuid\)/i);
   assert.match(migration, /public\.generate_sales_order_number\(\)/);
   assert.match(migration, /'rga_replacement'/);
@@ -28,13 +32,13 @@ test("approved replacement RGAs expose one no-charge replacement-order action", 
 });
 
 test("RGA replacement order details link back to the originating RGA and order", () => {
-  const page = read("src/app/page.tsx");
+  const orderDetail = read("src/components/orders/order-detail-page.tsx");
 
-  assert.match(page, /const replacementRgaNumber = order\.order_type === "rga_replacement"/);
-  assert.match(page, /\.from\("rga"\)\s*\.select\("id, rga_number, sales_order_id, original_customer_po_number_snapshot"\)/s);
-  assert.match(page, /<h3>Replacement Reference<\/h3>/);
-  assert.match(page, /Original RGA:/);
-  assert.match(page, /Original PO:/);
-  assert.match(page, /module=rga-detail&rga=\$\{replacementReferenceRga\.data\.id\}/);
-  assert.match(page, /module=orders&order=\$\{replacementReferenceRga\.data\.sales_order_id\}/);
+  assert.match(orderDetail, /const replacementRgaNumber =\s*order\.order_type === "rga_replacement"/);
+  assert.match(orderDetail, /\.from\("rga"\)\s*\.select\("id, rga_number, sales_order_id, original_customer_po_number_snapshot"\)/s);
+  assert.match(orderDetail, /<h3>Replacement Reference<\/h3>/);
+  assert.match(orderDetail, /Original RGA:/);
+  assert.match(orderDetail, /Original PO:/);
+  assert.match(orderDetail, /module=rga-detail&rga=\$\{replacementReferenceRga\.data\.id\}/);
+  assert.match(orderDetail, /module=orders&order=\$\{replacementReferenceRga\.data\.sales_order_id\}/);
 });

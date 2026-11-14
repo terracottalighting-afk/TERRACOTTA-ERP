@@ -2,17 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const source = readFileSync(new URL("./src/app/page.tsx", import.meta.url), "utf8");
-const detailStart = source.indexOf("async function RgaDetailPage");
-const detailEnd = source.indexOf("async function RgaSolutionPage");
-const detailSource = source.slice(detailStart, detailEnd);
+const detailSource = readFileSync(
+  new URL("./src/components/rga/rga-detail-page.tsx", import.meta.url),
+  "utf8",
+);
 
 test("RGA detail shows linked solution references", () => {
-  assert.ok(detailStart >= 0);
-  assert.ok(detailEnd > detailStart);
+  assert.match(detailSource, /export async function RgaDetailPage/);
   assert.match(detailSource, /Solution Record/);
+  assert.match(detailSource, /\.from\("rga_replacement_order"\)/);
   assert.match(detailSource, /\.from\("sales_order"\)/);
-  assert.match(detailSource, /\.eq\("order_type", "rga_replacement"\)/);
   assert.match(detailSource, /\.from\("credit_memo"\)/);
   assert.match(detailSource, /Replacement Order/);
   assert.match(detailSource, /Credit Memo/);

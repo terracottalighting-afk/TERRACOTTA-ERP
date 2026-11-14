@@ -17492,7 +17492,7 @@ export async function ErpRouter({
     ? await getCustomerDashboard(selectedCustomerId)
     : null;
   const moduleLabels: Record<string, string> = {
-    admin: "Admin",
+    admin: "Admin Dashboard",
     "admin-warehouse": "Warehouse Information",
     "admin-warehouse-edit": "Edit Warehouse",
     "admin-zone-add": "Add Zone",

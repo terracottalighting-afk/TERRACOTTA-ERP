@@ -18579,6 +18579,7 @@ export async function ErpRouter({
     "sales-rep": "Sales Rep",
     "sales-rep-sub-territory-add": "Add Sub-Territory",
     shipping: "Shipment Dashboard",
+    "shipment-create": "Shipment Dashboard",
     "view-contact": "Contact",
     "view-location": "Location",
   };
@@ -18592,6 +18593,11 @@ export async function ErpRouter({
           context: orderAcknowledgement?.sales_order_number,
           title: "Order Acknowledgement",
         }
+      : activeModule === "shipment-create"
+        ? {
+            eyebrow: "ERP Dashboard",
+            title: "Shipment Dashboard",
+          }
       : activeModule === "edit-product-profile"
       ? { eyebrow: "TERRACOTTA | KANOVA", title: "PRODUCTS" }
       : activeModule === "discontinued-products"

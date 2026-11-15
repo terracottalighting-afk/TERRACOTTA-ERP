@@ -2123,6 +2123,32 @@ input {
   overflow-wrap: anywhere;
 }
 
+.freight-term-metric-values {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.freight-term-metric-values > div {
+  align-items: baseline;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 72px minmax(0, 1fr);
+}
+
+.freight-term-metric-values dt {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.freight-term-metric-values dd {
+  font-size: 14px;
+  font-weight: 700;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .metric-card .stock-unassigned-count {
   background: #fff4dc;
   border: 1px solid #edc983;

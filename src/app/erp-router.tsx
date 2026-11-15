@@ -13523,6 +13523,10 @@ async function getCustomerDashboard(customerId: string) {
   const accountFreightPolicy = freightPolicies.find(
     (policy) => !policy.customer_location_id,
   );
+  const accountFreightLevel = await resolveFreightLevelForCustomer(
+    customerId,
+    customer.account_type_id,
+  );
   const locationFreightPolicies = new Map(
     freightPolicies
       .filter((policy) => policy.customer_location_id)
@@ -13818,6 +13822,11 @@ async function getCustomerDashboard(customerId: string) {
       };
     }) as CreditMemo[],
     customer,
+    freightTermSummary: {
+      ffa: accountFreightLevel?.free_freight_allowance ?? null,
+      freightRate: accountFreightLevel?.freight_rate_percent ?? null,
+      level: accountFreightLevel?.level_name ?? "Not configured",
+    },
     shippingFreightTerms,
     dropshipFreightSettings: {
       dropshipRate: `${resolvedDropshipSettings.ratePercent}%${accountFreightPolicy?.dropship_rate_percent === null || accountFreightPolicy?.dropship_rate_percent === undefined ? " (System default)" : ""}`,
@@ -19602,6 +19611,31 @@ export async function ErpRouter({
                     <strong>{numberFormatter.format(openInvoiceCount)}</strong>
                   </Link>
                   <Metric labelText="Open Balance" value={money(openBalance)} />
+                  <div className="metric freight-term-metric">
+                    <span>Freight Term</span>
+                    <dl className="freight-term-metric-values">
+                      <div>
+                        <dt>Level</dt>
+                        <dd>{dashboard.freightTermSummary.level}</dd>
+                      </div>
+                      <div>
+                        <dt>FFA</dt>
+                        <dd>
+                          {dashboard.freightTermSummary.ffa === null
+                            ? "Not set"
+                            : money(dashboard.freightTermSummary.ffa)}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Freight Rate</dt>
+                        <dd>
+                          {dashboard.freightTermSummary.freightRate === null
+                            ? "Not set"
+                            : `${dashboard.freightTermSummary.freightRate}%`}
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
                   <div className="metric">
                     <span>Pending for Invoicing</span>
                     <Link

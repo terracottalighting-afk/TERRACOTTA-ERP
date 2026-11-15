@@ -42,3 +42,15 @@ test("customer dashboard metrics show the 12-month summary, last order date, and
   assert.doesNotMatch(router, /Order Total of Last 30 Days/);
   assert.doesNotMatch(router, /Un-invoiced Packing Lists/);
 });
+
+test("customer dashboard freight term metric shows the resolved level, FFA, and rate", () => {
+  assert.match(router, /const accountFreightLevel = await resolveFreightLevelForCustomer/);
+  assert.match(router, /freightTermSummary: \{/);
+  assert.match(router, /<span>Freight Term<\/span>/);
+  assert.match(router, /<dt>Level<\/dt>/);
+  assert.match(router, /<dt>FFA<\/dt>/);
+  assert.match(router, /<dt>Freight Rate<\/dt>/);
+  assert.match(router, /dashboard\.freightTermSummary\.level/);
+  assert.match(router, /dashboard\.freightTermSummary\.ffa/);
+  assert.match(router, /dashboard\.freightTermSummary\.freightRate/);
+});

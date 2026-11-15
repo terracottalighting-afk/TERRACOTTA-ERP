@@ -123,6 +123,7 @@ import {
   type OrderShipToOption,
   type OrderTerritoryOption,
 } from "@/components/orders/order-entry-form";
+import type { OrderStatusReasonOption } from "@/components/orders/order-status-fields";
 import { NewOrderPage } from "@/components/orders/new-order-page";
 import { OrdersOverview } from "@/components/orders/orders-overview";
 import { OrderAcknowledgementPage } from "@/components/orders/order-acknowledgement-page";
@@ -532,6 +533,7 @@ type SalesOrder = {
 
 type SalesOrderDetail = SalesOrder & {
   status_reason: string | null;
+  status_reason_setting_id: string | null;
   customer_account_id: string;
   customer_location_id: string | null;
   customer_name_snapshot: string;
@@ -2665,6 +2667,47 @@ async function deactivateCustomerSettingAction(formData: FormData) {
   redirect("/?module=admin&admin_tab=customers");
 }
 
+async function saveOrderStatusReasonAction(formData: FormData) {
+  "use server";
+  const reasonId = textValue(formData, "reason_id");
+  const orderStatus = textValue(formData, "order_status");
+  const reasonCode = textValue(formData, "reason_code").toLowerCase().replace(/\s+/g, "_");
+  const name = textValue(formData, "name");
+  const description = textValue(formData, "description") || null;
+  const sortOrder = Number(textValue(formData, "sort_order"));
+  const errorUrl = (message: string) => `/?module=admin&admin_tab=orders&error=${encodeURIComponent(message)}`;
+  if (!(["pending", "hold"].includes(orderStatus)) || !/^[a-z][a-z0-9_]*$/.test(reasonCode) || !name || !Number.isInteger(sortOrder) || sortOrder < 0) {
+    redirect(errorUrl("A valid status, code, name, and non-negative sort order are required."));
+  }
+  const supabase = createSupabaseUntypedAdminClient();
+  if (reasonId) {
+    const { data: existing, error: readError } = await supabase.from("order_status_reason_setting").select("id, order_status, is_other").eq("id", reasonId).maybeSingle();
+    if (readError || !existing || existing.order_status !== orderStatus) redirect(errorUrl(readError?.message ?? "Order status reason not found."));
+    const { error } = await supabase.from("order_status_reason_setting").update({ description, name: existing.is_other ? "Other" : name, reason_code: existing.is_other ? "other" : reasonCode, sort_order: sortOrder }).eq("id", reasonId);
+    if (error) redirect(errorUrl(error.message));
+  } else {
+    const { error } = await supabase.from("order_status_reason_setting").insert({ description, is_other: false, name, order_status: orderStatus, reason_code: reasonCode, sort_order: sortOrder });
+    if (error) redirect(errorUrl(error.message));
+  }
+  revalidatePath("/");
+  redirect("/?module=admin&admin_tab=orders");
+}
+
+async function deactivateOrderStatusReasonAction(formData: FormData) {
+  "use server";
+  const reasonId = textValue(formData, "reason_id");
+  const errorUrl = (message: string) => `/?module=admin&admin_tab=orders&error=${encodeURIComponent(message)}`;
+  if (!reasonId) redirect(errorUrl("Choose an order status reason to deactivate."));
+  const supabase = createSupabaseUntypedAdminClient();
+  const { data: reason, error: readError } = await supabase.from("order_status_reason_setting").select("is_other").eq("id", reasonId).maybeSingle();
+  if (readError || !reason) redirect(errorUrl(readError?.message ?? "Order status reason not found."));
+  if (reason.is_other) redirect(errorUrl("The built-in Other reason must remain active."));
+  const { error } = await supabase.from("order_status_reason_setting").update({ is_active: false }).eq("id", reasonId);
+  if (error) redirect(errorUrl(error.message));
+  revalidatePath("/");
+  redirect("/?module=admin&admin_tab=orders");
+}
+
 async function saveFreightLevelAction(formData: FormData) {
   "use server";
 
@@ -4014,6 +4057,30 @@ async function refreshPackingListFreightCharge(
   if (error) throw new Error(error.message);
 }
 
+async function resolveOrderStatusReasonSelection(orderStatus: string, reasonSettingId: string | null, otherReason: string | null) {
+  if (orderStatus !== "pending" && orderStatus !== "hold") {
+    return { reason: null, settingId: null };
+  }
+  if (!reasonSettingId) {
+    throw new Error(`Select a ${orderStatus === "pending" ? "Pending" : "Hold"} Reason.`);
+  }
+  const { data: setting, error } = await createSupabaseUntypedAdminClient()
+    .from("order_status_reason_setting")
+    .select("id, order_status, name, is_other, is_active")
+    .eq("id", reasonSettingId)
+    .maybeSingle();
+  if (error || !setting || !setting.is_active || setting.order_status !== orderStatus) {
+    throw new Error(`Select an active ${orderStatus === "pending" ? "Pending" : "Hold"} Reason.`);
+  }
+  if (setting.is_other && !otherReason) {
+    throw new Error(`Explain the Other ${orderStatus === "pending" ? "Pending" : "Hold"} Reason.`);
+  }
+  return {
+    reason: setting.is_other ? otherReason : setting.name,
+    settingId: setting.id,
+  };
+}
+
 async function createSalesOrderAction(formData: FormData) {
   "use server";
 
@@ -4025,7 +4092,8 @@ async function createSalesOrderAction(formData: FormData) {
   const orderType = textValue(formData, "order_type") || "regular";
   const requestedStatus = textValue(formData, "order_status") || "open";
   const orderStatus = orderType === "quote" ? "open" : requestedStatus;
-  const statusReason = textValue(formData, "status_reason") || null;
+  const statusReasonSettingId = textValue(formData, "status_reason_setting_id") || null;
+  const statusReasonOther = textValue(formData, "status_reason_other") || null;
   const displayOrderType = textValue(formData, "display_order_type") || null;
   const isDropship = formData.get("is_dropship") === "on";
   const isResidentialDropship = isDropship && formData.get("dropship_residential_address") === "on";
@@ -4047,8 +4115,11 @@ async function createSalesOrderAction(formData: FormData) {
   if (!["open", "pending", "hold"].includes(orderStatus)) {
     redirect(`${fallbackUrl}&error=${encodeURIComponent("Select a valid initial order status.")}`);
   }
-  if (["pending", "hold"].includes(orderStatus) && !statusReason) {
-    redirect(`${fallbackUrl}&error=${encodeURIComponent(`${orderStatus === "pending" ? "Pending" : "Hold"} Reason is required.`)}`);
+  let resolvedStatusReason: { reason: string | null; settingId: string | null };
+  try {
+    resolvedStatusReason = await resolveOrderStatusReasonSelection(orderStatus, statusReasonSettingId, statusReasonOther);
+  } catch (reasonError) {
+    redirect(`${fallbackUrl}&error=${encodeURIComponent(reasonError instanceof Error ? reasonError.message : "Select a valid order status reason.")}`);
   }
 
   let requestedLines: {
@@ -4565,7 +4636,8 @@ async function createSalesOrderAction(formData: FormData) {
       sales_rep_agency_id_snapshot: resolvedSalesRepAgencyId,
       sales_rep_id_snapshot: resolvedSalesRepId,
       status: orderStatus as Database["public"]["Enums"]["sales_order_status"],
-      status_reason: ["pending", "hold"].includes(orderStatus) ? statusReason : null,
+      status_reason: resolvedStatusReason.reason,
+      status_reason_setting_id: resolvedStatusReason.settingId,
       shipping_readiness_status: "not_ready",
       territory_id_snapshot: resolvedTerritoryId,
     })
@@ -4637,7 +4709,8 @@ async function updateSalesOrderAction(formData: FormData) {
 
   const customerPoNumber = textValue(formData, "customer_po_number");
   const requestedStatus = textValue(formData, "order_status");
-  const statusReason = textValue(formData, "status_reason") || null;
+  const statusReasonSettingId = textValue(formData, "status_reason_setting_id") || null;
+  const statusReasonOther = textValue(formData, "status_reason_other") || null;
   let requestedNewLines: {
     discountPercent: number;
     productId: string;
@@ -4690,10 +4763,11 @@ async function updateSalesOrderAction(formData: FormData) {
       `${fallbackUrl}&error=${encodeURIComponent("Select a valid order status.")}`,
     );
   }
-  if (["pending", "hold"].includes(requestedStatus) && !statusReason) {
-    redirect(
-      `${fallbackUrl}&error=${encodeURIComponent(`${requestedStatus === "pending" ? "Pending" : "Hold"} Reason is required.`)}`,
-    );
+  let resolvedStatusReason: { reason: string | null; settingId: string | null };
+  try {
+    resolvedStatusReason = await resolveOrderStatusReasonSelection(requestedStatus, statusReasonSettingId, statusReasonOther);
+  } catch (reasonError) {
+    redirect(`${fallbackUrl}&error=${encodeURIComponent(reasonError instanceof Error ? reasonError.message : "Select a valid order status reason.")}`);
   }
   if (
     currentOrder.status === "partially_shipped" &&
@@ -5102,7 +5176,8 @@ async function updateSalesOrderAction(formData: FormData) {
     notes: textValue(formData, "notes") || null,
     status:
       requestedStatus as Database["public"]["Enums"]["sales_order_status"],
-    status_reason: ["pending", "hold"].includes(requestedStatus) ? statusReason : null,
+    status_reason: resolvedStatusReason.reason,
+    status_reason_setting_id: resolvedStatusReason.settingId,
     sales_rep_agency_id_snapshot: salesRepAgencyId,
     sales_rep_id_snapshot: salesRepId,
     shipping_priority: shippingPriority,
@@ -13496,7 +13571,7 @@ async function getCustomerDashboard(customerId: string) {
 
 async function getOrderEntryData(customerId: string) {
   const supabase = createSupabaseAdminClient();
-  const [customerResult, locationsResult, partSubcategoriesResult, dropshipSettingsResult, freightPolicyResult] = await Promise.all([
+  const [customerResult, locationsResult, partSubcategoriesResult, dropshipSettingsResult, freightPolicyResult, orderStatusReasonsResult] = await Promise.all([
     supabase
       .from("customer_account")
       .select("id, name, account_type_id, default_discount_percent")
@@ -13531,6 +13606,13 @@ async function getOrderEntryData(customerId: string) {
       .order("is_default", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    createSupabaseUntypedAdminClient()
+      .from("order_status_reason_setting")
+      .select("id, order_status, name, is_other")
+      .eq("is_active", true)
+      .order("order_status")
+      .order("sort_order")
+      .order("name"),
   ]);
 
   const initialFailure = [
@@ -13539,6 +13621,7 @@ async function getOrderEntryData(customerId: string) {
     partSubcategoriesResult,
     dropshipSettingsResult,
     freightPolicyResult,
+    orderStatusReasonsResult,
   ].find((result) => result.error);
   if (initialFailure?.error) {
     throw new Error(initialFailure.error.message);
@@ -13867,6 +13950,12 @@ async function getOrderEntryData(customerId: string) {
     },
     partOptions,
     products: productOptions,
+    reasons: (orderStatusReasonsResult.data ?? []).map((reason): OrderStatusReasonOption => ({
+      id: reason.id,
+      isOther: reason.is_other,
+      name: reason.name,
+      orderStatus: reason.order_status,
+    })),
     salesReps,
     shipToOptions,
     territories,
@@ -13997,7 +14086,7 @@ async function getSalesOrderDetail(
     supabase
       .from("sales_order")
       .select(
-        "id, customer_account_id, customer_location_id, sales_order_number, customer_po_number, customer_name_snapshot, order_date, requested_ship_date, order_source, order_type, status, status_reason, shipping_readiness_status, credit_hold_status, is_dropship, ship_to_type, ship_to_display_name_snapshot, ship_to_snapshot_json, bill_to_snapshot_json, shipping_priority, sales_rep_agency_id_snapshot, sales_rep_id_snapshot, territory_id_snapshot, subtotal_amount, freight_amount, dropship_fee_amount, ground_carrier_account_number_snapshot, ground_carrier_snapshot, ground_freight_terms_snapshot, ltl_carrier_account_number_snapshot, ltl_carrier_snapshot, tax_amount, total_amount, notes",
+        "id, customer_account_id, customer_location_id, sales_order_number, customer_po_number, customer_name_snapshot, order_date, requested_ship_date, order_source, order_type, status, status_reason, status_reason_setting_id, shipping_readiness_status, credit_hold_status, is_dropship, ship_to_type, ship_to_display_name_snapshot, ship_to_snapshot_json, bill_to_snapshot_json, shipping_priority, sales_rep_agency_id_snapshot, sales_rep_id_snapshot, territory_id_snapshot, subtotal_amount, freight_amount, dropship_fee_amount, ground_carrier_account_number_snapshot, ground_carrier_snapshot, ground_freight_terms_snapshot, ltl_carrier_account_number_snapshot, ltl_carrier_snapshot, tax_amount, total_amount, notes",
       )
       .eq("id", orderId)
       .maybeSingle(),
@@ -19032,7 +19121,7 @@ export async function ErpRouter({
         ) : activeModule === "data-export" ? (
           <DataExportDashboard brands={productBrandOptions} dataset={params.export_data} mappingId={params.export_mapping} />
         ) : activeModule === "admin" ? (
-<AdminDashboard addReportAction={createReportDefinitionAction} addReportTypeAction={createReportSettingTypeAction} assignReportTypeAction={setReportDefinitionTypeAction} assignStyleAction={assignStyleToSignatureSuiteAction} createDataExportProfileAction={createProductExportProfileAction} createReportMappingAction={createReportMappingAction} deactivateCustomerSettingAction={deactivateCustomerSettingAction} deactivateProductSettingAction={deactivateProductSettingAction} deactivateQaSettingAction={deactivateFactoryInspectionSettingAction} deactivateWarehousesAction={deactivateWarehousesAction} deleteReportMappingAction={deleteReportMappingAction} editReportMappingAction={editReportMappingAction} editReportTypeAction={editReportSettingTypeAction} erpLogoUrl={erpLogoUrl} error={params.error} saveBrandAction={saveBrandAction} saveErpIdentityAction={saveErpIdentityAction} setBrandActiveAction={setBrandActiveAction} saveCustomerSettingAction={saveCustomerSettingAction} saveDataExportProfileAction={saveProductExportProfileAction} saveDropshipSettingsAction={saveDropshipSettingsAction} saveFreightCarrierAction={saveFreightCarrierAction} saveFreightLevelAction={saveFreightLevelAction} saveMappingObjectSourcesAction={saveMappingObjectSourcesAction} savePrimaryShowroomSettingsAction={savePrimaryShowroomSettingsAction} saveProductPricingSettingsAction={saveProductPricingSettingsAction} saveProductSettingAction={saveProductSettingAction} saveUnassignedInventorySettingsAction={saveUnassignedInventorySettingsAction} savePurchasingSettingsAction={savePurchasingSettingsAction} saveQaAreaAction={saveFactoryInspectionAreaSettingAction} saveQaPointAction={saveFactoryInspectionPointSettingAction} selectedDataExportProfileId={params.data_export_profile} selectedFreightTab={params.freight_tab} selectedQaAreaId={params.qa_area} selectedProductSettingsSection={params.product_settings_section} selectedTab={params.admin_tab} uploadXoMappingAction={uploadXoMappingAction} />
+<AdminDashboard addReportAction={createReportDefinitionAction} addReportTypeAction={createReportSettingTypeAction} assignReportTypeAction={setReportDefinitionTypeAction} assignStyleAction={assignStyleToSignatureSuiteAction} createDataExportProfileAction={createProductExportProfileAction} createReportMappingAction={createReportMappingAction} deactivateCustomerSettingAction={deactivateCustomerSettingAction} deactivateOrderStatusReasonAction={deactivateOrderStatusReasonAction} deactivateProductSettingAction={deactivateProductSettingAction} deactivateQaSettingAction={deactivateFactoryInspectionSettingAction} deactivateWarehousesAction={deactivateWarehousesAction} deleteReportMappingAction={deleteReportMappingAction} editReportMappingAction={editReportMappingAction} editReportTypeAction={editReportSettingTypeAction} erpLogoUrl={erpLogoUrl} error={params.error} saveBrandAction={saveBrandAction} saveErpIdentityAction={saveErpIdentityAction} setBrandActiveAction={setBrandActiveAction} saveCustomerSettingAction={saveCustomerSettingAction} saveDataExportProfileAction={saveProductExportProfileAction} saveDropshipSettingsAction={saveDropshipSettingsAction} saveFreightCarrierAction={saveFreightCarrierAction} saveFreightLevelAction={saveFreightLevelAction} saveMappingObjectSourcesAction={saveMappingObjectSourcesAction} saveOrderStatusReasonAction={saveOrderStatusReasonAction} savePrimaryShowroomSettingsAction={savePrimaryShowroomSettingsAction} saveProductPricingSettingsAction={saveProductPricingSettingsAction} saveProductSettingAction={saveProductSettingAction} saveUnassignedInventorySettingsAction={saveUnassignedInventorySettingsAction} savePurchasingSettingsAction={savePurchasingSettingsAction} saveQaAreaAction={saveFactoryInspectionAreaSettingAction} saveQaPointAction={saveFactoryInspectionPointSettingAction} selectedDataExportProfileId={params.data_export_profile} selectedFreightTab={params.freight_tab} selectedQaAreaId={params.qa_area} selectedProductSettingsSection={params.product_settings_section} selectedTab={params.admin_tab} uploadXoMappingAction={uploadXoMappingAction} />
         ) : activeModule === "orders" || activeModule === "quotes" ? (
           <OrdersOverview
             convertQuoteToOrderAction={convertQuoteToOrderAction}

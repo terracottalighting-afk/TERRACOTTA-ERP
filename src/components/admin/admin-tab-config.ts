@@ -5,6 +5,7 @@ export const adminTabs = [
   { id: "warehouse", label: "Warehouse Settings" },
   { id: "territory", label: "Territory Settings" },
   { id: "customers", label: "Customer Settings" },
+  { id: "orders", label: "Order Settings" },
   { id: "freight", label: "Freight Settings" },
   { id: "purchasing", label: "Purchasing" },
   { id: "ex_factory_qa", label: "Ex-Factory QA" },

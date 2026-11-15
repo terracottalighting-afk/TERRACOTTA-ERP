@@ -3,6 +3,7 @@ import { EmptyState, ModulePlaceholder, StatusBadge } from "@/components/ui";
 import { dateLabel, label, money, numberFormatter } from "@/lib/formatters";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { OrderPartOption, OrderProductOption, OrderShipToOption } from "./order-entry-form";
+import type { OrderStatusReasonOption } from "./order-status-fields";
 import { EditOrderPage } from "./edit-order-page";
 import { OrderDetailPage } from "./order-detail-page";
 import { OrdersOverviewControls } from "./orders-overview-controls";
@@ -39,6 +40,7 @@ type SalesOrderDetail = {
   shipping_priority: string;
   status: string;
   status_reason: string | null;
+  status_reason_setting_id: string | null;
   territory_id_snapshot: string | null;
   total_amount: number;
 };
@@ -70,6 +72,7 @@ type OrderEntryData = {
   };
   partOptions: OrderPartOption[];
   products: OrderProductOption[];
+  reasons: OrderStatusReasonOption[];
 };
 
 type ShippingQuantity = { shipped: number; total: number };
@@ -202,6 +205,7 @@ export async function OrdersOverview({
           order={order}
           parts={orderEntryData?.partOptions ?? []}
           products={orderEntryData?.products ?? []}
+          reasons={orderEntryData?.reasons ?? []}
           salesRepOptions={salesRepOptions}
           shipToOptions={addressOptions.filter(
             (location) => (locationsResult.data ?? []).find((item) => item.id === location.id)?.is_shipping_address,

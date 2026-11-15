@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, useTransition } from "react";
-import { OrderStatusFields } from "./order-status-fields";
+import { OrderStatusFields, type OrderStatusReasonOption } from "./order-status-fields";
 
 export type OrderProductOption = {
   brandName: string;
@@ -107,6 +107,7 @@ type Props = {
   isAgencyOrder?: boolean;
   parts: OrderPartOption[];
   products: OrderProductOption[];
+  reasons: OrderStatusReasonOption[];
   saveAction: (formData: FormData) => void;
   salesReps: OrderSalesRepOption[];
   shipToOptions: OrderShipToOption[];
@@ -133,7 +134,7 @@ const orderTypeLabels: Record<string, string> = {
   regular: "Regular Order",
 };
 
-export function OrderEntryForm({ accountName, agencyId, customerId, defaultDiscountPercent, defaultFreightLevel = null, defaultDropshipFreightLevel = null, defaultLocationId, dropshipSettings, freightTerms, isAgencyOrder = false, parts, products, salesReps, saveAction, shipToOptions, territories }: Props) {
+export function OrderEntryForm({ accountName, agencyId, customerId, defaultDiscountPercent, defaultFreightLevel = null, defaultDropshipFreightLevel = null, defaultLocationId, dropshipSettings, freightTerms, isAgencyOrder = false, parts, products, reasons, salesReps, saveAction, shipToOptions, territories }: Props) {
   const [productQuery, setProductQuery] = useState("");
   const [searchParts, setSearchParts] = useState(false);
   const [partSearchMode, setPartSearchMode] = useState<"parent" | "generic">("parent");
@@ -340,7 +341,11 @@ export function OrderEntryForm({ accountName, agencyId, customerId, defaultDisco
       shipToName: isDropship
         ? String(formData.get("dropship_name") ?? "").trim()
         : selectedLocation?.name ?? "Not set",
-      statusReason: String(formData.get("status_reason") ?? "").trim(),
+      statusReason: (() => {
+        const reasonSettingId = String(formData.get("status_reason_setting_id") ?? "");
+        const selectedReason = reasons.find((reason) => reason.id === reasonSettingId);
+        return selectedReason?.isOther ? String(formData.get("status_reason_other") ?? "").trim() : selectedReason?.name ?? "";
+      })(),
       isResidentialAddress: formData.get("dropship_residential_address") === "on",
     });
     if (!isDropship) {
@@ -422,7 +427,7 @@ export function OrderEntryForm({ accountName, agencyId, customerId, defaultDisco
               {isAgencyOrder ? <option value="catalog_marketing">Catalog / Marketing Materials (No Charge)</option> : <><option value="display">Display Order</option><option value="quote">Quote</option></>}
             </select>
           </label>
-          {orderType === "quote" ? <input name="order_status" type="hidden" value="open" /> : <OrderStatusFields />}
+          {orderType === "quote" ? <input name="order_status" type="hidden" value="open" /> : <OrderStatusFields reasons={reasons} />}
           {orderType === "display" ? (
             <label>
               Display Order Type

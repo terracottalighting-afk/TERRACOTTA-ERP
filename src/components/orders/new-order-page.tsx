@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ModulePlaceholder } from "@/components/ui";
 import { OrderEntryForm, type OrderPartOption, type OrderProductOption, type OrderSalesRepOption, type OrderShipToOption, type OrderTerritoryOption } from "./order-entry-form";
+import type { OrderStatusReasonOption } from "./order-status-fields";
 
 type OrderEntryData = {
   customer: {
@@ -27,6 +28,7 @@ type OrderEntryData = {
   };
   partOptions: OrderPartOption[];
   products: OrderProductOption[];
+  reasons: OrderStatusReasonOption[];
   salesReps: OrderSalesRepOption[];
   shipToOptions: OrderShipToOption[];
   territories: OrderTerritoryOption[];
@@ -81,6 +83,7 @@ export async function NewOrderPage({
         isAgencyOrder={isAgencyOrder}
         parts={data.partOptions}
         products={data.products}
+        reasons={data.reasons}
         salesReps={data.salesReps}
         saveAction={saveAction}
         shipToOptions={data.shipToOptions}

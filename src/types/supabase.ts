@@ -9532,6 +9532,45 @@ export type Database = {
           },
         ]
       }
+      order_status_reason_setting: {
+        Row: {
+          created_at: string
+          description: string | null
+          id: string
+          is_active: boolean
+          is_other: boolean
+          name: string
+          order_status: Database["public"]["Enums"]["sales_order_status"]
+          reason_code: string
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_other?: boolean
+          name: string
+          order_status: Database["public"]["Enums"]["sales_order_status"]
+          reason_code: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_other?: boolean
+          name?: string
+          order_status?: Database["public"]["Enums"]["sales_order_status"]
+          reason_code?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       sales_order: {
         Row: {
           acknowledgement_document_type: Database["public"]["Enums"]["sales_order_document_type"]
@@ -9595,6 +9634,7 @@ export type Database = {
           shipping_readiness_status: Database["public"]["Enums"]["shipping_readiness_status"]
           status: Database["public"]["Enums"]["sales_order_status"]
           status_reason: string | null
+          status_reason_setting_id: string | null
           subtotal_amount: number
           tax_amount: number
           territory_id_snapshot: string | null
@@ -9664,6 +9704,7 @@ export type Database = {
           shipping_readiness_status?: Database["public"]["Enums"]["shipping_readiness_status"]
           status?: Database["public"]["Enums"]["sales_order_status"]
           status_reason?: string | null
+          status_reason_setting_id?: string | null
           subtotal_amount?: number
           tax_amount?: number
           territory_id_snapshot?: string | null
@@ -9733,6 +9774,7 @@ export type Database = {
           shipping_readiness_status?: Database["public"]["Enums"]["shipping_readiness_status"]
           status?: Database["public"]["Enums"]["sales_order_status"]
           status_reason?: string | null
+          status_reason_setting_id?: string | null
           subtotal_amount?: number
           tax_amount?: number
           territory_id_snapshot?: string | null
@@ -9741,6 +9783,13 @@ export type Database = {
           updated_by_user_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "sales_order_status_reason_setting_id_fkey"
+            columns: ["status_reason_setting_id"]
+            isOneToOne: false
+            referencedRelation: "order_status_reason_setting"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "sales_order_converted_from_quote_id_fkey"
             columns: ["converted_from_quote_id"]

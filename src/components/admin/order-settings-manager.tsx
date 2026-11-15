@@ -1,0 +1,56 @@
+"use client";
+
+import { useState } from "react";
+import { StatusBadge } from "@/components/ui";
+
+type FormAction = (formData: FormData) => Promise<void>;
+type ReasonStatus = "pending" | "hold";
+
+export type OrderStatusReasonSetting = {
+  description: string | null;
+  id: string;
+  is_active: boolean;
+  is_other: boolean;
+  name: string;
+  order_status: ReasonStatus;
+  reason_code: string;
+  sort_order: number;
+};
+
+const labels: Record<ReasonStatus, { plural: string; singular: string }> = {
+  pending: { plural: "Pending Reasons", singular: "Pending Reason" },
+  hold: { plural: "Hold Reasons", singular: "Hold Reason" },
+};
+
+export function OrderSettingsManager({ deactivateAction, error, reasons, saveAction }: { deactivateAction: FormAction; error?: string; reasons: OrderStatusReasonSetting[]; saveAction: FormAction }) {
+  const [status, setStatus] = useState<ReasonStatus>("pending");
+  const [showInactive, setShowInactive] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const records = reasons.filter((reason) => reason.order_status === status);
+  const visibleRecords = records.filter((reason) => reason.is_active !== showInactive);
+  const editingRecord = records.find((reason) => reason.id === editingId) ?? null;
+
+  const selectStatus = (nextStatus: ReasonStatus) => {
+    setStatus(nextStatus);
+    setShowInactive(false);
+    setEditingId(null);
+  };
+
+  return <section className="product-settings-manager">
+    <div aria-label="Order status reason types" className="metric-grid product-settings-tabs" role="tablist">
+      {(["pending", "hold"] as ReasonStatus[]).map((reasonStatus) => <button aria-selected={status === reasonStatus} className={`metric product-settings-tab${status === reasonStatus ? " product-settings-tab--active" : ""}`} key={reasonStatus} onClick={() => selectStatus(reasonStatus)} role="tab" type="button"><span>{labels[reasonStatus].plural}</span><strong>{reasons.filter((reason) => reason.order_status === reasonStatus && reason.is_active).length}</strong></button>)}
+    </div>
+    <div className="section-title product-settings-title"><div><h3>{labels[status].plural}</h3><p className="fieldset-note">Active values are available when an order is entered or changed to {status === "pending" ? "Pending" : "Hold"}. The built-in Other option requires users to explain their selection.</p></div><div className="section-actions"><button className={`text-action text-action--button${!showInactive ? " text-action--active" : ""}`} onClick={() => { setShowInactive(false); setEditingId(null); }} type="button">Active ({records.filter((reason) => reason.is_active).length})</button><button className={`text-action text-action--button${showInactive ? " text-action--active" : ""}`} onClick={() => { setShowInactive(true); setEditingId(null); }} type="button">Inactive ({records.filter((reason) => !reason.is_active).length})</button><button className="small-action" onClick={() => { setEditingId("new"); setShowInactive(false); }} type="button">Add {labels[status].singular}</button></div></div>
+    {error ? <p className="form-error">{decodeURIComponent(error)}</p> : null}
+    {editingId && !showInactive ? <ReasonEditor onCancel={() => setEditingId(null)} reason={editingRecord} saveAction={saveAction} status={status} /> : null}
+    <div className="table-wrap"><table className="data-table"><thead><tr><th>Code</th><th>Name</th><th>Details</th><th>Sort Order</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+      {visibleRecords.map((reason) => <tr className={editingId === reason.id ? "admin-row-selected" : undefined} key={reason.id}><td>{reason.reason_code}</td><td><strong>{reason.name}</strong>{reason.is_other ? <small className="setting-row-note"> Built-in option</small> : null}</td><td>{reason.description ?? "-"}</td><td>{reason.sort_order}</td><td><StatusBadge tone={reason.is_active ? "good" : "warn"} value={reason.is_active ? "Active" : "Inactive"} /></td><td><button className="text-action text-action--button" onClick={() => { setEditingId(reason.id); setShowInactive(false); }} type="button">Edit</button>{reason.is_active && !reason.is_other ? <form action={deactivateAction} className="inline-form"><input name="reason_id" type="hidden" value={reason.id} /><button className="text-action text-action--button text-action--danger" type="submit">Deactivate</button></form> : null}</td></tr>)}
+      {visibleRecords.length === 0 ? <tr><td colSpan={6}>No {showInactive ? "inactive" : "active"} {labels[status].plural.toLowerCase()} have been configured.</td></tr> : null}
+    </tbody></table></div>
+  </section>;
+}
+
+function ReasonEditor({ onCancel, reason, saveAction, status }: { onCancel: () => void; reason: OrderStatusReasonSetting | null; saveAction: FormAction; status: ReasonStatus }) {
+  const isNew = !reason;
+  return <form action={saveAction} className="product-setting-editor"><input name="order_status" type="hidden" value={status} />{reason ? <input name="reason_id" type="hidden" value={reason.id} /> : null}<fieldset><legend>{isNew ? `Add ${labels[status].singular}` : `Edit ${labels[status].singular}`}</legend><div className="form-grid"><label>Code<input defaultValue={reason?.reason_code ?? ""} disabled={reason?.is_other} name="reason_code" required />{reason?.is_other ? <input name="reason_code" type="hidden" value={reason.reason_code} /> : null}</label><label>Name<input defaultValue={reason?.name ?? ""} disabled={reason?.is_other} name="name" required />{reason?.is_other ? <input name="name" type="hidden" value="Other" /> : null}</label><label>Sort Order<input defaultValue={reason?.sort_order ?? 0} min={0} name="sort_order" required type="number" /></label><label className="full-width-field">Description<textarea defaultValue={reason?.description ?? ""} name="description" /></label></div></fieldset><div className="form-actions"><button className="primary-action" type="submit">{isNew ? `Create ${labels[status].singular}` : "Save Changes"}</button><button className="secondary-action secondary-action--light" onClick={onCancel} type="button">Cancel</button></div></form>;
+}

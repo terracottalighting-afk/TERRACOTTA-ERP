@@ -2,7 +2,7 @@ import Link from "next/link";
 import { money } from "@/lib/formatters";
 import { EditOrderAddresses } from "./edit-order-addresses";
 import { OrderEntryPartsInitializer } from "./order-entry-parts-initializer";
-import { OrderStatusFields } from "./order-status-fields";
+import { OrderStatusFields, type OrderStatusReasonOption } from "./order-status-fields";
 import type { OrderPartOption, OrderProductOption, OrderShipToOption } from "./order-entry-form";
 
 type OrderAddressOption = OrderShipToOption & {
@@ -51,6 +51,7 @@ type SalesOrderDetail = {
   shipping_priority: string;
   status: string;
   status_reason: string | null;
+  status_reason_setting_id: string | null;
   territory_id_snapshot: string | null;
 };
 
@@ -61,6 +62,7 @@ export function EditOrderPage({
   order,
   parts,
   products,
+  reasons,
   salesRepOptions,
   shipToOptions,
   territoryOptions,
@@ -72,6 +74,7 @@ export function EditOrderPage({
   order: SalesOrderDetail;
   parts: OrderPartOption[];
   products: OrderProductOption[];
+  reasons: OrderStatusReasonOption[];
   salesRepOptions: RepOption[];
   shipToOptions: OrderAddressOption[];
   territoryOptions: SelectOption[];
@@ -115,7 +118,7 @@ export function EditOrderPage({
               Order Date
               <input defaultValue={order.order_date} readOnly />
             </label>
-            <OrderStatusFields allowCancelled disabled={!editable} initialReason={order.status_reason ?? ""} initialStatus={order.status} />
+            <OrderStatusFields allowCancelled disabled={!editable} initialReason={order.status_reason ?? ""} initialReasonSettingId={order.status_reason_setting_id ?? ""} initialStatus={order.status} reasons={reasons} />
             <label>
               Shipping Priority
               <select defaultValue={order.shipping_priority} disabled={!editable || order.order_type === "quote"} name="shipping_priority">

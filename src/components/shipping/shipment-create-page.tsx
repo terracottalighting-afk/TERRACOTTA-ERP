@@ -11,6 +11,7 @@ import { createSupabaseAdminClient, createSupabaseUntypedAdminClient } from "@/l
 import { ShipmentCarrierFields } from "./shipment-carrier-fields";
 import { ShipmentFreightFields } from "./shipment-freight-fields";
 import { ShipmentSubmitButton } from "./shipment-submit-button";
+import { DraftPackingListTable } from "./draft-packing-list-table";
 import { summarizeShippingPolicy } from "@/lib/order-shipping-policy";
 
 type ShipmentOrder = {
@@ -329,6 +330,58 @@ export async function ShipmentCreatePage({
       );
     }
   }
+  const packingBoxById = new Map(
+    (requiredBoxesResult.data ?? []).map((box) => [box.id, box]),
+  );
+  const inventoryBalanceById = new Map(
+    (availableBalancesResult.data ?? []).map((balance) => [balance.id, balance]),
+  );
+  const draftPackingListLines = (packingLines ?? []).map((line) => {
+    const details = (packingLineBoxAllocations ?? [])
+      .filter(
+        (allocation) =>
+          allocation.packing_list_line_id === line.id &&
+          Number(allocation.box_quantity_shipped) > 0,
+      )
+      .map((allocation) => {
+        const balance = allocation.inventory_balance_id
+          ? inventoryBalanceById.get(allocation.inventory_balance_id)
+          : null;
+        const box = balance?.product_packing_box_id
+          ? packingBoxById.get(balance.product_packing_box_id)
+          : null;
+        const location = balance?.warehouse_location_id
+          ? locationById.get(balance.warehouse_location_id)
+          : null;
+        return {
+          boxLabel: box?.box_label ?? "Complete item / no packing box",
+          id: allocation.id,
+          locationKey: balance
+            ? `${balance.warehouse_id}:${balance.warehouse_location_id}`
+            : `unassigned:${allocation.id}`,
+          locationLabel: location
+            ? `${location.location_code}${location.location_name ? ` - ${location.location_name}` : ""}`
+            : "Location not assigned",
+          quantity: Number(allocation.box_quantity_shipped),
+          warehouseName: balance
+            ? (warehouseNameById.get(balance.warehouse_id) ?? "Warehouse")
+            : "Warehouse not assigned",
+        };
+      });
+    return {
+      boxCount: details.reduce((sum, detail) => sum + detail.quantity, 0),
+      details,
+      id: line.id,
+      itemName: line.product_name_snapshot,
+      locationCount: new Set(
+        details
+          .filter((detail) => !detail.locationKey.startsWith("unassigned:"))
+          .map((detail) => detail.locationKey),
+      ).size,
+      quantityToShip: Number(line.quantity_shipped),
+      sku: line.product_sku_snapshot,
+    };
+  });
   const canCreateShipment =
     order.order_type !== "quote" &&
     ["open", "partially_shipped"].includes(order.status) &&
@@ -875,30 +928,7 @@ export async function ShipmentCreatePage({
                 )}
               </>
             ) : (
-              <div className="table-wrap">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>SKU</th>
-                      <th>Item</th>
-                      <th>Quantity to Ship</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(packingLines ?? []).map((line) => (
-                      <tr key={line.id}>
-                        <td>{line.product_sku_snapshot}</td>
-                        <td>{line.product_name_snapshot}</td>
-                        <td>
-                          {numberFormatter.format(
-                            Number(line.quantity_shipped),
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DraftPackingListTable lines={draftPackingListLines} />
             )}
             <p className="fieldset-note shipment-confirmation-note">
               Before final confirmation, use Shipment Header Edit to enter both

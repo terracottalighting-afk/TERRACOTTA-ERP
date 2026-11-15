@@ -54,15 +54,10 @@ function snapshotEmail(snapshot: Record<string, unknown> | null) {
 }
 
 export async function OrderAcknowledgementPage({
-  loadOrder,
-  orderId,
+  order,
 }: {
-  loadOrder: (orderId: string) => Promise<OrderAcknowledgement | null>;
-  orderId?: string;
+  order: OrderAcknowledgement | null;
 }) {
-  if (!orderId) return <ModulePlaceholder moduleName="Order acknowledgement" />;
-
-  const order = await loadOrder(orderId);
   if (!order || order.order_type === "quote") {
     return <ModulePlaceholder moduleName="Order acknowledgement not found" />;
   }

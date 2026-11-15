@@ -18482,6 +18482,10 @@ export async function ErpRouter({
   const dashboard = selectedCustomerId
     ? await getCustomerDashboard(selectedCustomerId)
     : null;
+  const orderAcknowledgement =
+    activeModule === "order-acknowledgement" && params.order
+      ? await getSalesOrderDetail(params.order)
+      : null;
   const moduleLabels: Record<string, string> = {
     admin: "Admin Dashboard",
     "admin-warehouse": "Warehouse Information",
@@ -18554,6 +18558,7 @@ export async function ErpRouter({
     quotes: "Quotes",
     "obsolete-customers": "Obsolete Accounts",
     "new-order": "Enter New Order",
+    "order-acknowledgement": "Order Acknowledgement",
     "product-parts": "Parts",
     products: "Products",
     purchasing: "Purchasing",
@@ -18577,8 +18582,16 @@ export async function ErpRouter({
     "view-contact": "Contact",
     "view-location": "Location",
   };
-  const workspaceHeader =
-    activeModule === "edit-product-profile"
+  const workspaceHeader: { eyebrow: string; eyebrowHref?: string; title: string } =
+    activeModule === "order-acknowledgement"
+      ? {
+          eyebrow: orderAcknowledgement?.customer_name_snapshot ?? "Customer",
+          eyebrowHref: orderAcknowledgement
+            ? `/?customer=${orderAcknowledgement.customer_account_id}`
+            : undefined,
+          title: "Order Acknowledgement",
+        }
+      : activeModule === "edit-product-profile"
       ? { eyebrow: "TERRACOTTA | KANOVA", title: "PRODUCTS" }
       : activeModule === "discontinued-products"
       ? { eyebrow: "Product Master", title: "Discontinued / Deleted Products" }
@@ -18921,7 +18934,13 @@ export async function ErpRouter({
       >
         {!hideWorkspaceHeader ? <header className="workspace-header">
           <div>
-            {workspaceHeader.eyebrow === "ERP Dashboard" ? <Link className="eyebrow workspace-header-link" href="/">ERP Dashboard</Link> : !["Product Master", "Customer Master"].includes(workspaceHeader.eyebrow) ? <span className="eyebrow">{workspaceHeader.eyebrow}</span> : null}
+            {workspaceHeader.eyebrowHref ? (
+              <Link className="eyebrow workspace-header-link" href={workspaceHeader.eyebrowHref}>{workspaceHeader.eyebrow}</Link>
+            ) : workspaceHeader.eyebrow === "ERP Dashboard" ? (
+              <Link className="eyebrow workspace-header-link" href="/">ERP Dashboard</Link>
+            ) : !["Product Master", "Customer Master"].includes(workspaceHeader.eyebrow) ? (
+              <span className="eyebrow">{workspaceHeader.eyebrow}</span>
+            ) : null}
             <h1>{workspaceHeader.title}</h1>
           </div>
         </header> : null}
@@ -19188,8 +19207,7 @@ export async function ErpRouter({
           />
         ) : activeModule === "order-acknowledgement" ? (
           <OrderAcknowledgementPage
-            loadOrder={getSalesOrderDetail}
-            orderId={params.order}
+            order={orderAcknowledgement}
           />
         ) : activeModule === "create-rga" ? (
           <CreateRgaPage

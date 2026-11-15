@@ -21,7 +21,7 @@ test("Pending and Hold orders use separate admin-managed reason lists", () => {
   assert.match(fields, /selectedReason\?\.isOther[\s\S]*?name="status_reason_other"/);
   assert.match(entry, /<OrderStatusFields reasons=\{reasons\} \/>/);
   assert.match(editor, /<OrderStatusFields allowCancelled/);
-  assert.match(detail, /order\.status_reason \? <Metric labelText=\{order\.status === "pending" \? "Pending Reason" : "Hold Reason"\}/);
+  assert.match(detail, /order\.status_reason \? <div><dt>\{order\.status === "pending" \? "Pending Reason" : "Hold Reason"\}<\/dt><dd>\{order\.status_reason\}<\/dd><\/div>/);
   assert.match(router, /resolveOrderStatusReasonSelection\(orderStatus, statusReasonSettingId, statusReasonOther\)/);
   assert.match(router, /resolveOrderStatusReasonSelection\(requestedStatus, statusReasonSettingId, statusReasonOther\)/);
   assert.match(router, /setting\.order_status !== orderStatus/);

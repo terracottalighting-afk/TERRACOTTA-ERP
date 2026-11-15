@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Metric, StatusBadge } from "@/components/ui";
+import { StatusBadge } from "@/components/ui";
 import {
   addressSnapshotLines,
   dateLabel,
@@ -314,28 +314,32 @@ export async function OrderDetailPage({
       </nav> : null}
 
       {activeTab === "profile" ? <>
-      <section className="data-section">
-        <div className="section-title"><h3>{isQuote ? "Quote Profile" : "Order Header"}</h3>{canEdit ? <Link className="text-action" href={sectionEditHref("header")}>Edit</Link> : null}</div>
-        {isQuote ? (
+      {isQuote ? (
+        <section className="data-section">
+          <div className="section-title"><h3>Quote Profile</h3>{canEdit ? <Link className="text-action" href={sectionEditHref("header")}>Edit</Link> : null}</div>
           <dl className="quote-profile-summary">
             <div><dt>Quote Date</dt><dd>{order.order_date}</dd></div>
             <div><dt>Status</dt><dd>{label(order.status)}</dd></div>
             <div><dt>Quoted Amount</dt><dd>{money(Number(order.total_amount ?? 0))}</dd></div>
           </dl>
-        ) : (
-          <div className="metric-grid order-metric-grid">
-            <Metric labelText="Order Date" value={order.order_date} />
-            <Metric labelText="Order Type" value={label(order.order_type)} />
-            <Metric labelText="Order Status" value={label(order.status)} />
-            {order.status_reason ? <Metric labelText={order.status === "pending" ? "Pending Reason" : "Hold Reason"} value={order.status_reason} /> : null}
-            <Metric labelText="Order Total" value={money(Number(order.total_amount ?? 0))} />
-            <Metric labelText="Partial Shipping" value={order.allow_partial_shipping ? "Yes" : "No"} />
-            <Metric labelText="Shipping Status" value={shippingStatus} />
-          </div>
-        )}
-      </section>
+        </section>
+      ) : null}
 
-      <section className="detail-section">
+      <section className={isQuote ? "detail-section" : "detail-section order-profile-summary-section"}>
+        {!isQuote ? (
+          <article className="info-panel">
+            <div className="panel-title-row"><h3>Order Header</h3>{canEdit ? <Link className="text-action" href={sectionEditHref("header")}>Edit</Link> : null}</div>
+            <dl>
+              <div><dt>Order Date</dt><dd>{order.order_date}</dd></div>
+              <div><dt>Order Type</dt><dd>{label(order.order_type)}</dd></div>
+              <div><dt>Order Status</dt><dd>{label(order.status)}</dd></div>
+              {order.status_reason ? <div><dt>{order.status === "pending" ? "Pending Reason" : "Hold Reason"}</dt><dd>{order.status_reason}</dd></div> : null}
+              <div><dt>Order Total</dt><dd>{money(Number(order.total_amount ?? 0))}</dd></div>
+              <div><dt>Partial Shipping</dt><dd>{order.allow_partial_shipping ? "Yes" : "No"}</dd></div>
+              <div><dt>Shipping Status</dt><dd>{shippingStatus}</dd></div>
+            </dl>
+          </article>
+        ) : null}
         <article className="info-panel">
           <div className="panel-title-row"><h3>Sales Coverage</h3>{canEdit ? <Link className="text-action" href={sectionEditHref("coverage")}>Edit</Link> : null}</div>
           <dl>

@@ -28,7 +28,7 @@ test("quote detail removes order navigation and uses a compact quote profile", (
 
   assert.match(detail, /const activeTab = isQuote\s*\? "profile"/);
   assert.match(detail, /\{!isQuote \? <nav className="dashboard-tabs" aria-label="Order sections">/);
-  assert.match(detail, /<h3>\{isQuote \? "Quote Profile" : "Order Header"\}<\/h3>/);
+  assert.match(detail, /<div className="section-title"><h3>Quote Profile<\/h3>/);
   assert.match(detail, /className="quote-profile-summary"/);
   assert.match(detail, /<dt>Quote Date<\/dt>/);
   assert.match(detail, /<dt>Status<\/dt>/);
@@ -39,4 +39,16 @@ test("quote detail removes order navigation and uses a compact quote profile", (
   assert.match(editor, /\{isQuote \? "Quote Entry" : "Order Entry"\}/);
   assert.match(editor, /isQuote && editSection === "header" \? "Quote Header" : sectionLabels\[editSection\]/);
   assert.match(editor, /<legend>\{isQuote \? "Quote Header" : "Order Header"\}<\/legend>/);
+});
+
+test("order header and sales coverage share a two-column list layout", () => {
+  const detail = read("src/components/orders/order-detail-page.tsx");
+  const styles = read("src/app/globals.css");
+
+  assert.match(detail, /detail-section order-profile-summary-section/);
+  assert.match(detail, /<article className="info-panel">[\s\S]*?<h3>Order Header<\/h3>[\s\S]*?<dl>/);
+  assert.match(detail, /<dt>Partial Shipping<\/dt><dd>\{order\.allow_partial_shipping \? "Yes" : "No"\}<\/dd>/);
+  assert.match(detail, /<h3>Sales Coverage<\/h3>/);
+  assert.match(styles, /\.order-profile-summary-section \{[\s\S]*?grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
+  assert.match(styles, /\.detail-grid,[\s\S]*?\.order-profile-summary-section \{[\s\S]*?grid-template-columns: 1fr/);
 });

@@ -20,6 +20,9 @@ test("orders show shipped quantity plus separate shipping and lifecycle statuses
   assert.match(source, /code: "fully_shipped", label: "Fully Shipped"/);
   assert.match(source, /code: "partial_backordered", label: "Partial \/ Backordered"/);
   assert.match(source, /code: "ready_to_ship", label: "Ready to Ship"/);
+  assert.match(source, /const datePeriodStart = orderDateFrom \|\| listedOrderDates\[0\] \|\| ""/);
+  assert.match(source, /const datePeriodEnd = orderDateTo \|\| listedOrderDates\.at\(-1\) \|\| ""/);
+  assert.match(source, /\| Date period: <strong>\{datePeriodLabel\}<\/strong>/);
 });
 
 test("quote lists use quote terminology and omit shipping-only columns", () => {

@@ -484,6 +484,14 @@ export async function OrdersOverview({
   const pageOrders = sortedOrders.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const openOrderTotal = allOrders.reduce((sum, order) => sum + Number(order.total_amount ?? 0), 0);
   const readyOrderCount = allOrders.filter((order) => (orderShipping.get(order.id)?.readyToShip ?? 0) > 0).length;
+  const listedOrderDates = allOrders.map((order) => order.order_date).sort();
+  const datePeriodStart = orderDateFrom || listedOrderDates[0] || "";
+  const datePeriodEnd = orderDateTo || listedOrderDates.at(-1) || "";
+  const datePeriodLabel = datePeriodStart && datePeriodEnd
+    ? datePeriodStart === datePeriodEnd ? datePeriodStart : `${datePeriodStart} to ${datePeriodEnd}`
+    : datePeriodStart ? `From ${datePeriodStart}`
+    : datePeriodEnd ? `Through ${datePeriodEnd}`
+    : "No dates";
   const tableColumnCount = (quoteMode ? 8 : 9) + (!orderCustomer ? 1 : 0);
   const orderFilterParams = [
     selectedOrderStatus ? `order_status=${encodeURIComponent(selectedOrderStatus)}` : "",
@@ -698,6 +706,8 @@ export async function OrdersOverview({
           <>
             {" "}
             | Ready to ship orders: <strong>{numberFormatter.format(readyOrderCount)}</strong>
+            {" "}
+            | Date period: <strong>{datePeriodLabel}</strong>
           </>
         )}
       </p>

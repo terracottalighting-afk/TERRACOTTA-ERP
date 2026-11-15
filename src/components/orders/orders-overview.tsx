@@ -349,10 +349,11 @@ export async function OrdersOverview({
     : { data: [], error: null };
   if (inventoryResult.error) throw new Error(inventoryResult.error.message);
   const inventoryByProduct = new Map((inventoryResult.data ?? []).map((item) => [item.product_id, item]));
-  const orderShipping = new Map<string, { backorders: number; nextEta: string | null; ordered: number; readyToShip: number }>();
+  const orderShipping = new Map<string, { backorders: number; nextEta: string | null; ordered: number; readyToShip: number; shipped: number }>();
   for (const orderId of orderIds) {
     const lines = (orderLinesResult.data ?? []).filter((line) => line.sales_order_id === orderId);
     const ordered = lines.reduce((sum, line) => sum + Number(line.quantity_ordered ?? 0), 0);
+    const shipped = lines.reduce((sum, line) => sum + Number(line.quantity_shipped ?? 0), 0);
     let backorders = 0;
     let readyToShip = 0;
     let nextEta: string | null = null;
@@ -372,7 +373,7 @@ export async function OrdersOverview({
         nextEta = inventory.next_incoming_eta;
       }
     }
-    orderShipping.set(orderId, { backorders, nextEta, ordered, readyToShip });
+    orderShipping.set(orderId, { backorders, nextEta, ordered, readyToShip, shipped });
   }
   const [territoryResult, repResult] = await Promise.all([
     orderTerritory ? supabase.from("territory").select("id, name") : Promise.resolve({ data: [], error: null }),
@@ -549,9 +550,10 @@ export async function OrdersOverview({
                   Order Date {activeSort === "order_date" ? (activeDirection === "asc" ? "↑" : "↓") : "↕"}
                 </Link>
               </th>
-              <th>Source</th>
+              {quoteMode ? <th>Source</th> : null}
               <th>Type</th>
               <th>Ordered</th>
+              {!quoteMode ? <th>Shipped</th> : null}
               <th>
                 <Link className="table-link" href={sortHref("ready_to_ship")}>
                   Ready to Ship {activeSort === "ready_to_ship" ? (activeDirection === "asc" ? "↑" : "↓") : "↕"}
@@ -574,9 +576,10 @@ export async function OrdersOverview({
                 <td>{order.customer_po_number}</td>
                 {!orderCustomer ? <td>{order.customer_name_snapshot}</td> : null}
                 <td>{order.order_date}</td>
-                <td>{label(order.order_source)}</td>
+                {quoteMode ? <td>{label(order.order_source)}</td> : null}
                 <td>{label(order.order_type)}</td>
                 <td>{numberFormatter.format(orderShipping.get(order.id)?.ordered ?? 0)}</td>
+                {!quoteMode ? <td>{numberFormatter.format(orderShipping.get(order.id)?.shipped ?? 0)}</td> : null}
                 <td>{numberFormatter.format(orderShipping.get(order.id)?.readyToShip ?? 0)}</td>
                 <td>
                   {(orderShipping.get(order.id)?.backorders ?? 0) > 0
@@ -588,9 +591,7 @@ export async function OrdersOverview({
                   <StatusBadge
                     {...shippingStatus(
                       {
-                        shipped: (orderLinesResult.data ?? [])
-                          .filter((line) => line.sales_order_id === order.id)
-                          .reduce((sum, line) => sum + Number(line.quantity_shipped ?? 0), 0),
+                        shipped: orderShipping.get(order.id)?.shipped ?? 0,
                         total: orderShipping.get(order.id)?.ordered ?? 0,
                       },
                       shippingInProgressOrderIds.has(order.id),

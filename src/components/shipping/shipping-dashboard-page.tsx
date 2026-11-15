@@ -84,6 +84,23 @@ export async function ShippingDashboardPage({
     .order("updated_at", { ascending: false })
     .limit(100);
   if (shippedOrdersError) throw new Error(shippedOrdersError.message);
+  const shippedOrderIds = (shippedOrders ?? []).map((order) => order.id);
+  const { data: shippedPackingLists, error: shippedPackingListsError } = shippedOrderIds.length
+    ? await supabase
+        .from("packing_list")
+        .select("sales_order_id, ship_date")
+        .in("sales_order_id", shippedOrderIds)
+        .not("ship_date", "is", null)
+    : { data: [], error: null };
+  if (shippedPackingListsError) throw new Error(shippedPackingListsError.message);
+  const shippedDateByOrderId = new Map<string, string>();
+  for (const packingList of shippedPackingLists ?? []) {
+    if (!packingList.ship_date) continue;
+    const currentDate = shippedDateByOrderId.get(packingList.sales_order_id);
+    if (!currentDate || packingList.ship_date > currentDate) {
+      shippedDateByOrderId.set(packingList.sales_order_id, packingList.ship_date);
+    }
+  }
 
   const availableByProduct = new Map(
     (inventory ?? []).map((item) => [
@@ -410,7 +427,7 @@ export async function ShippingDashboardPage({
                   <th>Customer</th>
                   <th>Customer PO</th>
                   <th>Ship-to</th>
-                  <th>Order Date</th>
+                  <th>Shipped Date</th>
                   <th>Type</th>
                   <th>Status</th>
                 </tr>
@@ -429,7 +446,7 @@ export async function ShippingDashboardPage({
                     <td>{order.customer_name_snapshot}</td>
                     <td>{order.customer_po_number}</td>
                     <td>{order.ship_to_display_name_snapshot}</td>
-                    <td>{dateLabel(order.order_date)}</td>
+                    <td>{dateLabel(shippedDateByOrderId.get(order.id))}</td>
                     <td>{label(order.order_type)}</td>
                     <td>
                       <StatusBadge tone="good" value={order.status} />

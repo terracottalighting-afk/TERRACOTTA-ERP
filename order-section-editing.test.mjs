@@ -21,3 +21,15 @@ test("order detail sections have isolated edit links and save scopes", () => {
   assert.match(editor, /editSection === "notes" \? <fieldset>/);
   assert.match(router, /updateSalesOrderSection\(formData, orderId, customerId, editSection, fallbackUrl\)/);
 });
+
+test("quote detail removes order navigation and uses a compact quote profile", () => {
+  const detail = read("src/components/orders/order-detail-page.tsx");
+
+  assert.match(detail, /const activeTab = isQuote\s*\? "profile"/);
+  assert.match(detail, /\{!isQuote \? <nav className="dashboard-tabs" aria-label="Order sections">/);
+  assert.match(detail, /<h3>\{isQuote \? "Quote Profile" : "Order Header"\}<\/h3>/);
+  assert.match(detail, /className="quote-profile-summary"/);
+  assert.match(detail, /<dt>Quote Date<\/dt>/);
+  assert.match(detail, /<dt>Status<\/dt>/);
+  assert.match(detail, /<dt>Quoted Amount<\/dt>/);
+});

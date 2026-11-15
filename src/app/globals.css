@@ -1935,6 +1935,38 @@ input {
   margin: 18px 0;
 }
 
+.quote-profile-summary {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: 16px 18px 18px;
+}
+
+.quote-profile-summary div {
+  display: grid;
+  gap: 5px;
+}
+
+.quote-profile-summary dt {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.quote-profile-summary dd {
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 700;
+  margin: 0;
+}
+
+@media (max-width: 700px) {
+  .quote-profile-summary {
+    grid-template-columns: 1fr;
+  }
+}
+
 .header-line {
   align-items: center;
   display: flex;

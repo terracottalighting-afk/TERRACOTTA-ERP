@@ -209,9 +209,11 @@ export async function OrderDetailPage({
   const orderDocumentLabel = hasShippedItems
     ? "Order Status"
     : "Order Acknowledgement";
-  const activeTab = ["profile", "shipments", "rga"].includes(orderTab ?? "")
-    ? orderTab!
-    : "profile";
+  const activeTab = isQuote
+    ? "profile"
+    : ["profile", "shipments", "rga"].includes(orderTab ?? "")
+      ? orderTab!
+      : "profile";
   const rgaOperationalStatus = (rga: NonNullable<typeof rgas>[number]) => {
     if (rga.requested_resolution_type === "replacement" && rga.status === "authorized") {
       const replacementOrder = replacementByRgaId.get(rga.id);
@@ -297,23 +299,31 @@ export async function OrderDetailPage({
         </div>
       </section>
 
-      <nav className="dashboard-tabs" aria-label="Order sections">
+      {!isQuote ? <nav className="dashboard-tabs" aria-label="Order sections">
         <Link className={activeTab === "profile" ? "dashboard-tab dashboard-tab--active" : "dashboard-tab"} href={`/?module=orders&order=${order.id}&order_tab=profile`}>Order Profile</Link>
         <Link className={activeTab === "shipments" ? "dashboard-tab dashboard-tab--active" : "dashboard-tab"} href={`/?module=orders&order=${order.id}&order_tab=shipments`}>Shipment &amp; Invoices</Link>
-        {!isQuote ? <Link className={activeTab === "rga" ? "dashboard-tab dashboard-tab--active" : "dashboard-tab"} href={`/?module=orders&order=${order.id}&order_tab=rga`}>RGA</Link> : null}
-      </nav>
+        <Link className={activeTab === "rga" ? "dashboard-tab dashboard-tab--active" : "dashboard-tab"} href={`/?module=orders&order=${order.id}&order_tab=rga`}>RGA</Link>
+      </nav> : null}
 
       {activeTab === "profile" ? <>
       <section className="data-section">
-        <div className="section-title"><h3>Order Header</h3>{canEdit ? <Link className="text-action" href={sectionEditHref("header")}>Edit</Link> : null}</div>
-        <div className="metric-grid order-metric-grid">
-        <Metric labelText="Order Date" value={order.order_date} />
-        <Metric labelText="Order Type" value={label(order.order_type)} />
-        <Metric labelText="Order Status" value={label(order.status)} />
-        {order.status_reason ? <Metric labelText={order.status === "pending" ? "Pending Reason" : "Hold Reason"} value={order.status_reason} /> : null}
-        <Metric labelText="Order Total" value={money(Number(order.total_amount ?? 0))} />
-        <Metric labelText="Shipping Status" value={shippingStatus} />
-        </div>
+        <div className="section-title"><h3>{isQuote ? "Quote Profile" : "Order Header"}</h3>{canEdit ? <Link className="text-action" href={sectionEditHref("header")}>Edit</Link> : null}</div>
+        {isQuote ? (
+          <dl className="quote-profile-summary">
+            <div><dt>Quote Date</dt><dd>{order.order_date}</dd></div>
+            <div><dt>Status</dt><dd>{label(order.status)}</dd></div>
+            <div><dt>Quoted Amount</dt><dd>{money(Number(order.total_amount ?? 0))}</dd></div>
+          </dl>
+        ) : (
+          <div className="metric-grid order-metric-grid">
+            <Metric labelText="Order Date" value={order.order_date} />
+            <Metric labelText="Order Type" value={label(order.order_type)} />
+            <Metric labelText="Order Status" value={label(order.status)} />
+            {order.status_reason ? <Metric labelText={order.status === "pending" ? "Pending Reason" : "Hold Reason"} value={order.status_reason} /> : null}
+            <Metric labelText="Order Total" value={money(Number(order.total_amount ?? 0))} />
+            <Metric labelText="Shipping Status" value={shippingStatus} />
+          </div>
+        )}
       </section>
 
       <section className="detail-section">

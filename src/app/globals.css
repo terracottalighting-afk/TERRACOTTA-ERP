@@ -2601,6 +2601,22 @@ input {
   margin: 6px 0 0;
 }
 
+.shipment-result-hero-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.shipment-result-context-row {
+  align-items: baseline;
+  display: flex;
+  gap: 16px;
+}
+
+.shipment-result-context-row .text-action {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
 .product-hero-content {
   min-width: 0;
   width: 100%;

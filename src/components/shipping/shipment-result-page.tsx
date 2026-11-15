@@ -91,7 +91,7 @@ export async function ShipmentResultPage({
   return (
     <section className="dashboard-panel">
       <section className="record-hero">
-        <div>
+        <div className="shipment-result-hero-content">
           <Link
             className="context-parent-link"
             href={
@@ -108,17 +108,17 @@ export async function ShipmentResultPage({
             <h2>Shipment {shipment.freight_shipment_number}</h2>
             <StatusBadge tone="neutral" value={shipment.status} />
           </div>
-          <p>
-            {order ? (
-              <Link className="context-parent-link" href={`/?customer=${order.customer_account_id}`}>
-                {order.customer_name_snapshot}
-              </Link>
-            ) : (
-              "Customer"
-            )}{" "}
-            | Customer PO{" "}
-            {packingList.customer_po_number_snapshot}{" "}
-            |{" "}
+          <p className="shipment-result-context-row">
+            <span>
+              {order ? (
+                <Link className="context-parent-link" href={`/?customer=${order.customer_account_id}`}>
+                  {order.customer_name_snapshot}
+                </Link>
+              ) : (
+                "Customer"
+              )}{" "}
+              | Customer PO {packingList.customer_po_number_snapshot}
+            </span>
             <Link
               className="text-action"
               href={`/?module=packing-list-document&packing_list=${packingList.id}`}

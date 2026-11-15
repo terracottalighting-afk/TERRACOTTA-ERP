@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { money } from "@/lib/formatters";
 import { EditOrderAddresses } from "./edit-order-addresses";
+import { EditOrderSalesCoverage, type CoverageSalesRepOption, type CoverageTerritoryOption } from "./edit-order-sales-coverage";
 import { OrderEntryPartsInitializer } from "./order-entry-parts-initializer";
 import { OrderStatusFields, type OrderStatusReasonOption } from "./order-status-fields";
 import type { OrderPartOption, OrderProductOption, OrderShipToOption } from "./order-entry-form";
@@ -14,16 +15,6 @@ type OrderAddressOption = OrderShipToOption & {
   email: string | null;
   postalCode: string | null;
   stateProvince: string | null;
-};
-
-type SelectOption = {
-  id: string;
-  name: string;
-};
-
-type RepOption = SelectOption & {
-  agency_id: string;
-  agency_name: string;
 };
 
 export type OrderEditSection = "header" | "coverage" | "ship_to" | "bill_to" | "lines" | "notes";
@@ -88,9 +79,9 @@ export function EditOrderPage({
   parts: OrderPartOption[];
   products: OrderProductOption[];
   reasons: OrderStatusReasonOption[];
-  salesRepOptions: RepOption[];
+  salesRepOptions: CoverageSalesRepOption[];
   shipToOptions: OrderAddressOption[];
-  territoryOptions: SelectOption[];
+  territoryOptions: CoverageTerritoryOption[];
   updateAction: (formData: FormData) => Promise<void>;
 }) {
   const customerOrdersHref = `/?customer=${order.customer_account_id}&tab=orders`;
@@ -146,22 +137,14 @@ export function EditOrderPage({
         {editSection === "coverage" ? (
           <fieldset>
             <legend>Sales Coverage</legend>
-            <div className="form-grid form-grid--two">
-              <label>
-                Territory
-                <select defaultValue={order.territory_id_snapshot ?? ""} disabled={!editable} name="territory_id">
-                  <option value="">Not assigned</option>
-                  {territoryOptions.map((territory) => <option key={territory.id} value={territory.id}>{territory.name}</option>)}
-                </select>
-              </label>
-              <label>
-                Sales Rep
-                <select defaultValue={order.sales_rep_id_snapshot && order.sales_rep_agency_id_snapshot ? `${order.sales_rep_id_snapshot}|${order.sales_rep_agency_id_snapshot}` : ""} disabled={!editable} name="sales_rep_selection">
-                  <option value="">Not assigned</option>
-                  {salesRepOptions.map((rep) => <option key={rep.id} value={`${rep.id}|${rep.agency_id}`}>{rep.name} - {rep.agency_name}</option>)}
-                </select>
-              </label>
-            </div>
+            <EditOrderSalesCoverage
+              disabled={!editable}
+              initialAgencyId={order.sales_rep_agency_id_snapshot}
+              initialRepId={order.sales_rep_id_snapshot}
+              initialTerritoryId={order.territory_id_snapshot}
+              salesRepOptions={salesRepOptions}
+              territoryOptions={territoryOptions}
+            />
           </fieldset>
         ) : null}
         {editSection === "ship_to" || editSection === "bill_to" ? <EditOrderAddresses

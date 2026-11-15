@@ -254,7 +254,8 @@ export function OrderEntryForm({ accountName, agencyId, customerId, defaultDisco
   }
 
   function selectCommissionTerritory(territoryId: string) {
-    setCommissionSelection({ agencyId: "", salesRepId: "", territoryId });
+    const territory = territories.find((option) => option.id === territoryId);
+    setCommissionSelection({ agencyId: territory?.agencyId ?? "", salesRepId: "", territoryId });
     setCommissionRate(defaultCommissionRate(territoryId));
     setHasCommissionOverride(true);
   }

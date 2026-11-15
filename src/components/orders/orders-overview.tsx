@@ -5,6 +5,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { OrderPartOption, OrderProductOption, OrderShipToOption } from "./order-entry-form";
 import type { OrderStatusReasonOption } from "./order-status-fields";
 import { EditOrderPage, type OrderEditSection } from "./edit-order-page";
+import type { CoverageTerritoryOption } from "./edit-order-sales-coverage";
 import { OrderDetailPage } from "./order-detail-page";
 import { OrdersOverviewControls } from "./orders-overview-controls";
 
@@ -131,7 +132,7 @@ export async function OrdersOverview({
   loadOrder: (orderId: string) => Promise<SalesOrderDetail | null>;
   loadOrderEntryData: (customerId: string) => Promise<OrderEntryData | null>;
   loadSalesRepOptions: () => Promise<RepOption[]>;
-  loadTerritoryOptions: () => Promise<SelectOption[]>;
+  loadTerritoryOptions: () => Promise<CoverageTerritoryOption[]>;
   notice?: string;
   orderAction?: string;
   orderAdvanced?: string;

@@ -833,6 +833,11 @@ type RepOption = SelectOption & {
   agency_name: string;
 };
 
+type CoverageTerritoryOption = SelectOption & {
+  agencyId: string | null;
+  agencyName: string | null;
+};
+
 async function loadOptionalLookup<T>(label: string, load: () => Promise<T>, fallback?: T) {
   try {
     return await load();
@@ -1187,19 +1192,31 @@ async function getCustomerStatusOptions() {
   return (data ?? []).map((status) => ({ id: status.status_code, name: status.name })) as SelectOption[];
 }
 
-async function getTerritoryOptions() {
-  const supabase = createSupabaseAdminClient();
-  const { data, error } = await supabase
-    .from("territory")
-    .select("id, name")
-    .eq("status", "active")
-    .order("name", { ascending: true });
-
-  if (error) {
-    throw new Error(error.message);
+async function getTerritoryOptions(): Promise<CoverageTerritoryOption[]> {
+  const supabase = createSupabaseUntypedAdminClient();
+  const [territoriesResult, assignmentsResult] = await Promise.all([
+    supabase.from("territory").select("id, name").eq("status", "active").order("name", { ascending: true }),
+    supabase.from("territory_assignment").select("territory_id, sales_rep_agency_id, sales_rep_agency(name)").eq("status", "active").is("end_date", null),
+  ]);
+  if (territoriesResult.error || assignmentsResult.error) {
+    throw new Error(territoriesResult.error?.message ?? assignmentsResult.error?.message ?? "Unable to load territory coverage.");
   }
-
-  return (data ?? []) as SelectOption[];
+  const agencyName = (agency: { name?: string } | { name?: string }[] | null) => Array.isArray(agency) ? agency[0]?.name ?? "" : agency?.name ?? "";
+  const assignmentsByTerritory = new Map<string, { agencyId: string; agencyName: string }>();
+  for (const assignment of [...(assignmentsResult.data ?? [])].sort((left, right) => agencyName(left.sales_rep_agency).localeCompare(agencyName(right.sales_rep_agency)))) {
+    if (!assignmentsByTerritory.has(assignment.territory_id)) {
+      assignmentsByTerritory.set(assignment.territory_id, {
+        agencyId: assignment.sales_rep_agency_id,
+        agencyName: agencyName(assignment.sales_rep_agency) || "Assigned agency",
+      });
+    }
+  }
+  return (territoriesResult.data ?? []).map((territory) => ({
+    agencyId: assignmentsByTerritory.get(territory.id)?.agencyId ?? null,
+    agencyName: assignmentsByTerritory.get(territory.id)?.agencyName ?? null,
+    id: territory.id,
+    name: territory.name,
+  }));
 }
 
 async function getSalesRepOptions() {
@@ -4732,15 +4749,23 @@ async function updateSalesOrderSection(formData: FormData, orderId: string, cust
     if (error) fail(error.message);
   } else if (section === "coverage") {
     const salesRepSelection = textValue(formData, "sales_rep_selection");
-    const [salesRepId, salesRepAgencyId] = salesRepSelection ? salesRepSelection.split("|") : [null, null];
-    if (salesRepId && salesRepAgencyId) {
-      const { data: salesRep, error: salesRepError } = await supabase.from("sales_rep").select("id").eq("id", salesRepId).eq("sales_rep_agency_id", salesRepAgencyId).eq("status", "active").maybeSingle();
-      if (salesRepError || !salesRep) fail(salesRepError?.message ?? "The selected sales rep is not available.");
-    }
+    const [selectedSalesRepId, selectedSalesRepAgencyId] = salesRepSelection ? salesRepSelection.split("|") : [null, null];
+    const salesRepId = selectedSalesRepId || null;
+    const salesRepAgencyId = selectedSalesRepAgencyId || null;
     const territoryId = textValue(formData, "territory_id") || null;
+    if (salesRepId && !salesRepAgencyId) fail("Choose a sales agency before selecting a sales rep.");
     if (territoryId) {
       const { data: territory, error: territoryError } = await supabase.from("territory").select("id").eq("id", territoryId).eq("status", "active").maybeSingle();
       if (territoryError || !territory) fail(territoryError?.message ?? "The selected territory is not available.");
+    }
+    if (salesRepAgencyId) {
+      if (!territoryId) fail("Choose a territory before selecting a sales agency or sales rep.");
+      const { data: assignment, error: assignmentError } = await supabase.from("territory_assignment").select("id").eq("territory_id", territoryId!).eq("sales_rep_agency_id", salesRepAgencyId).eq("status", "active").is("end_date", null).maybeSingle();
+      if (assignmentError || !assignment) fail(assignmentError?.message ?? "The selected sales agency does not cover this territory.");
+    }
+    if (salesRepId && salesRepAgencyId) {
+      const { data: salesRep, error: salesRepError } = await supabase.from("sales_rep").select("id").eq("id", salesRepId).eq("sales_rep_agency_id", salesRepAgencyId).eq("status", "active").maybeSingle();
+      if (salesRepError || !salesRep) fail(salesRepError?.message ?? "The selected sales rep is not available.");
     }
     const { error } = await supabase.from("sales_order").update({ sales_rep_agency_id_snapshot: salesRepAgencyId, sales_rep_id_snapshot: salesRepId, territory_id_snapshot: territoryId }).eq("id", orderId).eq("customer_account_id", customerId);
     if (error) fail(error.message);

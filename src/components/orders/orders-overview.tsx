@@ -4,7 +4,7 @@ import { dateLabel, label, money, numberFormatter } from "@/lib/formatters";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { OrderPartOption, OrderProductOption, OrderShipToOption } from "./order-entry-form";
 import type { OrderStatusReasonOption } from "./order-status-fields";
-import { EditOrderPage } from "./edit-order-page";
+import { EditOrderPage, type OrderEditSection } from "./edit-order-page";
 import { OrderDetailPage } from "./order-detail-page";
 import { OrdersOverviewControls } from "./orders-overview-controls";
 
@@ -110,6 +110,7 @@ export async function OrdersOverview({
   orderDateFrom,
   orderDateTo,
   orderDir,
+  orderEditSection,
   orderId,
   orderPage,
   orderPageSize,
@@ -140,6 +141,7 @@ export async function OrdersOverview({
   orderDateFrom?: string;
   orderDateTo?: string;
   orderDir?: string;
+  orderEditSection?: string;
   orderId?: string;
   orderPage?: string;
   orderPageSize?: string;
@@ -160,6 +162,7 @@ export async function OrdersOverview({
     const order = await loadOrder(orderId);
     if (!order) return <ModulePlaceholder moduleName="Order not found" />;
     if (orderAction === "edit") {
+      const editSection: OrderEditSection = ["header", "coverage", "ship_to", "bill_to", "lines", "notes"].includes(orderEditSection ?? "") ? orderEditSection as OrderEditSection : "header";
       const [orderEntryData, locationsResult, salesRepOptions, territoryOptions] = await Promise.all([
         loadOrderEntryData(order.customer_account_id),
         supabase
@@ -201,6 +204,7 @@ export async function OrdersOverview({
             (location) => (locationsResult.data ?? []).find((item) => item.id === location.id)?.is_billing_address,
           )}
           defaultDiscountPercent={Number(orderEntryData?.customer.default_discount_percent ?? 0)}
+          editSection={editSection}
           error={error}
           order={order}
           parts={orderEntryData?.partOptions ?? []}

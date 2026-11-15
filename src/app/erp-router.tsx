@@ -268,6 +268,7 @@ export type SearchParams = Promise<{
   order_rep?: string;
   order_sort?: string;
   order_dir?: string;
+  order_edit_section?: string;
   order_status?: string;
   order_ready?: string;
   order_backorder?: string;
@@ -4694,17 +4695,214 @@ async function createSalesOrderAction(formData: FormData) {
   );
 }
 
+async function updateSalesOrderSection(formData: FormData, orderId: string, customerId: string, section: string, fallbackUrl: string) {
+  const supabase = createSupabaseAdminClient();
+  const fail = (message: string): never => redirect(`${fallbackUrl}&error=${encodeURIComponent(message)}`);
+  const { data: order, error: orderError } = await supabase
+    .from("sales_order")
+    .select("id, status, bill_to_snapshot_json, customer_location_id, is_dropship, ship_to_snapshot_json, subtotal_amount")
+    .eq("id", orderId)
+    .eq("customer_account_id", customerId)
+    .maybeSingle();
+  if (orderError || !order) fail(orderError?.message ?? "Order not found.");
+  const currentOrder = order!;
+  if (!["open", "partially_shipped", "pending", "hold"].includes(currentOrder.status)) fail("Only open, partially shipped, pending, or held orders can be edited.");
+
+  if (section === "header") {
+    const customerPoNumber = textValue(formData, "customer_po_number");
+    const requestedStatus = textValue(formData, "order_status");
+    if (!customerPoNumber) fail("Enter a customer PO number.");
+    const validStatuses = ["open", "pending", "hold", "cancelled"];
+    if (currentOrder.status === "partially_shipped") validStatuses.push("partially_shipped");
+    if (!validStatuses.includes(requestedStatus)) fail("Select a valid order status.");
+    if (currentOrder.status === "partially_shipped" && requestedStatus === "cancelled") fail("A partially shipped order cannot be cancelled.");
+    let reason: { reason: string | null; settingId: string | null } = { reason: null, settingId: null };
+    try {
+      reason = await resolveOrderStatusReasonSelection(requestedStatus, textValue(formData, "status_reason_setting_id") || null, textValue(formData, "status_reason_other") || null);
+    } catch (reasonError) {
+      fail(reasonError instanceof Error ? reasonError.message : "Select a valid order status reason.");
+    }
+    const { error } = await supabase.from("sales_order").update({
+      customer_po_number: customerPoNumber,
+      shipping_priority: textValue(formData, "shipping_priority") === "highest" ? "highest" : "normal",
+      status: requestedStatus as Database["public"]["Enums"]["sales_order_status"],
+      status_reason: reason.reason,
+      status_reason_setting_id: reason.settingId,
+    }).eq("id", orderId).eq("customer_account_id", customerId);
+    if (error) fail(error.message);
+  } else if (section === "coverage") {
+    const salesRepSelection = textValue(formData, "sales_rep_selection");
+    const [salesRepId, salesRepAgencyId] = salesRepSelection ? salesRepSelection.split("|") : [null, null];
+    if (salesRepId && salesRepAgencyId) {
+      const { data: salesRep, error: salesRepError } = await supabase.from("sales_rep").select("id").eq("id", salesRepId).eq("sales_rep_agency_id", salesRepAgencyId).eq("status", "active").maybeSingle();
+      if (salesRepError || !salesRep) fail(salesRepError?.message ?? "The selected sales rep is not available.");
+    }
+    const territoryId = textValue(formData, "territory_id") || null;
+    if (territoryId) {
+      const { data: territory, error: territoryError } = await supabase.from("territory").select("id").eq("id", territoryId).eq("status", "active").maybeSingle();
+      if (territoryError || !territory) fail(territoryError?.message ?? "The selected territory is not available.");
+    }
+    const { error } = await supabase.from("sales_order").update({ sales_rep_agency_id_snapshot: salesRepAgencyId, sales_rep_id_snapshot: salesRepId, territory_id_snapshot: territoryId }).eq("id", orderId).eq("customer_account_id", customerId);
+    if (error) fail(error.message);
+  } else if (section === "ship_to") {
+    const selection = textValue(formData, "shipping_address_selection");
+    const isCurrent = selection === "current";
+    const isDropship = isCurrent ? currentOrder.is_dropship : false;
+    const locationId = isCurrent ? currentOrder.customer_location_id : selection;
+    const name = textValue(formData, "dropship_name");
+    const addressLine1 = textValue(formData, "dropship_address_line_1");
+    const city = textValue(formData, "dropship_city");
+    const stateProvince = textValue(formData, "dropship_state_province");
+    const postalCode = textValue(formData, "dropship_postal_code");
+    if (!name || !addressLine1 || !city || !stateProvince || !postalCode) fail("Complete the Ship-to address.");
+    let countryCode: string | null = null;
+    if (!isDropship) {
+      if (!locationId) fail("Select a saved shipping address.");
+      const { data: location, error: locationError } = await supabase.from("customer_location").select("id, country_code").eq("id", locationId!).eq("customer_account_id", customerId).eq("is_shipping_address", true).eq("status", "active").maybeSingle();
+      if (locationError || !location) fail(locationError?.message ?? "The saved shipping address is not available.");
+      countryCode = location!.country_code;
+    }
+    const update: Database["public"]["Tables"]["sales_order"]["Update"] = {
+      customer_location_id: isDropship ? null : locationId,
+      is_dropship: isDropship,
+      ship_to_display_name_snapshot: name,
+      ship_to_snapshot_json: {
+        address_line_1: addressLine1,
+        address_line_2: textValue(formData, "dropship_address_line_2") || null,
+        city,
+        country: textValue(formData, "dropship_country") || "United States",
+        country_code: countryCode,
+        postal_code: postalCode,
+        shipping_contact_email: textValue(formData, "dropship_email") || null,
+        ship_to_display_name: name,
+        state_province: stateProvince,
+      },
+      ship_to_type: isDropship ? "dropship" : "saved_location",
+    };
+    try {
+      update.dropship_fee_amount = dropshipFee(Number(currentOrder.subtotal_amount ?? 0), isDropship, await getDropshipSettings());
+    } catch (dropshipError) {
+      fail(dropshipError instanceof Error ? dropshipError.message : "The Dropship Fee could not be calculated.");
+    }
+    const { error } = await supabase.from("sales_order").update(update).eq("id", orderId).eq("customer_account_id", customerId);
+    if (error) fail(error.message);
+  } else if (section === "bill_to") {
+    const selection = textValue(formData, "billing_address_selection");
+    const name = textValue(formData, "billing_name");
+    const addressLine1 = textValue(formData, "billing_address_line_1");
+    const city = textValue(formData, "billing_city");
+    const stateProvince = textValue(formData, "billing_state_province");
+    const postalCode = textValue(formData, "billing_postal_code");
+    if (!name || !addressLine1 || !city || !stateProvince || !postalCode) fail("Complete the Bill-to address.");
+    let countryCode: string | null = null;
+    if (selection !== "current") {
+      const { data: location, error: locationError } = await supabase.from("customer_location").select("country_code").eq("id", selection).eq("customer_account_id", customerId).eq("is_billing_address", true).eq("status", "active").maybeSingle();
+      if (locationError || !location) fail(locationError?.message ?? "The billing address is not available.");
+      countryCode = location!.country_code;
+    }
+    const { error } = await supabase.from("sales_order").update({ bill_to_snapshot_json: {
+      address_line_1: addressLine1,
+      address_line_2: textValue(formData, "billing_address_line_2") || null,
+      bill_to_display_name: name,
+      billing_email: textValue(formData, "billing_email") || null,
+      city,
+      country: textValue(formData, "billing_country") || "United States",
+      country_code: countryCode,
+      postal_code: postalCode,
+      state_province: stateProvince,
+    } }).eq("id", orderId).eq("customer_account_id", customerId);
+    if (error) fail(error.message);
+  } else if (section === "notes") {
+    const { error } = await supabase.from("sales_order").update({ notes: textValue(formData, "notes") || null }).eq("id", orderId).eq("customer_account_id", customerId);
+    if (error) fail(error.message);
+  } else if (section === "lines") {
+    await updateSalesOrderLinesSection(formData, orderId, currentOrder.is_dropship, fallbackUrl);
+  }
+
+  revalidatePath("/");
+  redirect(`/?module=orders&order=${orderId}&notice=${encodeURIComponent(`${section === "coverage" ? "Sales coverage" : section === "ship_to" ? "Ship-to address" : section === "bill_to" ? "Bill-to address" : section === "lines" ? "Order lines" : section === "notes" ? "Order notes" : "Order header"} updated.`)}`);
+}
+
+async function updateSalesOrderLinesSection(formData: FormData, orderId: string, isDropship: boolean, fallbackUrl: string) {
+  const supabase = createSupabaseAdminClient();
+  const fail = (message: string): never => redirect(`${fallbackUrl}&error=${encodeURIComponent(message)}`);
+  let requestedNewLines: { discountPercent: number; productId: string; quantity: number; unitPrice: number }[] = [];
+  try {
+    requestedNewLines = JSON.parse(textValue(formData, "new_order_lines") || "[]") as typeof requestedNewLines;
+  } catch {
+    fail("New order lines could not be read.");
+  }
+  const validNewLines = requestedNewLines.filter((line) => line.productId && Number.isInteger(line.quantity) && line.quantity > 0 && Number.isFinite(line.unitPrice) && line.unitPrice >= 0 && Number.isFinite(line.discountPercent) && line.discountPercent >= 0 && line.discountPercent <= 100);
+  if (validNewLines.length !== requestedNewLines.length) fail("Each new item needs a whole quantity, a non-negative price, and a discount between 0% and 100%.");
+  const { data: currentLines, error: linesError } = await supabase.from("sales_order_line").select("id, line_number, quantity_shipped").eq("sales_order_id", orderId).order("line_number");
+  if (linesError) fail(linesError.message);
+  const lineIds = formData.getAll("line_id").map(String).map((value) => value.trim()).filter(Boolean);
+  const lineById = new Map((currentLines ?? []).map((line) => [line.id, line]));
+  const deleteIds = new Set(formData.getAll("delete_line_id").map(String).map((value) => value.trim()).filter(Boolean));
+  if (!lineIds.length || lineIds.some((id) => !lineById.has(id))) fail("One or more order lines could not be found.");
+  if (deleteIds.size === lineIds.length && requestedNewLines.length === 0) fail("An order must keep at least one line.");
+
+  for (const lineId of lineIds) {
+    const line = lineById.get(lineId)!;
+    if (deleteIds.has(lineId) && Number(line.quantity_shipped ?? 0) > 0) fail("A shipped line cannot be removed.");
+    if (deleteIds.has(lineId) || Number(line.quantity_shipped ?? 0) > 0) continue;
+    const quantity = Number(textValue(formData, `quantity_${lineId}`));
+    const unitPrice = Number(textValue(formData, `unit_price_${lineId}`));
+    const discountPercent = Number(textValue(formData, `discount_percent_${lineId}`));
+    if (!Number.isInteger(quantity) || quantity <= 0 || !Number.isFinite(unitPrice) || unitPrice < 0 || !Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100) fail("Use a whole quantity, a non-negative price, and a discount between 0% and 100%.");
+  }
+
+  for (const lineId of lineIds) {
+    const line = lineById.get(lineId)!;
+    if (deleteIds.has(lineId)) {
+      const { error } = await supabase.from("sales_order_line").delete().eq("id", lineId).eq("sales_order_id", orderId);
+      if (error) fail(error.message);
+      continue;
+    }
+    if (Number(line.quantity_shipped ?? 0) > 0) continue;
+    const quantity = Number(textValue(formData, `quantity_${lineId}`));
+    const unitPrice = Number(textValue(formData, `unit_price_${lineId}`));
+    const discountPercent = Number(textValue(formData, `discount_percent_${lineId}`));
+    const { error } = await supabase.from("sales_order_line").update({ discount_override_reason: "Order line edit", discount_overridden: true, discount_percent: discountPercent, price_override_reason: "Order line edit", price_overridden: true, quantity_ordered: quantity, unit_price: unitPrice }).eq("id", lineId).eq("sales_order_id", orderId);
+    if (error) fail(error.message);
+  }
+  if (validNewLines.length) {
+    const { data: products, error: productsError } = await supabase.from("product").select("id, sku, name, brand_id, brand(name)").in("id", validNewLines.map((line) => line.productId));
+    if (productsError || (products ?? []).length !== validNewLines.length) fail(productsError?.message ?? "One or more new items are not available.");
+    const productById = new Map((products ?? []).map((product) => [product.id, product]));
+    const nextLine = Math.max(0, ...(currentLines ?? []).map((line) => Number(line.line_number))) + 1;
+    const { error } = await supabase.from("sales_order_line").insert(validNewLines.map((line, index) => {
+      const product = productById.get(line.productId)!;
+      return { brand_id_snapshot: product.brand_id, brand_name_snapshot: product.brand?.name ?? "Not set", discount_override_reason: "Order line edit", discount_overridden: true, discount_percent: line.discountPercent, line_number: nextLine + index, price_override_reason: "Order line edit", price_overridden: true, product_id: product.id, product_name_snapshot: product.name, product_sku_snapshot: product.sku, quantity_ordered: line.quantity, sales_order_id: orderId, unit_price: line.unitPrice };
+    }));
+    if (error) fail(error.message);
+  }
+  const { data: refreshed, error: refreshedError } = await supabase.from("sales_order").select("subtotal_amount").eq("id", orderId).maybeSingle();
+  if (refreshedError || !refreshed) fail(refreshedError?.message ?? "Order totals could not be loaded.");
+  try {
+    const { error } = await supabase.from("sales_order").update({ dropship_fee_amount: dropshipFee(Number(refreshed!.subtotal_amount ?? 0), isDropship, await getDropshipSettings()) }).eq("id", orderId);
+    if (error) fail(error.message);
+  } catch (dropshipError) {
+    fail(dropshipError instanceof Error ? dropshipError.message : "The Dropship Fee could not be calculated.");
+  }
+}
+
 async function updateSalesOrderAction(formData: FormData) {
   "use server";
 
   const orderId = textValue(formData, "order_id");
   const customerId = textValue(formData, "customer_id");
-  const fallbackUrl = `/?module=orders&order=${orderId}&order_action=edit`;
+  const editSection = textValue(formData, "edit_section");
+  const fallbackUrl = `/?module=orders&order=${orderId}&order_action=edit${editSection ? `&order_edit_section=${editSection}` : ""}`;
 
   if (!orderId || !customerId) {
     redirect(
       `/?module=orders&error=${encodeURIComponent("The order could not be identified.")}`,
     );
+  }
+
+  if (["header", "coverage", "ship_to", "bill_to", "lines", "notes"].includes(editSection)) {
+    return updateSalesOrderSection(formData, orderId, customerId, editSection, fallbackUrl);
   }
 
   const customerPoNumber = textValue(formData, "customer_po_number");
@@ -19138,6 +19336,7 @@ export async function ErpRouter({
             orderDateFrom={params.order_date_from}
             orderDateTo={params.order_date_to}
             orderDir={params.order_dir}
+            orderEditSection={params.order_edit_section}
             orderId={params.order}
             orderPage={params.order_page}
             orderPageSize={params.order_page_size}

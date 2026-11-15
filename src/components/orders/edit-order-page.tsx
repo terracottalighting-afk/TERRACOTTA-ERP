@@ -26,6 +26,17 @@ type RepOption = SelectOption & {
   agency_name: string;
 };
 
+export type OrderEditSection = "header" | "coverage" | "ship_to" | "bill_to" | "lines" | "notes";
+
+const sectionLabels: Record<OrderEditSection, string> = {
+  header: "Order Header",
+  coverage: "Sales Coverage",
+  ship_to: "Ship-to Address",
+  bill_to: "Bill-to Address",
+  lines: "Order Lines",
+  notes: "Order Notes",
+};
+
 type SalesOrderDetail = {
   bill_to_snapshot_json: Record<string, unknown> | null;
   customer_account_id: string;
@@ -58,6 +69,7 @@ type SalesOrderDetail = {
 export function EditOrderPage({
   billingAddressOptions,
   defaultDiscountPercent,
+  editSection,
   error,
   order,
   parts,
@@ -70,6 +82,7 @@ export function EditOrderPage({
 }: {
   billingAddressOptions: OrderAddressOption[];
   defaultDiscountPercent: number;
+  editSection: OrderEditSection;
   error?: string;
   order: SalesOrderDetail;
   parts: OrderPartOption[];
@@ -92,7 +105,8 @@ export function EditOrderPage({
             Order List
           </Link>
           <span className="eyebrow">Order Entry</span>
-          <h2>Edit {order.sales_order_number}</h2>
+          <h2>Edit {sectionLabels[editSection]}</h2>
+          <p>{order.sales_order_number}</p>
           <p>
             <Link className="context-parent-link" href={`/?customer=${order.customer_account_id}`}>
               {order.customer_name_snapshot}
@@ -103,11 +117,12 @@ export function EditOrderPage({
       {error ? <p className="form-alert">{error}</p> : null}
       {!editable ? <p className="form-alert">Only open, partially shipped, pending, or held orders can be edited.</p> : null}
       <form action={updateAction} className="customer-form order-entry-form" data-default-discount={defaultDiscountPercent}>
-        <OrderEntryPartsInitializer />
+        {editSection === "lines" ? <OrderEntryPartsInitializer /> : null}
         <input name="order_id" type="hidden" value={order.id} />
         <input name="customer_id" type="hidden" value={order.customer_account_id} />
-        <input data-order-lines name="new_order_lines" type="hidden" value="[]" />
-        <fieldset>
+        <input name="edit_section" type="hidden" value={editSection} />
+        {editSection === "lines" ? <input data-order-lines name="new_order_lines" type="hidden" value="[]" /> : null}
+        {editSection === "header" ? <fieldset>
           <legend>Order Header</legend>
           <div className="form-grid form-grid--two">
             <label>
@@ -126,47 +141,39 @@ export function EditOrderPage({
                 <option value="highest">Highest</option>
               </select>
             </label>
-            <label>
-              Territory
-              <select defaultValue={order.territory_id_snapshot ?? ""} disabled={!editable} name="territory_id">
-                <option value="">Not assigned</option>
-                {territoryOptions.map((territory) => (
-                  <option key={territory.id} value={territory.id}>
-                    {territory.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Sales Rep
-              <select
-                defaultValue={
-                  order.sales_rep_id_snapshot && order.sales_rep_agency_id_snapshot
-                    ? `${order.sales_rep_id_snapshot}|${order.sales_rep_agency_id_snapshot}`
-                    : ""
-                }
-                disabled={!editable}
-                name="sales_rep_selection"
-              >
-                <option value="">Not assigned</option>
-                {salesRepOptions.map((rep) => (
-                  <option key={rep.id} value={`${rep.id}|${rep.agency_id}`}>
-                    {rep.name} - {rep.agency_name}
-                  </option>
-                ))}
-              </select>
-            </label>
           </div>
-        </fieldset>
-        <EditOrderAddresses
+        </fieldset> : null}
+        {editSection === "coverage" ? (
+          <fieldset>
+            <legend>Sales Coverage</legend>
+            <div className="form-grid form-grid--two">
+              <label>
+                Territory
+                <select defaultValue={order.territory_id_snapshot ?? ""} disabled={!editable} name="territory_id">
+                  <option value="">Not assigned</option>
+                  {territoryOptions.map((territory) => <option key={territory.id} value={territory.id}>{territory.name}</option>)}
+                </select>
+              </label>
+              <label>
+                Sales Rep
+                <select defaultValue={order.sales_rep_id_snapshot && order.sales_rep_agency_id_snapshot ? `${order.sales_rep_id_snapshot}|${order.sales_rep_agency_id_snapshot}` : ""} disabled={!editable} name="sales_rep_selection">
+                  <option value="">Not assigned</option>
+                  {salesRepOptions.map((rep) => <option key={rep.id} value={`${rep.id}|${rep.agency_id}`}>{rep.name} - {rep.agency_name}</option>)}
+                </select>
+              </label>
+            </div>
+          </fieldset>
+        ) : null}
+        {editSection === "ship_to" || editSection === "bill_to" ? <EditOrderAddresses
           billingAddressOptions={billingAddressOptions}
           billingSnapshot={order.bill_to_snapshot_json}
           disabled={!editable}
+          section={editSection}
           shipToOptions={shipToOptions}
           shipToSnapshot={order.ship_to_snapshot_json}
-        />
-        {editable ? <EditOrderItemsPicker parts={parts} products={products} /> : null}
-        <fieldset>
+        /> : null}
+        {editable && editSection === "lines" ? <EditOrderItemsPicker parts={parts} products={products} /> : null}
+        {editSection === "lines" ? <fieldset>
           <legend>Order Lines</legend>
           <p className="fieldset-note">Only unshipped lines can be changed or removed. Order totals update automatically when you save.</p>
           <div className="table-wrap">
@@ -236,14 +243,14 @@ export function EditOrderPage({
               </tbody>
             </table>
           </div>
-        </fieldset>
-        <fieldset>
+        </fieldset> : null}
+        {editSection === "notes" ? <fieldset>
           <legend>Notes</legend>
           <label className="order-notes-field">
             Internal Order Notes
             <textarea defaultValue={order.notes ?? ""} disabled={!editable} name="notes" rows={4} />
           </label>
-        </fieldset>
+        </fieldset> : null}
         {editable ? (
           <div className="form-actions">
             <button className="primary-action" type="submit">

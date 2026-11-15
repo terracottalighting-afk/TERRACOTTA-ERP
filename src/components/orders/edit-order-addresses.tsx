@@ -54,7 +54,7 @@ function AddressFields({ disabled, draft, onChange, prefix, title }: { disabled:
   );
 }
 
-export function EditOrderAddresses({ billingAddressOptions, billingSnapshot, disabled, shipToOptions, shipToSnapshot }: { billingAddressOptions: AddressOption[]; billingSnapshot: Record<string, unknown> | null; disabled: boolean; shipToOptions: AddressOption[]; shipToSnapshot: Record<string, unknown> }) {
+export function EditOrderAddresses({ billingAddressOptions, billingSnapshot, disabled, section = "all", shipToOptions, shipToSnapshot }: { billingAddressOptions: AddressOption[]; billingSnapshot: Record<string, unknown> | null; disabled: boolean; section?: "all" | "ship_to" | "bill_to"; shipToOptions: AddressOption[]; shipToSnapshot: Record<string, unknown> }) {
   const currentShippingDraft = snapshotDraft(shipToSnapshot, "ship_to_display_name");
   const currentBillingDraft = snapshotDraft(billingSnapshot, "bill_to_display_name");
   const [shippingAddressSelection, setShippingAddressSelection] = useState("current");
@@ -75,16 +75,16 @@ export function EditOrderAddresses({ billingAddressOptions, billingSnapshot, dis
 
   return (
     <fieldset>
-      <legend>Shipping and Billing</legend>
-      <div className="address-editor-grid">
-        <section className="address-editor-column">
+      <legend>{section === "ship_to" ? "Ship-to Address" : section === "bill_to" ? "Bill-to Address" : "Shipping and Billing"}</legend>
+      <div className={`address-editor-grid${section !== "all" ? " address-editor-grid--single" : ""}`}>
+        {section !== "bill_to" ? <section className="address-editor-column">
           <label>Shipping Address<select disabled={disabled} name="shipping_address_selection" onChange={(event) => chooseShippingAddress(event.target.value)} value={shippingAddressSelection}><option value="current">Current Address</option>{shipToOptions.map((location) => <option key={location.id} value={location.id}>{location.name}{location.isDefault ? " (Default Ship-to)" : ""}</option>)}</select></label>
           <AddressFields disabled={disabled} draft={shippingDraft} onChange={(field, value) => setShippingDraft((current) => ({ ...current, [field]: value }))} prefix="dropship" title="Shipping Address Details" />
-        </section>
-        <section className="address-editor-column">
+        </section> : null}
+        {section !== "ship_to" ? <section className="address-editor-column">
           <label>Billing Address<select disabled={disabled} name="billing_address_selection" onChange={(event) => chooseBillingAddress(event.target.value)} value={billingAddressSelection}><option value="current">Current Address</option>{billingAddressOptions.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
           <AddressFields disabled={disabled} draft={billingDraft} onChange={(field, value) => setBillingDraft((current) => ({ ...current, [field]: value }))} prefix="billing" title="Billing Address Details" />
-        </section>
+        </section> : null}
       </div>
     </fieldset>
   );

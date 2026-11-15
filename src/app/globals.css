@@ -2692,6 +2692,10 @@ input {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.address-editor-grid--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .address-editor-column {
   display: grid;
   gap: 14px;

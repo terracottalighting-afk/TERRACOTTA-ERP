@@ -191,7 +191,7 @@ export async function OrderDetailPage({
   const customerOrdersHref = returnCustomerId
     ? `/?customer=${returnCustomerId}&tab=shipments`
     : `/?customer=${order.customer_account_id}&tab=orders${isQuote ? "&order_mode=quotes" : ""}`;
-  const editHref = `/?module=orders&order=${order.id}&order_action=edit`;
+  const sectionEditHref = (section: "header" | "coverage" | "ship_to" | "bill_to" | "lines" | "notes") => `/?module=orders&order=${order.id}&order_action=edit&order_edit_section=${section}`;
   const hasPendingShipment = latestShipment?.status === "pending" || latestShipment?.status === "in_progress";
   const hasPostedShipment = latestShipment?.status === "shipped" || latestShipment?.status === "delivered";
   const replacementRgaNumber =
@@ -241,13 +241,7 @@ export async function OrderDetailPage({
           )}
           <div className="record-title-row">
             <h2>{order.sales_order_number}</h2>
-            {canEdit ? (
-              <Link className="status-badge status-badge--good" href={editHref}>
-                Edit
-              </Link>
-            ) : (
-              <StatusBadge tone="neutral" value={order.status} />
-            )}
+            <StatusBadge tone={canEdit ? "good" : "neutral"} value={order.status} />
             {isQuote && order.status === "open" ? (
               <form action={convertQuoteToOrderAction} className="inline-status-action">
                 <input name="order_id" type="hidden" value={order.id} />
@@ -311,7 +305,7 @@ export async function OrderDetailPage({
 
       {activeTab === "profile" ? <>
       <section className="data-section">
-        <div className="section-title"><h3>Order Header</h3></div>
+        <div className="section-title"><h3>Order Header</h3>{canEdit ? <Link className="text-action" href={sectionEditHref("header")}>Edit</Link> : null}</div>
         <div className="metric-grid order-metric-grid">
         <Metric labelText="Order Date" value={order.order_date} />
         <Metric labelText="Order Type" value={label(order.order_type)} />
@@ -324,7 +318,7 @@ export async function OrderDetailPage({
 
       <section className="detail-section">
         <article className="info-panel">
-          <h3>Sales Coverage</h3>
+          <div className="panel-title-row"><h3>Sales Coverage</h3>{canEdit ? <Link className="text-action" href={sectionEditHref("coverage")}>Edit</Link> : null}</div>
           <dl>
             <div>
               <dt>Territory</dt>
@@ -374,7 +368,7 @@ export async function OrderDetailPage({
 
       <section className="detail-section order-address-section">
         <article className="info-panel">
-          <h3>Ship-to Address</h3>
+          <div className="panel-title-row"><h3>Ship-to Address</h3>{canEdit ? <Link className="text-action" href={sectionEditHref("ship_to")}>Edit</Link> : null}</div>
           {addressSnapshotLines(order.ship_to_snapshot_json, order.ship_to_display_name_snapshot).map((line, index) => (
             <p className="address-line" key={`${line}-${index}`}>
               {line}
@@ -382,7 +376,7 @@ export async function OrderDetailPage({
           ))}
         </article>
         <article className="info-panel">
-          <h3>Bill-to Address</h3>
+          <div className="panel-title-row"><h3>Bill-to Address</h3>{canEdit ? <Link className="text-action" href={sectionEditHref("bill_to")}>Edit</Link> : null}</div>
           {addressSnapshotLines(order.bill_to_snapshot_json, order.customer_name_snapshot).map((line, index) => (
             <p className="address-line" key={`${line}-${index}`}>
               {line}
@@ -395,6 +389,7 @@ export async function OrderDetailPage({
         <article className="data-section">
           <div className="section-title">
             <h3>Order Lines</h3>
+            {canEdit ? <Link className="text-action" href={sectionEditHref("lines")}>Edit</Link> : null}
           </div>
           <div className="table-wrap">
             <table className="data-table">
@@ -441,7 +436,7 @@ export async function OrderDetailPage({
           </div>
         </article>
         <article className="info-panel">
-          <h3>Order Notes</h3>
+          <div className="panel-title-row"><h3>Order Notes</h3>{canEdit ? <Link className="text-action" href={sectionEditHref("notes")}>Edit</Link> : null}</div>
           <p className="long-text">{order.notes || "No internal notes."}</p>
         </article>
       </section>

@@ -10,6 +10,7 @@ import {
 } from "@/lib/formatters";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { groupShippingBackorders } from "@/lib/shipping-backorder-groups";
+import { groupShippingBackordersBySku } from "@/lib/shipping-backorder-sku-groups";
 import { groupReadyShippingOrders } from "@/lib/shipping-ready-groups";
 
 export async function ShippingDashboardPage({
@@ -23,9 +24,12 @@ export async function ShippingDashboardPage({
   setShippingPriorityAction: (formData: FormData) => Promise<void>;
   shippingTab?: string;
 }) {
-  const activeTab = ["ready", "backorders", "shipped"].includes(
-    shippingTab ?? "",
-  )
+  const activeTab = [
+    "ready",
+    "backorders",
+    "backorder-skus",
+    "shipped",
+  ].includes(shippingTab ?? "")
     ? shippingTab!
     : "ready";
   const supabase = createSupabaseAdminClient();
@@ -58,10 +62,29 @@ export async function ShippingDashboardPage({
   const { data: inventory, error: inventoryError } = productIds.length
     ? await supabase
         .from("inventory_sku_summary")
-        .select("product_id, sellable_quantity")
+        .select(
+          "product_id, sellable_quantity, total_quantity_on_hand, total_quantity_allocated, next_incoming_eta",
+        )
         .in("product_id", productIds)
     : { data: [], error: null };
   if (inventoryError) throw new Error(inventoryError.message);
+
+  const { data: products, error: productsError } = productIds.length
+    ? await supabase
+        .from("product")
+        .select(
+          "id, brand_id, default_price, imap_price, msrp_price, currency, status",
+        )
+        .in("id", productIds)
+    : { data: [], error: null };
+  if (productsError) throw new Error(productsError.message);
+  const brandIds = [
+    ...new Set((products ?? []).map((product) => product.brand_id)),
+  ];
+  const { data: brands, error: brandsError } = brandIds.length
+    ? await supabase.from("brand").select("id, name").in("id", brandIds)
+    : { data: [], error: null };
+  if (brandsError) throw new Error(brandsError.message);
 
   const { data: incoming, error: incomingError } = productIds.length
     ? await supabase
@@ -111,6 +134,15 @@ export async function ShippingDashboardPage({
       item.product_id,
       Number(item.sellable_quantity ?? 0),
     ]),
+  );
+  const inventoryByProduct = new Map(
+    (inventory ?? []).map((item) => [item.product_id, item]),
+  );
+  const productById = new Map(
+    (products ?? []).map((product) => [product.id, product]),
+  );
+  const brandById = new Map(
+    (brands ?? []).map((brand) => [brand.id, brand.name]),
   );
   const incomingByProduct = new Map<
     string,
@@ -196,6 +228,7 @@ export async function ShippingDashboardPage({
         backorderQuantity: Math.max(0, remaining - available),
         incomingQuantity: incomingItem.quantity,
         eta: incomingItem.eta,
+        unshippedQuantity: remaining,
         order: orderById.get(line.sales_order_id),
       };
     })
@@ -208,11 +241,16 @@ export async function ShippingDashboardPage({
   const backorderGroups = groupShippingBackorders(
     backorderRows.map((line) => ({ ...line, order: line.order! })),
   );
+  const backorderSkuGroups = groupShippingBackordersBySku(
+    backorderRows.map((line) => ({ ...line, order: line.order! })),
+  );
   const activeTabLabel = activeTab === "backorders"
     ? "Backorders"
-    : activeTab === "shipped"
-      ? "Shipped Orders"
-      : "Ready to Ship";
+    : activeTab === "backorder-skus"
+      ? "SKUs on Backorder"
+      : activeTab === "shipped"
+        ? "Shipped Orders"
+        : "Ready to Ship";
 
   return (
     <section className="dashboard-panel">
@@ -235,6 +273,13 @@ export async function ShippingDashboardPage({
         >
           <span>Backorders</span>
           <strong>{numberFormatter.format(backorderGroups.length)}</strong>
+        </Link>
+        <Link
+          aria-current={activeTab === "backorder-skus" ? "page" : undefined}
+          href="/?module=shipping&shipping_tab=backorder-skus"
+        >
+          <span>SKUs on Backorder</span>
+          <strong>{numberFormatter.format(backorderSkuGroups.length)}</strong>
         </Link>
         <Link
           aria-current={activeTab === "shipped" ? "page" : undefined}
@@ -435,6 +480,163 @@ export async function ShippingDashboardPage({
               {numberFormatter.format(
                 backorderRows.reduce(
                   (sum, line) => sum + line.backorderQuantity,
+                  0,
+                ),
+              )}
+            </strong>
+          </p>
+        </>
+      ) : null}
+      {activeTab === "backorder-skus" ? (
+        <>
+          {backorderSkuGroups.length ? (
+            <div className="backorder-sku-list">
+              <div className="backorder-sku-header" aria-hidden="true">
+                <span />
+                <span>SKU</span>
+                <span>Name</span>
+                <span>Brand</span>
+                <span>Prices</span>
+                <span>Pieces on Backorder</span>
+                <span>On Hand</span>
+                <span>Allocated</span>
+                <span>ETA</span>
+                <span>Status</span>
+              </div>
+              {backorderSkuGroups.map((group, index) => {
+                const product = productById.get(group.productId);
+                const productInventory = inventoryByProduct.get(
+                  group.productId,
+                );
+                const prices = [
+                  product?.default_price == null
+                    ? null
+                    : `Base ${money(product.default_price)}`,
+                  product?.imap_price == null
+                    ? null
+                    : `IMAP ${money(product.imap_price)}`,
+                  product?.msrp_price == null
+                    ? null
+                    : `MSRP ${money(product.msrp_price)}`,
+                ].filter(Boolean);
+                return (
+                  <details
+                    className="backorder-sku-group"
+                    key={group.productId}
+                    open={index === 0}
+                  >
+                    <summary className="backorder-sku-summary">
+                      <span className="backorder-toggle" aria-hidden="true" />
+                      <strong>{group.sku}</strong>
+                      <span>{group.productName}</span>
+                      <span>
+                        {product
+                          ? brandById.get(product.brand_id) ?? "Not set"
+                          : "Not set"}
+                      </span>
+                      <span className="backorder-price-stack">
+                        {prices.length
+                          ? prices.map((price) => (
+                              <small key={price}>{price}</small>
+                            ))
+                          : "Not set"}
+                      </span>
+                      <strong>
+                        {numberFormatter.format(group.backorderedQuantity)}
+                      </strong>
+                      <span>
+                        {numberFormatter.format(
+                          Number(productInventory?.total_quantity_on_hand ?? 0),
+                        )}
+                      </span>
+                      <span>
+                        {numberFormatter.format(
+                          Number(
+                            productInventory?.total_quantity_allocated ?? 0,
+                          ),
+                        )}
+                      </span>
+                      <span>{dateLabel(productInventory?.next_incoming_eta)}</span>
+                      <StatusBadge
+                        tone={product?.status === "active" ? "good" : "neutral"}
+                        value={product?.status ?? "Not set"}
+                      />
+                    </summary>
+                    <div className="backorder-items-panel">
+                      <div className="table-wrap">
+                        <table className="data-table backorder-items-table">
+                          <thead>
+                            <tr>
+                              <th>Order Number</th>
+                              <th>Customer</th>
+                              <th>PO Number</th>
+                              <th>Order Amount</th>
+                              <th>Order Date</th>
+                              <th>Unshipped Pieces</th>
+                              <th>Lifecycle Status</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {group.lines.map((line) => (
+                              <tr key={`${line.order.id}-${line.product_id}`}>
+                                <td>
+                                  <Link
+                                    className="table-link"
+                                    href={`/?module=orders&order=${line.order.id}`}
+                                  >
+                                    {line.order.sales_order_number}
+                                  </Link>
+                                </td>
+                                <td>{line.order.customer_name_snapshot}</td>
+                                <td>{line.order.customer_po_number}</td>
+                                <td>
+                                  {money(Number(line.order.total_amount ?? 0))}
+                                </td>
+                                <td>{dateLabel(line.order.order_date)}</td>
+                                <td>
+                                  <strong>
+                                    {numberFormatter.format(line.unshippedQuantity)}
+                                  </strong>
+                                </td>
+                                <td>
+                                  <StatusBadge
+                                    tone={
+                                      ["closed", "partial_closed"].includes(
+                                        line.order.status,
+                                      )
+                                        ? "good"
+                                        : ["pending", "hold"].includes(
+                                              line.order.status,
+                                            )
+                                          ? "warn"
+                                          : "primary"
+                                    }
+                                    value={line.order.status}
+                                  />
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </details>
+                );
+              })}
+            </div>
+          ) : (
+            <EmptyState text="No SKUs are currently on backorder." />
+          )}
+          <p className="open-order-summary">
+            SKUs on backorder:{" "}
+            <strong>{numberFormatter.format(backorderSkuGroups.length)}</strong> |
+            Affected orders:{" "}
+            <strong>{numberFormatter.format(backorderGroups.length)}</strong> |
+            Total pieces on backorder:{" "}
+            <strong>
+              {numberFormatter.format(
+                backorderSkuGroups.reduce(
+                  (sum, group) => sum + group.backorderedQuantity,
                   0,
                 ),
               )}

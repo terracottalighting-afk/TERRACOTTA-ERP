@@ -3264,7 +3264,7 @@ dd {
 .shipping-dashboard-box-tabs {
   display: grid;
   gap: 12px;
-  grid-template-columns: repeat(3, minmax(170px, 1fr));
+  grid-template-columns: repeat(4, minmax(170px, 1fr));
   margin-bottom: 16px;
 }
 
@@ -3334,6 +3334,61 @@ dd {
 .backorder-order-list {
   max-width: 100%;
   overflow-x: auto;
+}
+
+.backorder-sku-list {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.backorder-sku-header,
+.backorder-sku-summary {
+  align-items: center;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 30px minmax(135px, 1fr) minmax(190px, 1.4fr) minmax(135px, 1fr) minmax(135px, 1fr) minmax(145px, 1fr) minmax(85px, 0.65fr) minmax(85px, 0.65fr) minmax(115px, 0.8fr) minmax(105px, 0.75fr);
+  min-width: 1240px;
+}
+
+.backorder-sku-header {
+  background: var(--panel-soft);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 12px 14px;
+}
+
+.backorder-sku-group {
+  border-bottom: 1px solid var(--line);
+}
+
+.backorder-sku-summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 14px;
+}
+
+.backorder-sku-summary::-webkit-details-marker {
+  display: none;
+}
+
+.backorder-sku-summary:hover {
+  background: var(--panel-soft);
+}
+
+.backorder-sku-group[open] .backorder-toggle::before {
+  content: "−";
+}
+
+.backorder-price-stack {
+  display: grid;
+  gap: 2px;
+}
+
+.backorder-price-stack small {
+  color: var(--foreground);
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .backorder-order-header,

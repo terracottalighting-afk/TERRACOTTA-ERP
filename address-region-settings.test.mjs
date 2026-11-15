@@ -20,6 +20,6 @@ test("order address editing uses admin countries and dependent regions", () => {
   assert.match(editor, /selectedCountry\.regions\.map/);
   assert.match(dashboard, /AddressSettingsManager/);
   assert.match(customerSettings, /href="#country-settings"/);
-  assert.match(customerSettings, /<span>Countries<\/span><strong>\{countryCount\}<\/strong>/);
+  assert.match(customerSettings, /Countries <span className="tab-item-count">\(\{countryCount\}\)<\/span>/);
   assert.match(router, /resolveOrderAddressCountry/);
 });

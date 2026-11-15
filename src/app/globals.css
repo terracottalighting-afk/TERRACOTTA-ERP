@@ -3191,6 +3191,47 @@ dd {
   margin-top: 16px;
 }
 
+.admin-box-tabs {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  padding: 16px;
+}
+
+.admin-box-tab {
+  align-items: center;
+  background: var(--panel-soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  display: flex;
+  font-size: 14px;
+  font-weight: 700;
+  min-height: 72px;
+  padding: 14px 16px;
+  text-decoration: none;
+}
+
+.admin-box-tab:hover,
+.admin-box-tab[aria-current="page"] {
+  border-color: var(--accent);
+  color: var(--foreground);
+}
+
+.admin-box-tab[aria-current="page"] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+.customer-settings-menu {
+  padding: 0 14px;
+}
+
+.tab-item-count {
+  color: inherit;
+  margin-left: 3px;
+}
+
 .purchasing-report {
   min-width: 0;
 }
@@ -4649,6 +4690,49 @@ dd {
 
 .product-settings-tab--link {
   text-decoration: none;
+}
+
+/* Admin box tabs are the primary navigation. Configuration choices inside a
+   selected Admin section use the lighter, conventional menu-bar treatment. */
+.product-settings-tabs.metric-grid,
+.warehouse-directory-tabs.metric-grid {
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  gap: 4px;
+  grid-template-columns: none;
+  overflow-x: auto;
+  padding: 0 14px;
+}
+
+.product-settings-tabs > .metric,
+.warehouse-directory-tabs > .metric {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 4px;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.product-settings-tabs > .metric span,
+.product-settings-tabs > .metric strong,
+.warehouse-directory-tabs > .metric span,
+.warehouse-directory-tabs > .metric strong {
+  color: inherit;
+  font-size: 13px;
+  line-height: 1.2;
+}
+
+.product-settings-tabs > .product-settings-tab--active,
+.warehouse-directory-tabs > .warehouse-directory-tab--active {
+  border-bottom-color: var(--accent);
+  box-shadow: none;
 }
 
 .product-settings-title .fieldset-note {

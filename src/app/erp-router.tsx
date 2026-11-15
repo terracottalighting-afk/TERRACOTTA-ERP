@@ -271,6 +271,7 @@ export type SearchParams = Promise<{
   order_dir?: string;
   order_edit_section?: string;
   order_status?: string;
+  order_shipping_status?: string;
   order_ready?: string;
   order_backorder?: string;
   order_customer?: string;
@@ -19393,6 +19394,7 @@ export async function ErpRouter({
             orderRep={params.order_rep}
             orderSku={params.order_sku}
             orderSort={params.order_sort}
+            orderShippingStatus={params.order_shipping_status}
             orderStatus={params.order_status}
             orderTab={params.order_tab}
             orderTerritory={params.order_territory}

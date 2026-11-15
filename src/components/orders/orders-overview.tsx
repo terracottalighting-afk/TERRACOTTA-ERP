@@ -85,18 +85,39 @@ type ShippingQuantity = {
   shipped: number;
 };
 
-function shippingStatus(value: ShippingQuantity, shipmentInProgress = false) {
+const SHIPPING_STATUS_OPTIONS = [
+  { code: "pending_shipping", label: "Pending Shipping" },
+  { code: "ready_to_ship", label: "Ready to Ship" },
+  { code: "backordered", label: "Backordered" },
+  { code: "in_progress", label: "In Progress" },
+  { code: "partially_shipped", label: "Partially Shipped" },
+  { code: "partial_backordered", label: "Partial / Backordered" },
+  { code: "fully_shipped", label: "Fully Shipped" },
+] as const;
+
+type ShippingStatusCode = (typeof SHIPPING_STATUS_OPTIONS)[number]["code"];
+
+function shippingStatusCode(value: ShippingQuantity, shipmentInProgress = false): ShippingStatusCode {
   const backorders = Number(value?.backorders ?? 0);
   const readyToShip = Number(value?.readyToShip ?? 0);
   const required = Number(value?.required ?? 0);
   const shipped = Number(value?.shipped ?? 0);
-  if (shipmentInProgress) return { tone: "primary" as const, value: "In Progress" };
-  if (required > 0 && shipped >= required) return { tone: "good" as const, value: "Fully Shipped" };
-  if (shipped > 0 && backorders > 0) return { tone: "warn" as const, value: "Partial / Backordered" };
-  if (shipped > 0) return { tone: "warn" as const, value: "Partially Shipped" };
-  if (backorders > 0) return { tone: "danger" as const, value: "Backordered" };
-  if (readyToShip > 0) return { tone: "primary" as const, value: "Ready to Ship" };
-  return { tone: "warn" as const, value: "Pending Shipping" };
+  if (shipmentInProgress) return "in_progress";
+  if (required > 0 && shipped >= required) return "fully_shipped";
+  if (shipped > 0 && backorders > 0) return "partial_backordered";
+  if (shipped > 0) return "partially_shipped";
+  if (backorders > 0) return "backordered";
+  if (readyToShip > 0) return "ready_to_ship";
+  return "pending_shipping";
+}
+
+function shippingStatus(value: ShippingQuantity, shipmentInProgress = false) {
+  const code = shippingStatusCode(value, shipmentInProgress);
+  const statusLabel = SHIPPING_STATUS_OPTIONS.find((option) => option.code === code)?.label ?? code;
+  if (code === "fully_shipped") return { tone: "good" as const, value: statusLabel };
+  if (code === "backordered") return { tone: "danger" as const, value: statusLabel };
+  if (code === "ready_to_ship" || code === "in_progress") return { tone: "primary" as const, value: statusLabel };
+  return { tone: "warn" as const, value: statusLabel };
 }
 
 function orderLifecycleStatus(status: string) {
@@ -132,6 +153,7 @@ export async function OrdersOverview({
   orderRep,
   orderSku,
   orderSort,
+  orderShippingStatus,
   orderStatus,
   orderTab,
   orderTerritory,
@@ -163,6 +185,7 @@ export async function OrdersOverview({
   orderRep?: string;
   orderSku?: string;
   orderSort?: string;
+  orderShippingStatus?: string;
   orderStatus?: string;
   orderTab?: string;
   orderTerritory?: string;
@@ -241,6 +264,7 @@ export async function OrdersOverview({
   if (orderStatusSettingsResult.error) throw new Error(orderStatusSettingsResult.error.message);
   const orderStatusOptions = configuredOrderStatusSettings(orderStatusSettingsResult.data?.setting_value).filter((status) => status.isActive);
   const selectedOrderStatus = orderStatus && orderStatusOptions.some((status) => status.code === orderStatus) ? orderStatus : "";
+  const selectedShippingStatus = orderShippingStatus && SHIPPING_STATUS_OPTIONS.some((status) => status.code === orderShippingStatus) ? orderShippingStatus as ShippingStatusCode : "";
 
   let ordersQuery = supabase
     .from("sales_order")
@@ -450,7 +474,9 @@ export async function OrdersOverview({
       );
     const matchesTerritory = !territoryQuery || territoryIds.has(String(order.territory_id_snapshot ?? ""));
     const matchesRep = !repQuery || repIds.has(String(order.sales_rep_id_snapshot ?? ""));
-    return matchesQuoteMode && matchesReady && matchesBackorder && matchesCustomer && matchesSku && matchesQuick && matchesTerritory && matchesRep;
+    const shipping = orderShipping.get(order.id) ?? { backorders: 0, nextEta: null, ordered: 0, readyToShip: 0, required: 0, shipped: 0 };
+    const matchesShippingStatus = !selectedShippingStatus || shippingStatusCode(shipping, shippingInProgressOrderIds.has(order.id)) === selectedShippingStatus;
+    return matchesQuoteMode && matchesReady && matchesBackorder && matchesCustomer && matchesSku && matchesQuick && matchesTerritory && matchesRep && matchesShippingStatus;
   });
   const activeSort = orderSort === "order_date" || orderSort === "ready_to_ship" ? orderSort : "priority";
   const activeDirection = orderDir === "asc" ? "asc" : "desc";
@@ -478,6 +504,7 @@ export async function OrdersOverview({
   const tableColumnCount = (quoteMode ? 11 : 10) + (!orderCustomer ? 1 : 0);
   const orderFilterParams = [
     selectedOrderStatus ? `order_status=${encodeURIComponent(selectedOrderStatus)}` : "",
+    selectedShippingStatus ? `order_shipping_status=${encodeURIComponent(selectedShippingStatus)}` : "",
     orderCustomer ? `order_customer=${encodeURIComponent(orderCustomer)}` : "",
     orderReady === "true" ? "order_ready=true" : "",
     orderBackorder === "true" ? "order_backorder=true" : "",
@@ -562,6 +589,7 @@ export async function OrdersOverview({
         advanced={orderAdvanced === "true"}
         moduleKey={moduleKey}
         pageSize={pageSize}
+        shippingStatusOptions={SHIPPING_STATUS_OPTIONS}
         statusOptions={orderStatusOptions.map(({ code, label: statusLabel }) => ({ code, label: statusLabel }))}
         values={{
           q: orderQuery ?? "",
@@ -571,6 +599,7 @@ export async function OrdersOverview({
           sku: orderSku ?? "",
           territory: orderTerritory ?? "",
           rep: orderRep ?? "",
+          shippingStatus: selectedShippingStatus,
           status: selectedOrderStatus ?? "",
         }}
       />

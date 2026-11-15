@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const source = readFileSync(new URL("src/components/orders/orders-overview.tsx", import.meta.url), "utf8");
+const controls = readFileSync(new URL("src/components/orders/orders-overview-controls.tsx", import.meta.url), "utf8");
 
 test("orders show shipped quantity plus separate shipping and lifecycle statuses", () => {
   assert.match(source, /\{quoteMode \? <th>Source<\/th> : null\}/);
@@ -13,7 +14,14 @@ test("orders show shipped quantity plus separate shipping and lifecycle statuses
   assert.match(source, /\{!quoteMode \? <td>\{numberFormatter\.format\(orderShipping\.get\(order\.id\)\?\.shipped \?\? 0\)\}<\/td> : null\}/);
   assert.match(source, /const tableColumnCount = \(quoteMode \? 11 : 10\) \+ \(!orderCustomer \? 1 : 0\)/);
   assert.match(source, /<td colSpan=\{tableColumnCount\}>/);
-  assert.match(source, /value: "Fully Shipped"/);
-  assert.match(source, /value: "Partial \/ Backordered"/);
-  assert.match(source, /value: "Ready to Ship"/);
+  assert.match(source, /code: "fully_shipped", label: "Fully Shipped"/);
+  assert.match(source, /code: "partial_backordered", label: "Partial \/ Backordered"/);
+  assert.match(source, /code: "ready_to_ship", label: "Ready to Ship"/);
+});
+
+test("advanced order search filters by the independently calculated shipping status", () => {
+  assert.match(controls, /Shipping Status<select name="order_shipping_status"/);
+  assert.match(controls, /All Shipping Statuses/);
+  assert.match(source, /shippingStatusCode\(shipping, shippingInProgressOrderIds\.has\(order\.id\)\) === selectedShippingStatus/);
+  assert.match(source, /order_shipping_status=\$\{encodeURIComponent\(selectedShippingStatus\)\}/);
 });

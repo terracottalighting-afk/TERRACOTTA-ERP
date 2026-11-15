@@ -1,18 +1,68 @@
 "use client";
 
+import { useState } from "react";
+
+function CheckboxMultiSelect({
+  allLabel,
+  label,
+  name,
+  options,
+  value,
+}: {
+  allLabel: string;
+  label: string;
+  name: string;
+  options: readonly { id: string; name: string }[];
+  value: string;
+}) {
+  const [selectedIds, setSelectedIds] = useState(() => value.split(",").filter((id) => options.some((option) => option.id === id)));
+  const selectedIdSet = new Set(selectedIds);
+  const summary = selectedIds.length === 0 ? allLabel : `${selectedIds.length} selected`;
+
+  function toggle(id: string) {
+    setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  }
+
+  return (
+    <fieldset className="orders-filter-checklist">
+      <legend>{label}</legend>
+      <details>
+        <summary>{summary}</summary>
+        <div className="orders-filter-checklist-options">
+          <label className="checkbox-label">
+            <input checked={selectedIds.length === 0} onChange={() => setSelectedIds([])} type="checkbox" />
+            <span>{allLabel}</span>
+          </label>
+          {options.map((option) => (
+            <label className="checkbox-label" key={option.id}>
+              <input checked={selectedIdSet.has(option.id)} onChange={() => toggle(option.id)} type="checkbox" />
+              <span>{option.name}</span>
+            </label>
+          ))}
+        </div>
+      </details>
+      <input name={name} type="hidden" value={selectedIds.join(",")} />
+    </fieldset>
+  );
+}
+
 export function OrdersOverviewControls({
   advanced,
   moduleKey,
   pageSize,
+  salesRepOptions,
   shippingStatusOptions,
   statusOptions,
+  territoryOptions,
   values
 }: {
   advanced: boolean;
   moduleKey: "orders" | "quotes";
   pageSize: number;
+  salesRepOptions: readonly { id: string; name: string }[];
   shippingStatusOptions: readonly { code: string; label: string }[];
   statusOptions: { code: string; label: string }[];
+  territoryOptions: readonly { id: string; name: string }[];
   values: {
     q: string;
     dateFrom: string;
@@ -65,8 +115,8 @@ export function OrdersOverviewControls({
           <label>{dateLabel} to<input type="date" name="order_date_to" defaultValue={values.dateTo} /></label>
           <label>Customer name<input name="order_customer_name" placeholder="Customer" defaultValue={values.customer} /></label>
           <label>SKU<input name="order_sku" placeholder="SKU" defaultValue={values.sku} /></label>
-          <label>Territory<input name="order_territory" placeholder="Territory" defaultValue={values.territory} /></label>
-          <label>Sales Rep<input name="order_rep" placeholder="Sales rep" defaultValue={values.rep} /></label>
+          <CheckboxMultiSelect allLabel="All Territories" label="Territory" name="order_territory" options={territoryOptions} value={values.territory} />
+          <CheckboxMultiSelect allLabel="All Sales Reps" label="Sales Rep" name="order_rep" options={salesRepOptions} value={values.rep} />
           <label>Lifecycle Status<select name="order_status" defaultValue={values.status}><option value="">All Lifecycle Statuses</option>{statusOptions.map((status) => <option key={status.code} value={status.code}>{status.label}</option>)}</select></label>
           <label>Shipping Status<select name="order_shipping_status" defaultValue={values.shippingStatus}><option value="">All Shipping Statuses</option>{shippingStatusOptions.map((status) => <option key={status.code} value={status.code}>{status.label}</option>)}</select></label>
           <button className="secondary-action" type="submit">Apply Filters</button>

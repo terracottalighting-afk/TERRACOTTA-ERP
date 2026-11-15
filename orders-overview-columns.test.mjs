@@ -25,3 +25,12 @@ test("advanced order search filters by the independently calculated shipping sta
   assert.match(source, /shippingStatusCode\(shipping, shippingInProgressOrderIds\.has\(order\.id\)\) === selectedShippingStatus/);
   assert.match(source, /order_shipping_status=\$\{encodeURIComponent\(selectedShippingStatus\)\}/);
 });
+
+test("territory and sales rep filters preload active settings and accept multiple checkbox selections", () => {
+  assert.match(controls, /function CheckboxMultiSelect/);
+  assert.match(controls, /allLabel="All Territories"[\s\S]*name="order_territory"[\s\S]*options=\{territoryOptions\}/);
+  assert.match(controls, /allLabel="All Sales Reps"[\s\S]*name="order_rep"[\s\S]*options=\{salesRepOptions\}/);
+  assert.match(source, /Promise\.all\(\[loadTerritoryOptions\(\), loadSalesRepOptions\(\)\]\)/);
+  assert.match(source, /selectedTerritoryIdSet\.size === 0 \|\| selectedTerritoryIdSet\.has/);
+  assert.match(source, /selectedSalesRepIdSet\.size === 0 \|\| selectedSalesRepIdSet\.has/);
+});

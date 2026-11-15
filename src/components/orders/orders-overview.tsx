@@ -265,6 +265,11 @@ export async function OrdersOverview({
   const orderStatusOptions = configuredOrderStatusSettings(orderStatusSettingsResult.data?.setting_value).filter((status) => status.isActive);
   const selectedOrderStatus = orderStatus && orderStatusOptions.some((status) => status.code === orderStatus) ? orderStatus : "";
   const selectedShippingStatus = orderShippingStatus && SHIPPING_STATUS_OPTIONS.some((status) => status.code === orderShippingStatus) ? orderShippingStatus as ShippingStatusCode : "";
+  const [territoryOptions, salesRepOptions] = await Promise.all([loadTerritoryOptions(), loadSalesRepOptions()]);
+  const selectedTerritoryIds = (orderTerritory ?? "").split(",").filter((id) => territoryOptions.some((territory) => territory.id === id));
+  const selectedSalesRepIds = (orderRep ?? "").split(",").filter((id) => salesRepOptions.some((rep) => rep.id === id));
+  const selectedTerritoryIdSet = new Set(selectedTerritoryIds);
+  const selectedSalesRepIdSet = new Set(selectedSalesRepIds);
 
   let ordersQuery = supabase
     .from("sales_order")
@@ -433,24 +438,6 @@ export async function OrdersOverview({
     }
     orderShipping.set(orderId, { backorders, nextEta, ordered, readyToShip, required, shipped });
   }
-  const [territoryResult, repResult] = await Promise.all([
-    orderTerritory ? supabase.from("territory").select("id, name") : Promise.resolve({ data: [], error: null }),
-    orderRep ? supabase.from("sales_rep").select("id, name") : Promise.resolve({ data: [], error: null }),
-  ]);
-  if (territoryResult.error) throw new Error(territoryResult.error.message);
-  if (repResult.error) throw new Error(repResult.error.message);
-  const territoryQuery = (orderTerritory ?? "").trim().toLowerCase();
-  const repQuery = (orderRep ?? "").trim().toLowerCase();
-  const territoryIds = new Set(
-    (territoryResult.data ?? [])
-      .filter((territory) => territory.name.toLowerCase().includes(territoryQuery) || territory.id.toLowerCase().includes(territoryQuery))
-      .map((territory) => territory.id),
-  );
-  const repIds = new Set(
-    (repResult.data ?? [])
-      .filter((rep) => rep.name.toLowerCase().includes(repQuery) || rep.id.toLowerCase().includes(repQuery))
-      .map((rep) => rep.id),
-  );
   const quickSearch = (orderCustomerName ?? "").trim().toLowerCase();
   const orderSearch = (orderSku ?? "").trim().toLowerCase();
   const quickQuery = (orderQuery ?? "").trim().toLowerCase();
@@ -472,8 +459,8 @@ export async function OrdersOverview({
       (orderLinesResult.data ?? []).some(
         (line) => line.sales_order_id === order.id && String(line.product_sku_snapshot ?? "").toLowerCase().includes(quickQuery),
       );
-    const matchesTerritory = !territoryQuery || territoryIds.has(String(order.territory_id_snapshot ?? ""));
-    const matchesRep = !repQuery || repIds.has(String(order.sales_rep_id_snapshot ?? ""));
+    const matchesTerritory = selectedTerritoryIdSet.size === 0 || selectedTerritoryIdSet.has(String(order.territory_id_snapshot ?? ""));
+    const matchesRep = selectedSalesRepIdSet.size === 0 || selectedSalesRepIdSet.has(String(order.sales_rep_id_snapshot ?? ""));
     const shipping = orderShipping.get(order.id) ?? { backorders: 0, nextEta: null, ordered: 0, readyToShip: 0, required: 0, shipped: 0 };
     const matchesShippingStatus = !selectedShippingStatus || shippingStatusCode(shipping, shippingInProgressOrderIds.has(order.id)) === selectedShippingStatus;
     return matchesQuoteMode && matchesReady && matchesBackorder && matchesCustomer && matchesSku && matchesQuick && matchesTerritory && matchesRep && matchesShippingStatus;
@@ -514,8 +501,8 @@ export async function OrdersOverview({
     orderDateFrom ? `order_date_from=${encodeURIComponent(orderDateFrom)}` : "",
     orderDateTo ? `order_date_to=${encodeURIComponent(orderDateTo)}` : "",
     orderSku ? `order_sku=${encodeURIComponent(orderSku)}` : "",
-    orderTerritory ? `order_territory=${encodeURIComponent(orderTerritory)}` : "",
-    orderRep ? `order_rep=${encodeURIComponent(orderRep)}` : "",
+    selectedTerritoryIds.length ? `order_territory=${encodeURIComponent(selectedTerritoryIds.join(","))}` : "",
+    selectedSalesRepIds.length ? `order_rep=${encodeURIComponent(selectedSalesRepIds.join(","))}` : "",
   ]
     .filter(Boolean)
     .join("&");
@@ -589,16 +576,18 @@ export async function OrdersOverview({
         advanced={orderAdvanced === "true"}
         moduleKey={moduleKey}
         pageSize={pageSize}
+        salesRepOptions={salesRepOptions.map((rep) => ({ id: rep.id, name: `${rep.name} - ${rep.agency_name}` }))}
         shippingStatusOptions={SHIPPING_STATUS_OPTIONS}
         statusOptions={orderStatusOptions.map(({ code, label: statusLabel }) => ({ code, label: statusLabel }))}
+        territoryOptions={territoryOptions.map((territory) => ({ id: territory.id, name: territory.name }))}
         values={{
           q: orderQuery ?? "",
           dateFrom: orderDateFrom ?? "",
           dateTo: orderDateTo ?? "",
           customer: orderCustomerName ?? "",
           sku: orderSku ?? "",
-          territory: orderTerritory ?? "",
-          rep: orderRep ?? "",
+          territory: selectedTerritoryIds.join(","),
+          rep: selectedSalesRepIds.join(","),
           shippingStatus: selectedShippingStatus,
           status: selectedOrderStatus ?? "",
         }}

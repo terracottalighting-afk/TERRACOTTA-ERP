@@ -411,7 +411,7 @@ export async function OrderDetailPage({
       <section className="detail-section">
         <article className="data-section">
           <div className="section-title">
-            <h3>{isQuote ? "Item Lines" : "Order Lines"}</h3>
+            <h3>Item Lines</h3>
             {canEdit ? <Link className="text-action" href={sectionEditHref("lines")}>Edit</Link> : null}
           </div>
           <div className="table-wrap">

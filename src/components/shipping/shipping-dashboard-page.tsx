@@ -12,6 +12,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { groupShippingBackorders } from "@/lib/shipping-backorder-groups";
 import { groupShippingBackordersBySku } from "@/lib/shipping-backorder-sku-groups";
 import { groupReadyShippingOrders } from "@/lib/shipping-ready-groups";
+import { summarizeShippingPolicy } from "@/lib/order-shipping-policy";
 
 export async function ShippingDashboardPage({
   error,
@@ -36,7 +37,7 @@ export async function ShippingDashboardPage({
   const { data: orders, error: ordersError } = await supabase
     .from("sales_order")
     .select(
-      "id, customer_account_id, sales_order_number, customer_name_snapshot, customer_po_number, created_at, order_date, order_type, ship_to_display_name_snapshot, shipping_priority, status, total_amount",
+      "id, customer_account_id, sales_order_number, customer_name_snapshot, customer_po_number, created_at, order_date, order_type, ship_to_display_name_snapshot, shipping_priority, allow_partial_shipping, status, total_amount",
     )
     .in("status", ["open", "partially_shipped", "pending_invoicing", "partial_closed"])
     .in("order_type", [
@@ -177,31 +178,20 @@ export async function ShippingDashboardPage({
         (sum, line) => sum + Number(line.quantity_ordered ?? 0),
         0,
       );
-      const remainingQuantity = orderLines.reduce(
-        (sum, line) =>
-          sum +
-          Math.max(
-            0,
-            Number(line.quantity_ordered ?? 0) -
-              Number(line.quantity_shipped ?? 0) -
-              Number(line.quantity_cancelled ?? 0) -
-              Number(line.quantity_cleared ?? 0),
-          ),
-        0,
+      const shippingPolicy = summarizeShippingPolicy(
+        orderLines.map((line, index) => ({
+          id: `${line.sales_order_id}-${line.product_id}-${index}`,
+          productId: line.product_id,
+          quantityCancelled: line.quantity_cancelled,
+          quantityCleared: line.quantity_cleared,
+          quantityOrdered: line.quantity_ordered,
+          quantityShipped: line.quantity_shipped,
+        })),
+        availableByProduct,
+        order.allow_partial_shipping,
       );
-      const readyQuantity = orderLines.reduce((sum, line) => {
-        const remaining = Math.max(
-          0,
-          Number(line.quantity_ordered ?? 0) -
-            Number(line.quantity_shipped ?? 0) -
-            Number(line.quantity_cancelled ?? 0) -
-            Number(line.quantity_cleared ?? 0),
-        );
-        return (
-          sum +
-          Math.min(remaining, availableByProduct.get(line.product_id) ?? 0)
-        );
-      }, 0);
+      const remainingQuantity = shippingPolicy.remainingQuantity;
+      const readyQuantity = shippingPolicy.readyQuantity;
       return { ...order, orderedQuantity, readyQuantity, remainingQuantity };
     })
     .filter((order) => order.readyQuantity > 0);

@@ -165,6 +165,7 @@ import {
 } from "@/lib/formatters";
 import { availableContainerStatusOptions, configuredContainerStatusOptions, containerStatusCode, DEFAULT_CONTAINER_STATUSES, DEFAULT_IMPORT_TARIFF_RATE_PERCENT, DEFAULT_VENDOR_PRODUCTION_COMMITMENT, purchaseOrderLineQaStatuses } from "@/lib/purchasing";
 import { poLoadingSummary } from "@/lib/po-loading";
+import { summarizeShippingPolicy } from "@/lib/order-shipping-policy";
 import { buildPurchasingExpenseRows, defaultPurchasingExpenseRange, validReportDate } from "@/lib/purchasing-expenses";
 import { buildPurchasingProductRows, type PurchasingProductLine, type PurchasingProductOrder, type PurchasingProductSort } from "@/lib/purchasing-products";
 import { parseProductExportProfile, validateProductExportProfile, type ProductExportProfile } from "@/lib/product-data-export";
@@ -540,6 +541,7 @@ type SalesOrder = {
 };
 
 type SalesOrderDetail = SalesOrder & {
+  allow_partial_shipping: boolean;
   status_reason: string | null;
   status_reason_setting_id: string | null;
   customer_account_id: string;
@@ -4117,6 +4119,9 @@ async function createSalesOrderAction(formData: FormData) {
   const orderType = textValue(formData, "order_type") || "regular";
   const requestedStatus = textValue(formData, "order_status") || "open";
   const orderStatus = orderType === "quote" ? "open" : requestedStatus;
+  const allowPartialShipping =
+    orderType === "quote" ||
+    textValue(formData, "allow_partial_shipping") !== "no";
   const statusReasonSettingId = textValue(formData, "status_reason_setting_id") || null;
   const statusReasonOther = textValue(formData, "status_reason_other") || null;
   const displayOrderType = textValue(formData, "display_order_type") || null;
@@ -4617,6 +4622,7 @@ async function createSalesOrderAction(formData: FormData) {
       commission_payable: payCommission,
       commission_rate_percent: commissionRatePercent,
       invoice_required: !["quote", "catalog_marketing"].includes(orderType),
+      allow_partial_shipping: allowPartialShipping,
       sales_order_number: quoteNumber,
       display_order_type:
         orderType === "display"
@@ -4760,6 +4766,8 @@ async function updateSalesOrderSection(formData: FormData, orderId: string, cust
       fail(reasonError instanceof Error ? reasonError.message : "Select a valid order status reason.");
     }
     const { error } = await supabase.from("sales_order").update({
+      allow_partial_shipping:
+        textValue(formData, "allow_partial_shipping") !== "no",
       customer_po_number: customerPoNumber,
       shipping_priority: textValue(formData, "shipping_priority") === "highest" ? "highest" : "normal",
       status: requestedStatus as Database["public"]["Enums"]["sales_order_status"],
@@ -5423,6 +5431,8 @@ async function updateSalesOrderAction(formData: FormData) {
       : "normal";
   const orderUpdate: Database["public"]["Tables"]["sales_order"]["Update"] = {
     ...orderAddressUpdate,
+    allow_partial_shipping:
+      textValue(formData, "allow_partial_shipping") !== "no",
     customer_po_number: customerPoNumber,
     notes: textValue(formData, "notes") || null,
     status:
@@ -5692,14 +5702,14 @@ async function createPendingShipmentAction(formData: FormData) {
     supabase
       .from("sales_order")
       .select(
-        "id, customer_account_id, customer_location_id, sales_order_number, customer_po_number, commission_payable, commission_rate_percent, order_type, status, credit_hold_status, is_dropship, ship_to_type, ship_to_snapshot_json, subtotal_amount",
+        "id, customer_account_id, customer_location_id, sales_order_number, customer_po_number, commission_payable, commission_rate_percent, order_type, status, credit_hold_status, allow_partial_shipping, is_dropship, ship_to_type, ship_to_snapshot_json, subtotal_amount",
       )
       .eq("id", orderId)
       .maybeSingle(),
     supabase
       .from("sales_order_line")
       .select(
-        "id, product_id, brand_id_snapshot, brand_name_snapshot, product_sku_snapshot, product_name_snapshot, quantity_ordered, quantity_shipped, quantity_cancelled, unit_price, discount_percent",
+        "id, product_id, brand_id_snapshot, brand_name_snapshot, product_sku_snapshot, product_name_snapshot, quantity_ordered, quantity_shipped, quantity_cancelled, quantity_cleared, unit_price, discount_percent",
       )
       .eq("sales_order_id", orderId),
   ]);
@@ -5803,7 +5813,8 @@ async function createPendingShipmentAction(formData: FormData) {
       0,
       Number(line.quantity_ordered) -
         Number(line.quantity_shipped) -
-        Number(line.quantity_cancelled ?? 0),
+        Number(line.quantity_cancelled ?? 0) -
+        Number(line.quantity_cleared ?? 0),
     );
     return [
       {
@@ -5842,6 +5853,55 @@ async function createPendingShipmentAction(formData: FormData) {
     redirect(
       `${fallbackUrl}&error=${encodeURIComponent(`Check the box/location quantities for ${invalidLine.product_sku_snapshot}. Every required box must have the same shipment quantity.`)}`,
     );
+
+  const inventoryAvailableById = new Map(
+    (inventoryResult.data ?? []).map((balance) => [
+      balance.id,
+      Number(balance.quantity_available),
+    ]),
+  );
+  const requestedByInventoryId = new Map<string, number>();
+  for (const line of selectedLines) {
+    for (const allocation of line.allocations) {
+      requestedByInventoryId.set(
+        allocation.id,
+        (requestedByInventoryId.get(allocation.id) ?? 0) + allocation.quantity,
+      );
+    }
+  }
+  const overAllocatedInventory = [...requestedByInventoryId].find(
+    ([inventoryId, requested]) =>
+      requested > (inventoryAvailableById.get(inventoryId) ?? 0),
+  );
+  if (overAllocatedInventory) {
+    redirect(
+      `${fallbackUrl}&error=${encodeURIComponent("The selected warehouse quantities exceed the inventory available across the order.")}`,
+    );
+  }
+
+  if (!order.allow_partial_shipping) {
+    const selectedByOrderLineId = new Map(
+      selectedLines.map((line) => [line.id, line.requestedQuantity]),
+    );
+    const incompleteLine = orderLines.find((line) => {
+      const remainingQuantity = Math.max(
+        0,
+        Number(line.quantity_ordered) -
+          Number(line.quantity_shipped) -
+          Number(line.quantity_cancelled ?? 0) -
+          Number(line.quantity_cleared ?? 0),
+      );
+      return (
+        remainingQuantity > 0 &&
+        selectedByOrderLineId.get(line.id) !== remainingQuantity
+      );
+    });
+    if (incompleteLine) {
+      redirect(
+        `${fallbackUrl}&error=${encodeURIComponent("Partial Shipping is No. Select every remaining order item and its full remaining quantity.")}`,
+      );
+    }
+  }
 
   let shipmentCarrier: { accountNumber: string | null; carrier: string | null; shippingType: string | null };
   try {
@@ -6116,6 +6176,69 @@ async function confirmPendingShipmentAction(formData: FormData) {
     redirect(
       `${fallbackUrl}&error=${encodeURIComponent("Enter both Carrier and Master Tracking No. in Shipment Header before confirming the shipment.")}`,
     );
+  }
+  const { data: order, error: orderError } = await supabase
+    .from("sales_order")
+    .select("allow_partial_shipping")
+    .eq("id", orderId)
+    .maybeSingle();
+  if (orderError || !order) {
+    redirect(
+      `${fallbackUrl}&error=${encodeURIComponent(orderError?.message ?? "The order could not be found.")}`,
+    );
+  }
+  if (!order.allow_partial_shipping) {
+    const [orderLinesResult, packingListResult] = await Promise.all([
+      supabase
+        .from("sales_order_line")
+        .select(
+          "id, quantity_ordered, quantity_shipped, quantity_cancelled, quantity_cleared",
+        )
+        .eq("sales_order_id", orderId),
+      supabase
+        .from("packing_list")
+        .select("id")
+        .eq("freight_shipment_id", shipmentId)
+        .maybeSingle(),
+    ]);
+    if (orderLinesResult.error || packingListResult.error || !packingListResult.data) {
+      redirect(
+        `${fallbackUrl}&error=${encodeURIComponent(orderLinesResult.error?.message ?? packingListResult.error?.message ?? "The draft packing list could not be found.")}`,
+      );
+    }
+    const { data: packingLines, error: packingLinesError } = await supabase
+      .from("packing_list_line")
+      .select("sales_order_line_id, quantity_shipped")
+      .eq("packing_list_id", packingListResult.data.id);
+    if (packingLinesError) {
+      redirect(
+        `${fallbackUrl}&error=${encodeURIComponent(packingLinesError.message)}`,
+      );
+    }
+    const packedByOrderLineId = new Map(
+      (packingLines ?? []).map((line) => [
+        line.sales_order_line_id,
+        Number(line.quantity_shipped),
+      ]),
+    );
+    const incompleteLine = (orderLinesResult.data ?? []).find((line) => {
+      const remainingQuantity = Math.max(
+        0,
+        Number(line.quantity_ordered) -
+          Number(line.quantity_shipped) -
+          Number(line.quantity_cancelled ?? 0) -
+          Number(line.quantity_cleared ?? 0),
+      );
+      return (
+        remainingQuantity > 0 &&
+        packedByOrderLineId.get(line.id) !== remainingQuantity
+      );
+    });
+    if (incompleteLine) {
+      redirect(
+        `${fallbackUrl}&error=${encodeURIComponent("Partial Shipping is No. The draft shipment must include every remaining item in full.")}`,
+      );
+    }
   }
   const { error } = await supabase.rpc("confirm_freight_shipment", {
     p_freight_shipment_id: shipmentId,
@@ -13426,7 +13549,7 @@ async function getCustomerDashboard(customerId: string) {
     supabase
       .from("sales_order")
       .select(
-        "id, sales_order_number, customer_po_number, order_date, created_at, order_source, order_type, status, shipping_readiness_status, credit_hold_status, total_amount, converted_from_quote_id",
+        "id, sales_order_number, customer_po_number, order_date, created_at, order_source, order_type, status, shipping_readiness_status, credit_hold_status, allow_partial_shipping, total_amount, converted_from_quote_id",
       )
       .eq("customer_account_id", customerId)
       .order("order_date", { ascending: false })
@@ -13848,10 +13971,10 @@ async function getCustomerDashboard(customerId: string) {
     invoiceSearchSkus.set(line.customer_invoice_id, skus);
   }
   for (const orderId of orderIds) {
+    const order = (ordersResult.data ?? []).find((item) => item.id === orderId);
     const lines = (orderLinesResult.data ?? []).filter(
       (line) => line.sales_order_id === orderId,
     );
-    let readyToShip = 0;
     orderSearchSkus.set(
       orderId,
       lines.map((line) => line.product_sku_snapshot).filter(Boolean),
@@ -13866,20 +13989,19 @@ async function getCustomerDashboard(customerId: string) {
         0,
       ),
     });
-    for (const line of lines) {
-      const remaining = Math.max(
-        0,
-        Number(line.quantity_ordered ?? 0) -
-          Number(line.quantity_shipped ?? 0) -
-          Number(line.quantity_cancelled ?? 0) -
-          Number(line.quantity_cleared ?? 0),
-      );
-      readyToShip += Math.min(
-        remaining,
-        inventoryByProduct.get(line.product_id) ?? 0,
-      );
-    }
-    if (readyToShip > 0) readyToShipOrderIds.add(orderId);
+    const shippingPolicy = summarizeShippingPolicy(
+      lines.map((line, index) => ({
+        id: `${orderId}-${line.product_id}-${index}`,
+        productId: line.product_id,
+        quantityCancelled: line.quantity_cancelled,
+        quantityCleared: line.quantity_cleared,
+        quantityOrdered: line.quantity_ordered,
+        quantityShipped: line.quantity_shipped,
+      })),
+      inventoryByProduct,
+      order?.allow_partial_shipping ?? true,
+    );
+    if (shippingPolicy.canShip) readyToShipOrderIds.add(orderId);
   }
 
   const convertedOrderByQuoteId = new Map(
@@ -14490,7 +14612,7 @@ async function getSalesOrderDetail(
     supabase
       .from("sales_order")
       .select(
-        "id, customer_account_id, customer_location_id, sales_order_number, customer_po_number, customer_name_snapshot, order_date, requested_ship_date, order_source, order_type, status, status_reason, status_reason_setting_id, shipping_readiness_status, credit_hold_status, is_dropship, ship_to_type, ship_to_display_name_snapshot, ship_to_snapshot_json, bill_to_snapshot_json, shipping_priority, sales_rep_agency_id_snapshot, sales_rep_id_snapshot, territory_id_snapshot, subtotal_amount, freight_amount, dropship_fee_amount, ground_carrier_account_number_snapshot, ground_carrier_snapshot, ground_freight_terms_snapshot, ltl_carrier_account_number_snapshot, ltl_carrier_snapshot, tax_amount, total_amount, notes",
+        "id, customer_account_id, customer_location_id, sales_order_number, customer_po_number, customer_name_snapshot, order_date, requested_ship_date, order_source, order_type, status, status_reason, status_reason_setting_id, shipping_readiness_status, credit_hold_status, allow_partial_shipping, is_dropship, ship_to_type, ship_to_display_name_snapshot, ship_to_snapshot_json, bill_to_snapshot_json, shipping_priority, sales_rep_agency_id_snapshot, sales_rep_id_snapshot, territory_id_snapshot, subtotal_amount, freight_amount, dropship_fee_amount, ground_carrier_account_number_snapshot, ground_carrier_snapshot, ground_freight_terms_snapshot, ltl_carrier_account_number_snapshot, ltl_carrier_snapshot, tax_amount, total_amount, notes",
       )
       .eq("id", orderId)
       .maybeSingle(),

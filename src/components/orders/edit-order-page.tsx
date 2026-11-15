@@ -30,6 +30,7 @@ const sectionLabels: Record<OrderEditSection, string> = {
 };
 
 type SalesOrderDetail = {
+  allow_partial_shipping: boolean;
   bill_to_snapshot_json: Record<string, unknown> | null;
   customer_account_id: string;
   customer_name_snapshot: string;
@@ -136,6 +137,22 @@ export function EditOrderPage({
                 <option value="highest">Highest</option>
               </select>
             </label>
+            {!isQuote ? (
+              <label>
+                Partial Shipping
+                <select
+                  defaultValue={order.allow_partial_shipping ? "yes" : "no"}
+                  disabled={!editable}
+                  name="allow_partial_shipping"
+                >
+                  <option value="yes">Yes</option>
+                  <option value="no">No</option>
+                </select>
+                <small className="field-help">
+                  No blocks shipment until every remaining item is in stock.
+                </small>
+              </label>
+            ) : null}
           </div>
         </fieldset> : null}
         {editSection === "coverage" ? (

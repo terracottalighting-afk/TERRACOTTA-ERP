@@ -11,8 +11,10 @@ import { createSupabaseAdminClient, createSupabaseUntypedAdminClient } from "@/l
 import { ShipmentCarrierFields } from "./shipment-carrier-fields";
 import { ShipmentFreightFields } from "./shipment-freight-fields";
 import { ShipmentSubmitButton } from "./shipment-submit-button";
+import { summarizeShippingPolicy } from "@/lib/order-shipping-policy";
 
 type ShipmentOrder = {
+  allow_partial_shipping: boolean;
   credit_hold_status: string;
   customer_account_id: string;
   customer_name_snapshot: string;
@@ -27,6 +29,7 @@ type ShipmentOrder = {
     product_name_snapshot: string;
     product_sku_snapshot: string;
     quantity_cancelled: number;
+    quantity_cleared: number;
     quantity_ordered: number;
     quantity_shipped: number;
   }[];
@@ -158,7 +161,10 @@ export async function ShipmentCreatePage({
       ...line,
       remainingQuantity: Math.max(
         0,
-        line.quantity_ordered - line.quantity_shipped - line.quantity_cancelled,
+        line.quantity_ordered -
+          line.quantity_shipped -
+          line.quantity_cancelled -
+          line.quantity_cleared,
       ),
     }))
     .filter((line) => line.remainingQuantity > 0);
@@ -298,6 +304,20 @@ export async function ShipmentCreatePage({
   const shipmentLineByOrderLineId = new Map(
     shipmentLines.map((line) => [line.id, line]),
   );
+  const shipmentPolicy = summarizeShippingPolicy(
+    eligibleLines.map((line) => ({
+      id: line.id,
+      productId: line.product_id,
+      quantityCancelled: line.quantity_cancelled,
+      quantityCleared: line.quantity_cleared,
+      quantityOrdered: line.quantity_ordered,
+      quantityShipped: line.quantity_shipped,
+    })),
+    new Map(
+      shipmentLines.map((line) => [line.product_id, line.readyQuantity]),
+    ),
+    order.allow_partial_shipping,
+  );
   const pickedQuantityByPackingLineAndBalance = new Map<string, number>();
   for (const allocation of packingLineBoxAllocations ?? []) {
     if (allocation.inventory_balance_id) {
@@ -313,7 +333,8 @@ export async function ShipmentCreatePage({
     order.order_type !== "quote" &&
     ["open", "partially_shipped"].includes(order.status) &&
     order.credit_hold_status !== "on_credit_hold" &&
-    shipmentLines.length > 0;
+    shipmentLines.length > 0 &&
+    shipmentPolicy.canShip;
 
   return (
     <section className="dashboard-panel">
@@ -378,7 +399,9 @@ export async function ShipmentCreatePage({
           <p>
             {order.credit_hold_status === "on_credit_hold"
               ? "Credit hold must be resolved before shipping."
-              : "Draft shipment creation does not reduce inventory."}
+              : order.allow_partial_shipping
+                ? "Partial shipping is allowed. Draft shipment creation does not reduce inventory."
+                : "Complete shipment required. Every remaining item must be in stock before shipping."}
           </p>
         </article>
       </section>
@@ -901,7 +924,13 @@ export async function ShipmentCreatePage({
         </section>
       ) : null}
       {!shipment && !canCreateShipment ? (
-        <EmptyState text="This order does not currently have items available to ship." />
+        <EmptyState
+          text={
+            !order.allow_partial_shipping && shipmentLines.some((line) => line.readyQuantity > 0)
+              ? "Partial shipping is set to No. This order cannot ship until every remaining item is in stock."
+              : "This order does not currently have items available to ship."
+          }
+        />
       ) : null}
       {!shipment && canCreateShipment ? (
         <form action={createPendingShipmentAction} className="customer-form">
@@ -942,9 +971,9 @@ export async function ShipmentCreatePage({
           <fieldset>
             <legend>Items to Ship</legend>
             <p className="fieldset-note">
-              Open Available to select the warehouse/bin and quantity for each
-              required box. The same quantity must be selected for every
-              required box of an item.
+              {order.allow_partial_shipping
+                ? "Open Available to select the warehouse/bin and quantity for each required box. The same quantity must be selected for every required box of an item."
+                : "Partial Shipping is No. Select every remaining item and its full remaining quantity. The same quantity must be selected for every required box of an item."}
             </p>
             <div className="table-wrap">
               <table className="data-table">

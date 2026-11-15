@@ -8,8 +8,10 @@ import {
   numberFormatter,
 } from "@/lib/formatters";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { summarizeShippingPolicy } from "@/lib/order-shipping-policy";
 
 type SalesOrderDetail = {
+  allow_partial_shipping: boolean;
   bill_to_snapshot_json: Record<string, unknown> | null;
   converted_order?: { id: string; sales_order_number: string } | null;
   credit_hold_status: string;
@@ -26,6 +28,8 @@ type SalesOrderDetail = {
     product_id: string;
     product_name_snapshot: string;
     product_sku_snapshot: string;
+    quantity_cancelled: number;
+    quantity_cleared: number;
     quantity_ordered: number;
     quantity_shipped: number;
     unit_price: number;
@@ -166,26 +170,30 @@ export async function OrderDetailPage({
 
   const isQuote = order.order_type === "quote";
   const canEdit = ["open", "partially_shipped", "pending", "hold"].includes(order.status);
+  const shippingPolicy = summarizeShippingPolicy(
+    order.lines.map((line) => ({
+      id: line.id,
+      productId: line.product_id,
+      quantityCancelled: line.quantity_cancelled,
+      quantityCleared: line.quantity_cleared,
+      quantityOrdered: line.quantity_ordered,
+      quantityShipped: line.quantity_shipped,
+    })),
+    new Map(
+      order.lines.map((line) => [line.product_id, line.available_inventory]),
+    ),
+    order.allow_partial_shipping,
+  );
   const canShip =
     !isQuote &&
     ["open", "partially_shipped"].includes(order.status) &&
     order.credit_hold_status !== "on_credit_hold" &&
-    order.lines.some((line) => line.quantity_ordered > line.quantity_shipped && line.available_inventory > 0);
-  const unshippedLines = order.lines.filter(
-    (line) => line.quantity_ordered > line.quantity_shipped,
-  );
-  const allUnshippedLinesReady = unshippedLines.every(
-    (line) =>
-      line.available_inventory >= line.quantity_ordered - line.quantity_shipped,
-  );
-  const hasAvailableUnshippedItems = unshippedLines.some(
-    (line) => line.available_inventory > 0,
-  );
-  const shippingStatus = !unshippedLines.length
+    shippingPolicy.canShip;
+  const shippingStatus = shippingPolicy.remainingQuantity === 0
     ? "Complete"
-    : allUnshippedLinesReady
+    : shippingPolicy.allRemainingItemsReady
       ? "Ready to ship"
-      : hasAvailableUnshippedItems
+      : order.allow_partial_shipping && shippingPolicy.readyQuantity > 0
         ? "Partial Ready"
         : "On Backorder";
   const customerOrdersHref = returnCustomerId
@@ -321,6 +329,7 @@ export async function OrderDetailPage({
             <Metric labelText="Order Status" value={label(order.status)} />
             {order.status_reason ? <Metric labelText={order.status === "pending" ? "Pending Reason" : "Hold Reason"} value={order.status_reason} /> : null}
             <Metric labelText="Order Total" value={money(Number(order.total_amount ?? 0))} />
+            <Metric labelText="Partial Shipping" value={order.allow_partial_shipping ? "Yes" : "No"} />
             <Metric labelText="Shipping Status" value={shippingStatus} />
           </div>
         )}

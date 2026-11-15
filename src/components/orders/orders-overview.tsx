@@ -4,6 +4,7 @@ import { label, money, numberFormatter } from "@/lib/formatters";
 import { createSupabaseAdminClient, createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
 import { configuredAddressCountries } from "@/lib/address-region-settings";
 import { configuredOrderStatusSettings, ORDER_STATUS_SETTING_KEY } from "@/lib/order-status-settings";
+import { summarizeShippingPolicy } from "@/lib/order-shipping-policy";
 import type { OrderPartOption, OrderProductOption, OrderShipToOption } from "./order-entry-form";
 import type { OrderStatusReasonOption } from "./order-status-fields";
 import { EditOrderPage, type OrderEditSection } from "./edit-order-page";
@@ -12,6 +13,7 @@ import { OrderDetailPage } from "./order-detail-page";
 import { OrdersOverviewControls } from "./orders-overview-controls";
 
 type SalesOrderDetail = {
+  allow_partial_shipping: boolean;
   bill_to_snapshot_json: Record<string, unknown> | null;
   converted_order?: { id: string; sales_order_number: string } | null;
   credit_hold_status: string;
@@ -28,6 +30,8 @@ type SalesOrderDetail = {
     product_id: string;
     product_name_snapshot: string;
     product_sku_snapshot: string;
+    quantity_cancelled: number;
+    quantity_cleared: number;
     quantity_ordered: number;
     quantity_shipped: number;
     unit_price: number;
@@ -274,7 +278,7 @@ export async function OrdersOverview({
   let ordersQuery = supabase
     .from("sales_order")
     .select(
-      "id, customer_account_id, sales_order_number, customer_po_number, customer_name_snapshot, order_date, created_at, order_source, order_type, status, shipping_readiness_status, credit_hold_status, sales_rep_id_snapshot, territory_id_snapshot, total_amount",
+      "id, customer_account_id, sales_order_number, customer_po_number, customer_name_snapshot, order_date, created_at, order_source, order_type, status, shipping_readiness_status, credit_hold_status, allow_partial_shipping, sales_rep_id_snapshot, territory_id_snapshot, total_amount",
     );
   if (selectedOrderStatus !== "deleted") ordersQuery = ordersQuery.neq("status", "deleted");
   if (selectedOrderStatus)
@@ -299,7 +303,7 @@ export async function OrdersOverview({
   const [summaryOrdersResult, shippedPackingListsResult, summaryQuotesResult] = await Promise.all([
     supabase
       .from("sales_order")
-      .select("id, customer_account_id, order_type, status, total_amount")
+      .select("id, customer_account_id, order_type, status, total_amount, allow_partial_shipping")
       .gte("order_date", twelveMonthsAgoDate)
       .neq("order_type", "quote")
       .not("status", "in", "(draft,cancelled,void,deleted)"),
@@ -348,15 +352,22 @@ export async function OrdersOverview({
   const summaryShipping = new Map<string, { backordered: number; ready: number }>();
   for (const order of summaryOrders) {
     const lines = (summaryLinesResult.data ?? []).filter((line) => line.sales_order_id === order.id);
-    let backordered = 0;
-    let ready = 0;
-    for (const line of lines) {
-      const remaining = Math.max(0, Number(line.quantity_ordered ?? 0) - Number(line.quantity_shipped ?? 0) - Number(line.quantity_cancelled ?? 0) - Number(line.quantity_cleared ?? 0));
-      const available = summaryInventoryByProduct.get(line.product_id) ?? 0;
-      ready += Math.min(remaining, available);
-      backordered += Math.max(0, remaining - available);
-    }
-    summaryShipping.set(order.id, { backordered, ready });
+    const shippingPolicy = summarizeShippingPolicy(
+      lines.map((line, index) => ({
+        id: `${order.id}-${line.product_id}-${index}`,
+        productId: line.product_id,
+        quantityCancelled: line.quantity_cancelled,
+        quantityCleared: line.quantity_cleared,
+        quantityOrdered: line.quantity_ordered,
+        quantityShipped: line.quantity_shipped,
+      })),
+      summaryInventoryByProduct,
+      order.allow_partial_shipping,
+    );
+    summaryShipping.set(order.id, {
+      backordered: shippingPolicy.backorderedQuantity,
+      ready: shippingPolicy.readyQuantity,
+    });
   }
   const lastTwelveMonthOrderTotal = summaryOrders.reduce((total, order) => total + Number(order.total_amount ?? 0), 0);
   const stockingDealerOrderTotal = summaryOrders
@@ -410,6 +421,7 @@ export async function OrdersOverview({
   const inventoryByProduct = new Map((inventoryResult.data ?? []).map((item) => [item.product_id, item]));
   const orderShipping = new Map<string, { backorders: number; ordered: number; readyToShip: number; required: number; shipped: number }>();
   for (const orderId of orderIds) {
+    const order = (data ?? []).find((item) => item.id === orderId);
     const lines = (orderLinesResult.data ?? []).filter((line) => line.sales_order_id === orderId);
     const ordered = lines.reduce((sum, line) => sum + Number(line.quantity_ordered ?? 0), 0);
     const required = lines.reduce(
@@ -417,21 +429,25 @@ export async function OrdersOverview({
       0,
     );
     const shipped = lines.reduce((sum, line) => sum + Number(line.quantity_shipped ?? 0), 0);
-    let backorders = 0;
-    let readyToShip = 0;
-    for (const line of lines) {
-      const remaining = Math.max(
-        0,
-        Number(line.quantity_ordered ?? 0) -
-          Number(line.quantity_shipped ?? 0) -
-          Number(line.quantity_cancelled ?? 0) -
-          Number(line.quantity_cleared ?? 0),
-      );
-      const inventory = inventoryByProduct.get(line.product_id);
-      const available = Number(inventory?.sellable_quantity ?? 0);
-      readyToShip += Math.min(remaining, available);
-      backorders += Math.max(0, remaining - available);
-    }
+    const shippingPolicy = summarizeShippingPolicy(
+      lines.map((line, index) => ({
+        id: `${orderId}-${line.product_id}-${index}`,
+        productId: line.product_id,
+        quantityCancelled: line.quantity_cancelled,
+        quantityCleared: line.quantity_cleared,
+        quantityOrdered: line.quantity_ordered,
+        quantityShipped: line.quantity_shipped,
+      })),
+      new Map(
+        [...inventoryByProduct].map(([productId, inventory]) => [
+          productId,
+          Number(inventory.sellable_quantity ?? 0),
+        ]),
+      ),
+      order?.allow_partial_shipping ?? true,
+    );
+    const backorders = shippingPolicy.backorderedQuantity;
+    const readyToShip = shippingPolicy.readyQuantity;
     orderShipping.set(orderId, { backorders, ordered, readyToShip, required, shipped });
   }
   const quickSearch = (orderCustomerName ?? "").trim().toLowerCase();

@@ -9611,6 +9611,7 @@ export type Database = {
           id: string
           invoice_required: boolean
           is_dropship: boolean
+          allow_partial_shipping: boolean
           legacy_account_id_snapshot: string | null
           ltl_carrier_account_number_snapshot: string | null
           ltl_carrier_snapshot: string | null
@@ -9681,6 +9682,7 @@ export type Database = {
           id?: string
           invoice_required?: boolean
           is_dropship?: boolean
+          allow_partial_shipping?: boolean
           legacy_account_id_snapshot?: string | null
           ltl_carrier_account_number_snapshot?: string | null
           ltl_carrier_snapshot?: string | null
@@ -9751,6 +9753,7 @@ export type Database = {
           id?: string
           invoice_required?: boolean
           is_dropship?: boolean
+          allow_partial_shipping?: boolean
           legacy_account_id_snapshot?: string | null
           ltl_carrier_account_number_snapshot?: string | null
           ltl_carrier_snapshot?: string | null

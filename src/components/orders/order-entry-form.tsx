@@ -67,6 +67,7 @@ type OrderLine = OrderProductOption & {
 };
 
 type OrderConfirmation = {
+  allowPartialShipping: boolean;
   customerPoNumber: string;
   displayOrderType: string;
   notes: string;
@@ -145,6 +146,7 @@ export function OrderEntryForm({ accountName, agencyId, customerId, defaultDisco
   const [orderDate, setOrderDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [orderSource, setOrderSource] = useState("manual");
   const [orderType, setOrderType] = useState("regular");
+  const [allowPartialShipping, setAllowPartialShipping] = useState(true);
   const [notes, setNotes] = useState("");
   const [isDropship, setIsDropship] = useState(false);
   const [isResidentialAddress, setIsResidentialAddress] = useState(false);
@@ -326,6 +328,8 @@ export function OrderEntryForm({ accountName, agencyId, customerId, defaultDisco
     ].filter(Boolean).join(" | ");
 
     setConfirmation({
+      allowPartialShipping:
+        String(formData.get("allow_partial_shipping") ?? "yes") === "yes",
       customerPoNumber: String(formData.get("customer_po_number") ?? "").trim(),
       displayOrderType: String(formData.get("display_order_type") ?? "").trim(),
       notes: String(formData.get("notes") ?? "").trim(),
@@ -429,6 +433,26 @@ export function OrderEntryForm({ accountName, agencyId, customerId, defaultDisco
             </select>
           </label>
           {orderType === "quote" ? <input name="order_status" type="hidden" value="open" /> : <OrderStatusFields reasons={reasons} />}
+          {orderType === "quote" ? (
+            <input name="allow_partial_shipping" type="hidden" value="yes" />
+          ) : (
+            <label>
+              Partial Shipping
+              <select
+                name="allow_partial_shipping"
+                onChange={(event) =>
+                  setAllowPartialShipping(event.target.value === "yes")
+                }
+                value={allowPartialShipping ? "yes" : "no"}
+              >
+                <option value="yes">Yes</option>
+                <option value="no">No</option>
+              </select>
+              <small className="field-help">
+                Yes ships available items while backorders remain. No waits until every remaining item is in stock.
+              </small>
+            </label>
+          )}
           {orderType === "display" ? (
             <label>
               Display Order Type
@@ -672,7 +696,7 @@ export function OrderEntryForm({ accountName, agencyId, customerId, defaultDisco
           <article className="data-section">
             <div className="section-title"><h3>Order Header</h3><button className="text-action text-action--button" onClick={() => returnToEditor("order-header")} type="button">Edit</button></div>
             <div className="detail-grid detail-grid--inside">
-              <article className="info-panel"><dl><div><dt>Customer Account</dt><dd>{accountName}</dd></div><div><dt>Customer PO No.</dt><dd>{confirmation.customerPoNumber}</dd></div></dl></article>
+              <article className="info-panel"><dl><div><dt>Customer Account</dt><dd>{accountName}</dd></div><div><dt>Customer PO No.</dt><dd>{confirmation.customerPoNumber}</dd></div><div><dt>Partial Shipping</dt><dd>{confirmation.allowPartialShipping ? "Yes" : "No"}</dd></div></dl></article>
               <article className="info-panel"><dl><div><dt>Order Date</dt><dd>{confirmation.orderDate}</dd></div><div><dt>Order Source</dt><dd>{orderSourceLabels[confirmation.orderSource] ?? confirmation.orderSource}</dd></div><div><dt>Order Type</dt><dd>{orderTypeLabels[confirmation.orderType] ?? confirmation.orderType}{confirmation.displayOrderType ? ` - ${confirmation.displayOrderType.replaceAll("_", " ")}` : ""}</dd></div><div><dt>Order Status</dt><dd>{confirmation.orderStatus.replaceAll("_", " ")}</dd></div>{confirmation.statusReason ? <div><dt>{confirmation.orderStatus === "pending" ? "Pending Reason" : "Hold Reason"}</dt><dd>{confirmation.statusReason}</dd></div> : null}</dl></article>
             </div>
           </article>

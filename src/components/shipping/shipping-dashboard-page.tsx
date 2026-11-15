@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { EmptyState, StatusBadge } from "@/components/ui";
 import {
@@ -7,6 +8,7 @@ import {
   timestampLabel,
 } from "@/lib/formatters";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { groupReadyShippingOrders } from "@/lib/shipping-ready-groups";
 
 export async function ShippingDashboardPage({
   error,
@@ -28,7 +30,7 @@ export async function ShippingDashboardPage({
   const { data: orders, error: ordersError } = await supabase
     .from("sales_order")
     .select(
-      "id, sales_order_number, customer_name_snapshot, customer_po_number, created_at, order_date, order_type, ship_to_display_name_snapshot, shipping_priority, status",
+      "id, customer_account_id, sales_order_number, customer_name_snapshot, customer_po_number, created_at, order_date, order_type, ship_to_display_name_snapshot, shipping_priority, status",
     )
     .in("status", ["open", "partially_shipped", "pending_invoicing", "partial_closed"])
     .in("order_type", [
@@ -168,16 +170,8 @@ export async function ShippingDashboardPage({
       }, 0);
       return { ...order, orderedQuantity, readyQuantity, remainingQuantity };
     })
-    .filter((order) => order.readyQuantity > 0)
-    .sort((left, right) => {
-      const priorityDifference =
-        Number(right.shipping_priority === "highest") -
-        Number(left.shipping_priority === "highest");
-      return (
-        priorityDifference ||
-        String(left.created_at).localeCompare(String(right.created_at))
-      );
-    });
+    .filter((order) => order.readyQuantity > 0);
+  const queueGroups = groupReadyShippingOrders(queueRows);
 
   const orderById = new Map((orders ?? []).map((order) => [order.id, order]));
   const backorderRows = (lines ?? [])
@@ -266,8 +260,18 @@ export async function ShippingDashboardPage({
                 </tr>
               </thead>
               <tbody>
-                {queueRows.map((order) => (
-                  <tr key={order.id}>
+                {queueGroups.map((group) => (
+                  <Fragment key={group.customerAccountId}>
+                    <tr className="shipping-customer-group-row">
+                      <th colSpan={11} scope="rowgroup">
+                        <span>{group.customerName}</span>
+                        <small>
+                          {numberFormatter.format(group.orders.length)} {group.orders.length === 1 ? "order" : "orders"} · {numberFormatter.format(group.highestPriorityCount)} highest priority
+                        </small>
+                      </th>
+                    </tr>
+                    {group.orders.map((order) => (
+                    <tr key={order.id}>
                     <td>
                       <StatusBadge
                         tone={
@@ -326,7 +330,9 @@ export async function ShippingDashboardPage({
                         </button>
                       </form>
                     </td>
-                  </tr>
+                    </tr>
+                    ))}
+                  </Fragment>
                 ))}
                 {queueRows.length === 0 ? (
                   <tr>

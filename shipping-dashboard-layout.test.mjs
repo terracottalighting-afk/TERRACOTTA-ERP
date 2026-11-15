@@ -19,4 +19,7 @@ test("shipping uses one outer dashboard heading and box tabs", () => {
   assert.match(page, /<th>Shipped Date<\/th>/);
   assert.match(page, /dateLabel\(shippedDateByOrderId\.get\(order\.id\)\)/);
   assert.doesNotMatch(page, /<th>Order Date<\/th>/);
+  assert.match(page, /const queueGroups = groupReadyShippingOrders\(queueRows\)/);
+  assert.match(page, /queueGroups\.map\(\(group\) =>/);
+  assert.match(page, /className="shipping-customer-group-row"/);
 });

@@ -3309,6 +3309,28 @@ dd {
   margin: 0 0 4px;
 }
 
+.shipping-customer-group-row th {
+  background: var(--accent-soft);
+  border-top: 8px solid var(--panel);
+  color: var(--foreground);
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.shipping-customer-group-row span {
+  display: block;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.shipping-customer-group-row small {
+  color: var(--muted);
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  margin-top: 3px;
+}
+
 @media (max-width: 700px) {
   .shipping-dashboard-box-tabs {
     grid-template-columns: 1fr;

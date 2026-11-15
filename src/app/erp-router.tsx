@@ -8444,7 +8444,7 @@ async function updateProductImagesAction(formData: FormData) {
 async function updateAccountProfileAction(formData: FormData) {
   "use server";
 
-  const supabase = createSupabaseAdminClient();
+  const supabase = createSupabaseUntypedAdminClient();
   const customerId = String(formData.get("customer_id") ?? "").trim();
   const name = String(formData.get("name") ?? "").trim();
   const accountTypeId = String(formData.get("account_type_id") ?? "").trim();
@@ -8461,16 +8461,20 @@ async function updateAccountProfileAction(formData: FormData) {
     return value ? value : null;
   };
   const defaultDiscount = Number(formData.get("default_discount_percent") ?? 0);
-  const statusValue = String(formData.get("status") ?? "active");
-  const status = [
-    "pending",
-    "active",
-    "inactive",
-    "credit_hold",
-    "obsolete",
-  ].includes(statusValue)
-    ? (statusValue as "pending" | "active" | "inactive" | "credit_hold")
-    : "active";
+  const status = String(formData.get("status") ?? "").trim();
+  const { data: statusSetting, error: statusSettingError } =
+    await createSupabaseUntypedAdminClient()
+      .from("customer_status_setting")
+      .select("status_code")
+      .eq("status_code", status)
+      .eq("is_active", true)
+      .maybeSingle();
+
+  if (statusSettingError || !statusSetting) {
+    redirect(
+      `/?module=edit-account-profile&customer=${customerId}&error=${encodeURIComponent(statusSettingError?.message ?? "Choose an active account status from Admin Customer Settings.")}`,
+    );
+  }
 
   const { error } = await supabase
     .from("customer_account")
@@ -19521,6 +19525,12 @@ export async function ErpRouter({
                         }
                         value={dashboard.customer.status}
                       />
+                      <Link
+                        className="text-action"
+                        href={`/?module=edit-account-profile&customer=${dashboard.customer.id}#account-status`}
+                      >
+                        Change Status
+                      </Link>
                     </div>
                     <div className="account-numbers">
                       <span>
@@ -19983,6 +19993,10 @@ export async function ErpRouter({
                           </Link>
                         </div>
                         <dl>
+                          <div>
+                            <dt>Account Status</dt>
+                            <dd>{label(dashboard.customer.status)}</dd>
+                          </div>
                           <div>
                             <dt>Account Type</dt>
                             <dd>

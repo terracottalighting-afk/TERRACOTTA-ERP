@@ -91,8 +91,19 @@ export async function EditAccountProfileForm({
               />
             </label>
             <label>
-              Status
-              <select defaultValue={customer.status} name="status">{statusOptions.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select>
+              Account Status
+              <select
+                defaultValue={customer.status}
+                id="account-status"
+                name="status"
+                required
+              >
+                {statusOptions.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.name}
+                  </option>
+                ))}
+              </select>
             </label>
             <label>
               Account Type

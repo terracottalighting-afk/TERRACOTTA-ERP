@@ -54,3 +54,10 @@ test("customer dashboard freight term metric shows the resolved level, FFA, and 
   assert.match(router, /dashboard\.freightTermSummary\.ffa/);
   assert.match(router, /dashboard\.freightTermSummary\.freightRate/);
 });
+
+test("customer dashboard open RGA metric counts non-closed RGAs and opens the RGA list", () => {
+  assert.match(router, /dashboard\?\.rgas\.filter\(\(rga\) => rga\.status !== "closed"\)\.length/);
+  assert.match(router, /<span>Open RGA<\/span>/);
+  assert.match(router, /numberFormatter\.format\(openRgaCount\)/);
+  assert.match(router, /href=\{`\/\?customer=\$\{dashboard\.customer\.id\}&tab=rga`\}/);
+});

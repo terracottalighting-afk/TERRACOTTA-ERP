@@ -18412,6 +18412,8 @@ export async function ErpRouter({
         left.invoice_number.localeCompare(right.invoice_number),
     );
   const openInvoiceCount = openInvoices.length;
+  const openRgaCount =
+    dashboard?.rgas.filter((rga) => rga.status !== "closed").length ?? 0;
   const openBalance =
     dashboard?.invoices.reduce(
       (sum, invoice) => sum + Number(invoice.balance_due ?? 0),
@@ -19636,6 +19638,16 @@ export async function ErpRouter({
                       </div>
                     </dl>
                   </div>
+                  <Link
+                    aria-current={
+                      selectedCustomerTab === "rga" ? "page" : undefined
+                    }
+                    className="metric metric--link"
+                    href={`/?customer=${dashboard.customer.id}&tab=rga`}
+                  >
+                    <span>Open RGA</span>
+                    <strong>{numberFormatter.format(openRgaCount)}</strong>
+                  </Link>
                   <div className="metric">
                     <span>Pending for Invoicing</span>
                     <Link

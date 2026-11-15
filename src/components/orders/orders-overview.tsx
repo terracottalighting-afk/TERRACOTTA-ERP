@@ -576,7 +576,9 @@ export async function OrdersOverview({
         advanced={orderAdvanced === "true"}
         moduleKey={moduleKey}
         pageSize={pageSize}
-        salesRepOptions={salesRepOptions.map((rep) => ({ id: rep.id, name: `${rep.name} - ${rep.agency_name}` }))}
+        salesRepOptions={[...salesRepOptions]
+          .sort((left, right) => left.agency_name.localeCompare(right.agency_name) || left.name.localeCompare(right.name))
+          .map((rep) => ({ group: rep.agency_name, id: rep.id, name: rep.name }))}
         shippingStatusOptions={SHIPPING_STATUS_OPTIONS}
         statusOptions={orderStatusOptions.map(({ code, label: statusLabel }) => ({ code, label: statusLabel }))}
         territoryOptions={territoryOptions.map((territory) => ({ id: territory.id, name: territory.name }))}

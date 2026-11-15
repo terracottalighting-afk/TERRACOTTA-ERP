@@ -34,3 +34,10 @@ test("territory and sales rep filters preload active settings and accept multipl
   assert.match(source, /selectedTerritoryIdSet\.size === 0 \|\| selectedTerritoryIdSet\.has/);
   assert.match(source, /selectedSalesRepIdSet\.size === 0 \|\| selectedSalesRepIdSet\.has/);
 });
+
+test("sales reps are grouped by agency before sorting by rep name", () => {
+  assert.match(source, /left\.agency_name\.localeCompare\(right\.agency_name\) \|\| left\.name\.localeCompare\(right\.name\)/);
+  assert.match(source, /group: rep\.agency_name, id: rep\.id, name: rep\.name/);
+  assert.match(controls, /orders-filter-option-group/);
+  assert.match(controls, /option\.group !== options\[index - 1\]\?\.group/);
+});

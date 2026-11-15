@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 function CheckboxMultiSelect({
   allLabel,
@@ -12,7 +12,7 @@ function CheckboxMultiSelect({
   allLabel: string;
   label: string;
   name: string;
-  options: readonly { id: string; name: string }[];
+  options: readonly { group?: string; id: string; name: string }[];
   value: string;
 }) {
   const [selectedIds, setSelectedIds] = useState(() => value.split(",").filter((id) => options.some((option) => option.id === id)));
@@ -33,11 +33,14 @@ function CheckboxMultiSelect({
             <input checked={selectedIds.length === 0} onChange={() => setSelectedIds([])} type="checkbox" />
             <span>{allLabel}</span>
           </label>
-          {options.map((option) => (
-            <label className="checkbox-label" key={option.id}>
-              <input checked={selectedIdSet.has(option.id)} onChange={() => toggle(option.id)} type="checkbox" />
-              <span>{option.name}</span>
-            </label>
+          {options.map((option, index) => (
+            <Fragment key={option.id}>
+              {option.group && option.group !== options[index - 1]?.group ? <strong className="orders-filter-option-group">{option.group}</strong> : null}
+              <label className={`checkbox-label${option.group ? " checkbox-label--grouped" : ""}`}>
+                <input checked={selectedIdSet.has(option.id)} onChange={() => toggle(option.id)} type="checkbox" />
+                <span>{option.name}</span>
+              </label>
+            </Fragment>
           ))}
         </div>
       </details>
@@ -59,7 +62,7 @@ export function OrdersOverviewControls({
   advanced: boolean;
   moduleKey: "orders" | "quotes";
   pageSize: number;
-  salesRepOptions: readonly { id: string; name: string }[];
+  salesRepOptions: readonly { group?: string; id: string; name: string }[];
   shippingStatusOptions: readonly { code: string; label: string }[];
   statusOptions: { code: string; label: string }[];
   territoryOptions: readonly { id: string; name: string }[];

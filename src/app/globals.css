@@ -4266,6 +4266,22 @@ dd {
   font-weight: 400;
 }
 
+.orders-filter-option-group {
+  border-top: 1px solid var(--line);
+  color: var(--primary);
+  font-size: 12px;
+  margin-top: 3px;
+  padding-top: 8px;
+}
+
+.orders-filter-option-group:first-of-type {
+  margin-top: 0;
+}
+
+.orders-filter-checklist-options .checkbox-label--grouped {
+  padding-left: 10px;
+}
+
 .orders-filter-checklist-options input[type="checkbox"] {
   min-height: auto;
   padding: 0;

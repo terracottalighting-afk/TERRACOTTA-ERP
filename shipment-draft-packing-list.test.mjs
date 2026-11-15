@@ -29,3 +29,12 @@ test("draft packing-list rows expand to box and location details", () => {
   assert.match(table, /<th>Warehouse<\/th>/);
   assert.match(table, /<th>Location<\/th>/);
 });
+
+test("shipment header reminder only appears when carrier or tracking is missing", () => {
+  const page = read("src/components/shipping/shipment-create-page.tsx");
+
+  assert.match(page, /const missingCarrier = !shipment\?\.carrier\?\.trim\(\)/);
+  assert.match(page, /const missingMasterTrackingNumber = !shipment\?\.master_tracking_number\?\.trim\(\)/);
+  assert.match(page, /\{missingCarrier \|\| missingMasterTrackingNumber \? \(/);
+  assert.match(page, /missingCarrier && missingMasterTrackingNumber[\s\S]*?"both Carrier and Master Tracking No\."/);
+});

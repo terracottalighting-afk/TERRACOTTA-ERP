@@ -118,6 +118,8 @@ export async function ShipmentCreatePage({
   ].find((result) => result.error);
   if (shipmentFailure?.error) throw new Error(shipmentFailure.error.message);
   const shipment = shipmentResult.data;
+  const missingCarrier = !shipment?.carrier?.trim();
+  const missingMasterTrackingNumber = !shipment?.master_tracking_number?.trim();
   const customerCarriers = order.ground_freight_terms_snapshot === "collect"
     ? [
         order.ground_carrier_snapshot ? { accountNumber: order.ground_carrier_account_number_snapshot, carrier: order.ground_carrier_snapshot, shippingType: "parcel" as const } : null,
@@ -930,10 +932,16 @@ export async function ShipmentCreatePage({
             ) : (
               <DraftPackingListTable lines={draftPackingListLines} />
             )}
-            <p className="fieldset-note shipment-confirmation-note">
-              Before final confirmation, use Shipment Header Edit to enter both
-              Carrier and Master Tracking No.
-            </p>
+            {missingCarrier || missingMasterTrackingNumber ? (
+              <p className="fieldset-note shipment-confirmation-note">
+                Before final confirmation, use Shipment Header Edit to enter{" "}
+                {missingCarrier && missingMasterTrackingNumber
+                  ? "both Carrier and Master Tracking No."
+                  : missingCarrier
+                    ? "Carrier."
+                    : "Master Tracking No."}
+              </p>
+            ) : null}
             <form
               action={confirmPendingShipmentAction}
               className="form-actions"

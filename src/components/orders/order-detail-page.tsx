@@ -40,6 +40,7 @@ type SalesOrderDetail = {
   ship_to_snapshot_json: Record<string, unknown>;
   shipping_priority: string;
   status: string;
+  status_reason: string | null;
   territory_id_snapshot: string | null;
   total_amount: number;
 };
@@ -314,6 +315,8 @@ export async function OrderDetailPage({
         <div className="metric-grid order-metric-grid">
         <Metric labelText="Order Date" value={order.order_date} />
         <Metric labelText="Order Type" value={label(order.order_type)} />
+        <Metric labelText="Order Status" value={label(order.status)} />
+        {order.status_reason ? <Metric labelText={order.status === "pending" ? "Pending Reason" : "Hold Reason"} value={order.status_reason} /> : null}
         <Metric labelText="Order Total" value={money(Number(order.total_amount ?? 0))} />
         <Metric labelText="Shipping Status" value={shippingStatus} />
         </div>

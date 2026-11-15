@@ -531,6 +531,7 @@ type SalesOrder = {
 };
 
 type SalesOrderDetail = SalesOrder & {
+  status_reason: string | null;
   customer_account_id: string;
   customer_location_id: string | null;
   customer_name_snapshot: string;
@@ -4022,6 +4023,9 @@ async function createSalesOrderAction(formData: FormData) {
   const orderDate = textValue(formData, "order_date");
   const orderSource = textValue(formData, "order_source") || "manual";
   const orderType = textValue(formData, "order_type") || "regular";
+  const requestedStatus = textValue(formData, "order_status") || "open";
+  const orderStatus = orderType === "quote" ? "open" : requestedStatus;
+  const statusReason = textValue(formData, "status_reason") || null;
   const displayOrderType = textValue(formData, "display_order_type") || null;
   const isDropship = formData.get("is_dropship") === "on";
   const isResidentialDropship = isDropship && formData.get("dropship_residential_address") === "on";
@@ -4039,6 +4043,13 @@ async function createSalesOrderAction(formData: FormData) {
   const fallbackUrl = salesRepAgencyId
     ? `/?module=sales-rep-agency-order&agency=${salesRepAgencyId}`
     : `/?module=new-order&customer=${customerId}`;
+
+  if (!["open", "pending", "hold"].includes(orderStatus)) {
+    redirect(`${fallbackUrl}&error=${encodeURIComponent("Select a valid initial order status.")}`);
+  }
+  if (["pending", "hold"].includes(orderStatus) && !statusReason) {
+    redirect(`${fallbackUrl}&error=${encodeURIComponent(`${orderStatus === "pending" ? "Pending" : "Hold"} Reason is required.`)}`);
+  }
 
   let requestedLines: {
     discountPercent: number;
@@ -4553,7 +4564,8 @@ async function createSalesOrderAction(formData: FormData) {
       ship_to_type: isDropship ? "dropship" : "saved_location",
       sales_rep_agency_id_snapshot: resolvedSalesRepAgencyId,
       sales_rep_id_snapshot: resolvedSalesRepId,
-      status: "open",
+      status: orderStatus as Database["public"]["Enums"]["sales_order_status"],
+      status_reason: ["pending", "hold"].includes(orderStatus) ? statusReason : null,
       shipping_readiness_status: "not_ready",
       territory_id_snapshot: resolvedTerritoryId,
     })
@@ -4625,6 +4637,7 @@ async function updateSalesOrderAction(formData: FormData) {
 
   const customerPoNumber = textValue(formData, "customer_po_number");
   const requestedStatus = textValue(formData, "order_status");
+  const statusReason = textValue(formData, "status_reason") || null;
   let requestedNewLines: {
     discountPercent: number;
     productId: string;
@@ -4670,9 +4683,16 @@ async function updateSalesOrderAction(formData: FormData) {
       `${fallbackUrl}&error=${encodeURIComponent("Only open, partially shipped, pending, or held orders can be edited.")}`,
     );
   }
-  if (!["open", "pending", "hold", "cancelled"].includes(requestedStatus)) {
+  const validRequestedStatuses = ["open", "pending", "hold", "cancelled"];
+  if (currentOrder.status === "partially_shipped") validRequestedStatuses.push("partially_shipped");
+  if (!validRequestedStatuses.includes(requestedStatus)) {
     redirect(
       `${fallbackUrl}&error=${encodeURIComponent("Select a valid order status.")}`,
+    );
+  }
+  if (["pending", "hold"].includes(requestedStatus) && !statusReason) {
+    redirect(
+      `${fallbackUrl}&error=${encodeURIComponent(`${requestedStatus === "pending" ? "Pending" : "Hold"} Reason is required.`)}`,
     );
   }
   if (
@@ -5082,6 +5102,7 @@ async function updateSalesOrderAction(formData: FormData) {
     notes: textValue(formData, "notes") || null,
     status:
       requestedStatus as Database["public"]["Enums"]["sales_order_status"],
+    status_reason: ["pending", "hold"].includes(requestedStatus) ? statusReason : null,
     sales_rep_agency_id_snapshot: salesRepAgencyId,
     sales_rep_id_snapshot: salesRepId,
     shipping_priority: shippingPriority,
@@ -13976,7 +13997,7 @@ async function getSalesOrderDetail(
     supabase
       .from("sales_order")
       .select(
-        "id, customer_account_id, customer_location_id, sales_order_number, customer_po_number, customer_name_snapshot, order_date, requested_ship_date, order_source, order_type, status, shipping_readiness_status, credit_hold_status, is_dropship, ship_to_type, ship_to_display_name_snapshot, ship_to_snapshot_json, bill_to_snapshot_json, shipping_priority, sales_rep_agency_id_snapshot, sales_rep_id_snapshot, territory_id_snapshot, subtotal_amount, freight_amount, dropship_fee_amount, ground_carrier_account_number_snapshot, ground_carrier_snapshot, ground_freight_terms_snapshot, ltl_carrier_account_number_snapshot, ltl_carrier_snapshot, tax_amount, total_amount, notes",
+        "id, customer_account_id, customer_location_id, sales_order_number, customer_po_number, customer_name_snapshot, order_date, requested_ship_date, order_source, order_type, status, status_reason, shipping_readiness_status, credit_hold_status, is_dropship, ship_to_type, ship_to_display_name_snapshot, ship_to_snapshot_json, bill_to_snapshot_json, shipping_priority, sales_rep_agency_id_snapshot, sales_rep_id_snapshot, territory_id_snapshot, subtotal_amount, freight_amount, dropship_fee_amount, ground_carrier_account_number_snapshot, ground_carrier_snapshot, ground_freight_terms_snapshot, ltl_carrier_account_number_snapshot, ltl_carrier_snapshot, tax_amount, total_amount, notes",
       )
       .eq("id", orderId)
       .maybeSingle(),

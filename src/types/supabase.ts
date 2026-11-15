@@ -9594,6 +9594,7 @@ export type Database = {
           shipping_priority: Database["public"]["Enums"]["shipping_priority"]
           shipping_readiness_status: Database["public"]["Enums"]["shipping_readiness_status"]
           status: Database["public"]["Enums"]["sales_order_status"]
+          status_reason: string | null
           subtotal_amount: number
           tax_amount: number
           territory_id_snapshot: string | null
@@ -9662,6 +9663,7 @@ export type Database = {
           shipping_priority?: Database["public"]["Enums"]["shipping_priority"]
           shipping_readiness_status?: Database["public"]["Enums"]["shipping_readiness_status"]
           status?: Database["public"]["Enums"]["sales_order_status"]
+          status_reason?: string | null
           subtotal_amount?: number
           tax_amount?: number
           territory_id_snapshot?: string | null
@@ -9730,6 +9732,7 @@ export type Database = {
           shipping_priority?: Database["public"]["Enums"]["shipping_priority"]
           shipping_readiness_status?: Database["public"]["Enums"]["shipping_readiness_status"]
           status?: Database["public"]["Enums"]["sales_order_status"]
+          status_reason?: string | null
           subtotal_amount?: number
           tax_amount?: number
           territory_id_snapshot?: string | null

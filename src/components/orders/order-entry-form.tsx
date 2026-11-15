@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, useTransition } from "react";
+import { OrderStatusFields } from "./order-status-fields";
 
 export type OrderProductOption = {
   brandName: string;
@@ -71,10 +72,12 @@ type OrderConfirmation = {
   notes: string;
   orderDate: string;
   orderSource: string;
+  orderStatus: string;
   orderType: string;
   shipToAddress: string;
   shipToContact: string;
   shipToName: string;
+  statusReason: string;
   isResidentialAddress: boolean;
 };
 
@@ -326,6 +329,7 @@ export function OrderEntryForm({ accountName, agencyId, customerId, defaultDisco
       notes: String(formData.get("notes") ?? "").trim(),
       orderDate: String(formData.get("order_date") ?? "").trim(),
       orderSource: String(formData.get("order_source") ?? "").trim(),
+      orderStatus: String(formData.get("order_status") ?? "open").trim(),
       orderType: String(formData.get("order_type") ?? "").trim(),
       shipToAddress: isDropship ? manualShipToAddress : selectedLocation?.address ?? "Not set",
       shipToContact: isDropship
@@ -336,6 +340,7 @@ export function OrderEntryForm({ accountName, agencyId, customerId, defaultDisco
       shipToName: isDropship
         ? String(formData.get("dropship_name") ?? "").trim()
         : selectedLocation?.name ?? "Not set",
+      statusReason: String(formData.get("status_reason") ?? "").trim(),
       isResidentialAddress: formData.get("dropship_residential_address") === "on",
     });
     if (!isDropship) {
@@ -417,6 +422,7 @@ export function OrderEntryForm({ accountName, agencyId, customerId, defaultDisco
               {isAgencyOrder ? <option value="catalog_marketing">Catalog / Marketing Materials (No Charge)</option> : <><option value="display">Display Order</option><option value="quote">Quote</option></>}
             </select>
           </label>
+          {orderType === "quote" ? <input name="order_status" type="hidden" value="open" /> : <OrderStatusFields />}
           {orderType === "display" ? (
             <label>
               Display Order Type
@@ -661,7 +667,7 @@ export function OrderEntryForm({ accountName, agencyId, customerId, defaultDisco
             <div className="section-title"><h3>Order Header</h3><button className="text-action text-action--button" onClick={() => returnToEditor("order-header")} type="button">Edit</button></div>
             <div className="detail-grid detail-grid--inside">
               <article className="info-panel"><dl><div><dt>Customer Account</dt><dd>{accountName}</dd></div><div><dt>Customer PO No.</dt><dd>{confirmation.customerPoNumber}</dd></div></dl></article>
-              <article className="info-panel"><dl><div><dt>Order Date</dt><dd>{confirmation.orderDate}</dd></div><div><dt>Order Source</dt><dd>{orderSourceLabels[confirmation.orderSource] ?? confirmation.orderSource}</dd></div><div><dt>Order Type</dt><dd>{orderTypeLabels[confirmation.orderType] ?? confirmation.orderType}{confirmation.displayOrderType ? ` - ${confirmation.displayOrderType.replaceAll("_", " ")}` : ""}</dd></div></dl></article>
+              <article className="info-panel"><dl><div><dt>Order Date</dt><dd>{confirmation.orderDate}</dd></div><div><dt>Order Source</dt><dd>{orderSourceLabels[confirmation.orderSource] ?? confirmation.orderSource}</dd></div><div><dt>Order Type</dt><dd>{orderTypeLabels[confirmation.orderType] ?? confirmation.orderType}{confirmation.displayOrderType ? ` - ${confirmation.displayOrderType.replaceAll("_", " ")}` : ""}</dd></div><div><dt>Order Status</dt><dd>{confirmation.orderStatus.replaceAll("_", " ")}</dd></div>{confirmation.statusReason ? <div><dt>{confirmation.orderStatus === "pending" ? "Pending Reason" : "Hold Reason"}</dt><dd>{confirmation.statusReason}</dd></div> : null}</dl></article>
             </div>
           </article>
 

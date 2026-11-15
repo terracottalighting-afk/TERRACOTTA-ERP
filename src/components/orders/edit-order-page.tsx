@@ -2,6 +2,7 @@ import Link from "next/link";
 import { money } from "@/lib/formatters";
 import { EditOrderAddresses } from "./edit-order-addresses";
 import { OrderEntryPartsInitializer } from "./order-entry-parts-initializer";
+import { OrderStatusFields } from "./order-status-fields";
 import type { OrderPartOption, OrderProductOption, OrderShipToOption } from "./order-entry-form";
 
 type OrderAddressOption = OrderShipToOption & {
@@ -49,6 +50,7 @@ type SalesOrderDetail = {
   ship_to_snapshot_json: Record<string, unknown>;
   shipping_priority: string;
   status: string;
+  status_reason: string | null;
   territory_id_snapshot: string | null;
 };
 
@@ -113,15 +115,7 @@ export function EditOrderPage({
               Order Date
               <input defaultValue={order.order_date} readOnly />
             </label>
-            <label>
-              Order Status
-              <select defaultValue={order.status} disabled={!editable} name="order_status">
-                <option value="open">Open</option>
-                <option value="pending">Pending</option>
-                <option value="hold">Hold</option>
-                <option value="cancelled">Cancelled</option>
-              </select>
-            </label>
+            <OrderStatusFields allowCancelled disabled={!editable} initialReason={order.status_reason ?? ""} initialStatus={order.status} />
             <label>
               Shipping Priority
               <select defaultValue={order.shipping_priority} disabled={!editable || order.order_type === "quote"} name="shipping_priority">

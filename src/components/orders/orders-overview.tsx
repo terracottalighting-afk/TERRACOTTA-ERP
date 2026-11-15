@@ -38,6 +38,7 @@ type SalesOrderDetail = {
   ship_to_snapshot_json: Record<string, unknown>;
   shipping_priority: string;
   status: string;
+  status_reason: string | null;
   territory_id_snapshot: string | null;
   total_amount: number;
 };

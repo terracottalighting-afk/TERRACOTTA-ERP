@@ -16,9 +16,11 @@ import { ReportSettingsManager } from "./report-settings-manager";
 import { ExFactoryQaSettingsManager } from "./ex-factory-qa-settings-manager";
 import { DataExportSettingsManager } from "./data-export-settings-manager";
 import { OrderSettingsManager, type OrderStatusReasonSetting } from "./order-settings-manager";
+import { saveOrderStatusSettingsAction } from "./order-settings-actions";
 import { AddressSettingsManager } from "./address-settings-manager";
 import { saveAddressRegionSettingsAction } from "./address-settings-actions";
 import { configuredAddressCountries } from "@/lib/address-region-settings";
+import { configuredOrderStatusSettings, ORDER_STATUS_SETTING_KEY } from "@/lib/order-status-settings";
 import { getProductDataExportWorkspace } from "@/lib/product-data-export-workspace";
 import { configuredContainerStatusOptions, DEFAULT_CONTAINER_STATUSES } from "@/lib/purchasing";
 import { UNASSIGNED_INVENTORY_SETTING_KEY } from "@/lib/unassigned-inventory-policy";
@@ -44,7 +46,7 @@ export async function AdminDashboard({ addReportAction, addReportTypeAction, ass
   const finishProcessById = new Map((finishClassificationResult.data ?? []).map((row) => [row.id, row.finish_surface_process_id]));
   const { data: brandPricing, error: brandPricingError } = await untypedSupabase.from("brand_product_pricing_setting").select("brand_id, imap_multiplier, msrp_multiplier, non_stocking_multiplier");
   if (brandPricingError && !["42P01", "PGRST205"].includes(brandPricingError.code)) throw new Error(brandPricingError.message);
-  const [warehousesResult, deactivatedWarehousesResult, territoriesResult, brandsResult, suitesResult, stylesResult, categoriesResult, materialsResult, finishesResult, customerAccountTypesResult, customerBusinessTypesResult, customerStatusesResult, orderStatusReasonsResult, freightLevelsResult, freightLevelGroupsResult, freightCarriersResult, dropshipSettingsResult, unassignedInventorySettingsResult, primaryShowroomSettingsResult, purchasingTariffRateResult, purchasingCommitmentResult, purchasingContainerStatusesResult, reportMappingsResult, productSpecificationAttributesResult, mappingObjectSourcesResult, reportDefinitionsResult, reportSettingTypesResult, qaAreasResult, qaPointsResult] = await Promise.all([
+  const [warehousesResult, deactivatedWarehousesResult, territoriesResult, brandsResult, suitesResult, stylesResult, categoriesResult, materialsResult, finishesResult, customerAccountTypesResult, customerBusinessTypesResult, customerStatusesResult, orderStatusReasonsResult, orderStatusesResult, freightLevelsResult, freightLevelGroupsResult, freightCarriersResult, dropshipSettingsResult, unassignedInventorySettingsResult, primaryShowroomSettingsResult, purchasingTariffRateResult, purchasingCommitmentResult, purchasingContainerStatusesResult, reportMappingsResult, productSpecificationAttributesResult, mappingObjectSourcesResult, reportDefinitionsResult, reportSettingTypesResult, qaAreasResult, qaPointsResult] = await Promise.all([
     supabase.from("warehouse").select("id, warehouse_code, name, is_active").eq("is_active", true).order("name", { ascending: true }),
     supabase.from("warehouse").select("id, warehouse_code, name, is_active").eq("is_active", false).order("name", { ascending: true }),
     supabase.from("territory").select("id, territory_code, name, description, state_codes_json, status").order("name", { ascending: true }),
@@ -58,6 +60,7 @@ export async function AdminDashboard({ addReportAction, addReportTypeAction, ass
     supabase.from("customer_business_type").select("id, type_code, name, description, is_active").order("name", { ascending: true }),
     untypedSupabase.from("customer_status_setting").select("id, status_code, name, description, is_active").order("sort_order", { ascending: true }),
     untypedSupabase.from("order_status_reason_setting").select("id, order_status, reason_code, name, description, is_other, sort_order, is_active").order("order_status").order("sort_order").order("name"),
+    untypedSupabase.from("system_setting").select("setting_value").eq("setting_key", ORDER_STATUS_SETTING_KEY).maybeSingle(),
     untypedSupabase.from("freight_level").select("id, level_name, free_freight_allowance, freight_rate_percent, sort_order, is_active").order("sort_order", { ascending: true }).order("level_name", { ascending: true }),
     untypedSupabase.from("freight_level_customer_group").select("id, freight_level_id, account_type_id, primary_showroom_requirement"),
     untypedSupabase.from("freight_carrier").select("id, carrier_name, freight_type, contact_name, contact_email, website, is_active").order("carrier_name", { ascending: true }),
@@ -75,7 +78,7 @@ export async function AdminDashboard({ addReportAction, addReportTypeAction, ass
     untypedSupabase.from("factory_inspection_area_setting").select("id, area_name, sort_order, is_active").order("sort_order").order("area_name"),
     untypedSupabase.from("factory_inspection_point_setting").select("id, area_id, point_name, expected_result, sort_order, is_active").order("sort_order").order("point_name"),
   ]);
-  const failedResult = [warehousesResult, deactivatedWarehousesResult, territoriesResult, brandsResult, suitesResult, stylesResult, categoriesResult, materialsResult, finishesResult, customerAccountTypesResult, customerBusinessTypesResult, customerStatusesResult, orderStatusReasonsResult, freightLevelsResult, freightLevelGroupsResult, freightCarriersResult, dropshipSettingsResult, unassignedInventorySettingsResult, primaryShowroomSettingsResult, purchasingTariffRateResult, purchasingCommitmentResult, purchasingContainerStatusesResult, reportMappingsResult, productSpecificationAttributesResult].find((result) => result.error);
+  const failedResult = [warehousesResult, deactivatedWarehousesResult, territoriesResult, brandsResult, suitesResult, stylesResult, categoriesResult, materialsResult, finishesResult, customerAccountTypesResult, customerBusinessTypesResult, customerStatusesResult, orderStatusReasonsResult, orderStatusesResult, freightLevelsResult, freightLevelGroupsResult, freightCarriersResult, dropshipSettingsResult, unassignedInventorySettingsResult, primaryShowroomSettingsResult, purchasingTariffRateResult, purchasingCommitmentResult, purchasingContainerStatusesResult, reportMappingsResult, productSpecificationAttributesResult].find((result) => result.error);
   if (failedResult?.error) throw new Error(failedResult.error.message);
   if (unassignedInventorySettingsResult.error) throw new Error(unassignedInventorySettingsResult.error.message);
   const qaConfigurationError = [qaAreasResult.error, qaPointsResult.error].find((queryError) => queryError && !["42P01", "PGRST205"].includes(queryError.code));
@@ -115,7 +118,7 @@ export async function AdminDashboard({ addReportAction, addReportTypeAction, ass
       </article>
       <article className={activeTab === "territory" ? "data-section" : "data-section tab-panel-hidden"}><TerritoryDirectory territories={territories} /></article>
       <article className={activeTab === "customers" ? "data-section tab-panel--flush" : "data-section tab-panel-hidden"}><CustomerSettingsManager accountTypes={customerAccountTypesResult.data ?? []} businessTypes={customerBusinessTypesResult.data ?? []} countryCount={addressCountries.filter((country) => country.isActive).length} deactivateAction={deactivateCustomerSettingAction} error={error} saveAction={saveCustomerSettingAction} statuses={(customerStatusesResult.data ?? []).map((status) => ({ ...status, type_code: status.status_code }))} /><PrimaryShowroomSettingsManager error={error} periodMonths={Number.isInteger(primaryShowroomBacktrackPeriod) && primaryShowroomBacktrackPeriod > 0 ? primaryShowroomBacktrackPeriod : 12} saveAction={savePrimaryShowroomSettingsAction} /><AddressSettingsManager countries={addressCountries} error={error} saveAction={saveAddressRegionSettingsAction} /></article>
-      <article className={activeTab === "orders" ? "data-section tab-panel--flush" : "data-section tab-panel-hidden"}><OrderSettingsManager deactivateAction={deactivateOrderStatusReasonAction} error={error} reasons={(orderStatusReasonsResult.data ?? []) as OrderStatusReasonSetting[]} saveAction={saveOrderStatusReasonAction} /></article>
+      <article className={activeTab === "orders" ? "data-section tab-panel--flush" : "data-section tab-panel-hidden"}><OrderSettingsManager deactivateAction={deactivateOrderStatusReasonAction} error={error} reasons={(orderStatusReasonsResult.data ?? []) as OrderStatusReasonSetting[]} saveAction={saveOrderStatusReasonAction} saveStatusesAction={saveOrderStatusSettingsAction} statuses={configuredOrderStatusSettings(orderStatusesResult.data?.setting_value)} /></article>
       <article className={activeTab === "freight" ? "data-section tab-panel--flush" : "data-section tab-panel-hidden"}>
         <section className="tab-strip" aria-label="Freight settings">
           <Link aria-current={selectedFreightTab !== "carriers" ? "page" : undefined} href="/?module=admin&admin_tab=freight&freight_tab=levels">Freight Levels</Link>

@@ -4,11 +4,13 @@ export function OrdersOverviewControls({
   advanced,
   moduleKey,
   pageSize,
+  statusOptions,
   values
 }: {
   advanced: boolean;
   moduleKey: "orders" | "quotes";
   pageSize: number;
+  statusOptions: { code: string; label: string }[];
   values: {
     q: string;
     dateFrom: string;
@@ -53,7 +55,7 @@ export function OrdersOverviewControls({
           <label>SKU<input name="order_sku" placeholder="SKU" defaultValue={values.sku} /></label>
           <label>Territory<input name="order_territory" placeholder="Territory" defaultValue={values.territory} /></label>
           <label>Sales Rep<input name="order_rep" placeholder="Sales rep" defaultValue={values.rep} /></label>
-          <label>Status<select name="order_status" defaultValue={values.status}><option value="">All statuses</option><option value="open">Open</option><option value="closed">Closed</option><option value="cancelled">Cancelled</option><option value="deleted">Deleted</option></select></label>
+          <label>Status<select name="order_status" defaultValue={values.status}><option value="">All Statuses</option>{statusOptions.map((status) => <option key={status.code} value={status.code}>{status.label}</option>)}</select></label>
           <button className="secondary-action" type="submit">Apply Filters</button>
         </form>
       ) : null}

@@ -3,6 +3,7 @@ import { EmptyState, ModulePlaceholder, StatusBadge } from "@/components/ui";
 import { dateLabel, label, money, numberFormatter } from "@/lib/formatters";
 import { createSupabaseAdminClient, createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
 import { configuredAddressCountries } from "@/lib/address-region-settings";
+import { configuredOrderStatusSettings, ORDER_STATUS_SETTING_KEY } from "@/lib/order-status-settings";
 import type { OrderPartOption, OrderProductOption, OrderShipToOption } from "./order-entry-form";
 import type { OrderStatusReasonOption } from "./order-status-fields";
 import { EditOrderPage, type OrderEditSection } from "./edit-order-page";
@@ -226,16 +227,21 @@ export async function OrdersOverview({
     return <OrderDetailPage convertQuoteToOrderAction={convertQuoteToOrderAction} order={order} orderTab={orderTab} returnCustomerId={returnCustomerId} />;
   }
 
+  const orderStatusSettingsResult = await createSupabaseUntypedAdminClient().from("system_setting").select("setting_value").eq("setting_key", ORDER_STATUS_SETTING_KEY).maybeSingle();
+  if (orderStatusSettingsResult.error) throw new Error(orderStatusSettingsResult.error.message);
+  const orderStatusOptions = configuredOrderStatusSettings(orderStatusSettingsResult.data?.setting_value).filter((status) => status.isActive);
+  const selectedOrderStatus = orderStatus && orderStatusOptions.some((status) => status.code === orderStatus) ? orderStatus : "";
+
   let ordersQuery = supabase
     .from("sales_order")
     .select(
       "id, customer_account_id, sales_order_number, customer_po_number, customer_name_snapshot, order_date, created_at, order_source, order_type, status, shipping_readiness_status, credit_hold_status, sales_rep_id_snapshot, territory_id_snapshot, total_amount",
     );
-  if (orderStatus !== "deleted") ordersQuery = ordersQuery.neq("status", "deleted");
-  if (orderStatus)
+  if (selectedOrderStatus !== "deleted") ordersQuery = ordersQuery.neq("status", "deleted");
+  if (selectedOrderStatus)
     ordersQuery = ordersQuery.eq(
       "status",
-      orderStatus as "open" | "closed" | "deleted" | "draft" | "cancelled" | "shipped" | "partially_shipped" | "pending" | "hold" | "void",
+      selectedOrderStatus as "open" | "closed" | "deleted" | "draft" | "cancelled" | "shipped" | "partially_shipped" | "pending" | "hold" | "converted",
     );
   if (orderCustomer) ordersQuery = ordersQuery.eq("customer_account_id", orderCustomer);
   if (orderDateFrom) ordersQuery = ordersQuery.gte("order_date", orderDateFrom);
@@ -456,7 +462,7 @@ export async function OrdersOverview({
   const openOrderTotal = allOrders.reduce((sum, order) => sum + Number(order.total_amount ?? 0), 0);
   const readyOrderCount = allOrders.filter((order) => (orderShipping.get(order.id)?.readyToShip ?? 0) > 0).length;
   const orderFilterParams = [
-    orderStatus ? `order_status=${encodeURIComponent(orderStatus)}` : "",
+    selectedOrderStatus ? `order_status=${encodeURIComponent(selectedOrderStatus)}` : "",
     orderCustomer ? `order_customer=${encodeURIComponent(orderCustomer)}` : "",
     orderReady === "true" ? "order_ready=true" : "",
     orderBackorder === "true" ? "order_backorder=true" : "",
@@ -532,7 +538,7 @@ export async function OrdersOverview({
             <span className="orders-context-customer">{data?.[0]?.customer_name_snapshot}</span>
           ) : null}
           <h2>
-            {quoteMode ? "Quotes" : orderBackorder === "true" ? "Backordered Orders" : orderReady === "true" ? "Ready to Ship Orders" : orderStatus === "open" ? "Open Orders" : "Orders"}
+            {quoteMode ? "Quotes" : orderBackorder === "true" ? "Backordered Orders" : orderReady === "true" ? "Ready to Ship Orders" : selectedOrderStatus === "open" ? "Open Orders" : "Orders"}
           </h2>
         </div>
       </section>
@@ -541,6 +547,7 @@ export async function OrdersOverview({
         advanced={orderAdvanced === "true"}
         moduleKey={moduleKey}
         pageSize={pageSize}
+        statusOptions={orderStatusOptions.map(({ code, label: statusLabel }) => ({ code, label: statusLabel }))}
         values={{
           q: orderQuery ?? "",
           dateFrom: orderDateFrom ?? "",
@@ -549,7 +556,7 @@ export async function OrdersOverview({
           sku: orderSku ?? "",
           territory: orderTerritory ?? "",
           rep: orderRep ?? "",
-          status: orderStatus ?? "",
+          status: selectedOrderStatus ?? "",
         }}
       />
       <div className="table-wrap">

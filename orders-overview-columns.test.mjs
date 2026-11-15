@@ -9,17 +9,24 @@ test("orders show shipped quantity plus separate shipping and lifecycle statuses
   assert.match(source, /\{quoteMode \? <th>Source<\/th> : null\}/);
   assert.match(source, /\{quoteMode \? <th>Type<\/th> : null\}/);
   assert.match(source, /\{!orderCustomer \? <th>Customer<\/th> : null\}\s*<th>Amount<\/th>\s*<th>/);
-  assert.match(source, /<th>Ordered<\/th>\s*\{!quoteMode \? <th>Shipped<\/th> : null\}\s*<th>/);
+  assert.match(source, /<th>Ordered<\/th>\s*\{!quoteMode \? <th>Shipped<\/th> : null\}/);
   assert.doesNotMatch(source, /<th>Backorders<\/th>/);
   assert.doesNotMatch(source, /<th>Total<\/th>/);
-  assert.match(source, /<th>Shipping Status<\/th>\s*<th>Lifecycle Status<\/th>/);
+  assert.match(source, /\{!quoteMode \? <th>Shipping Status<\/th> : null\}\s*<th>Lifecycle Status<\/th>/);
   assert.match(source, /const shipped = lines\.reduce\(\(sum, line\) => sum \+ Number\(line\.quantity_shipped \?\? 0\), 0\)/);
   assert.match(source, /\{!quoteMode \? <td>\{numberFormatter\.format\(orderShipping\.get\(order\.id\)\?\.shipped \?\? 0\)\}<\/td> : null\}/);
-  assert.match(source, /const tableColumnCount = \(quoteMode \? 10 : 9\) \+ \(!orderCustomer \? 1 : 0\)/);
+  assert.match(source, /const tableColumnCount = \(quoteMode \? 8 : 9\) \+ \(!orderCustomer \? 1 : 0\)/);
   assert.match(source, /<td colSpan=\{tableColumnCount\}>/);
   assert.match(source, /code: "fully_shipped", label: "Fully Shipped"/);
   assert.match(source, /code: "partial_backordered", label: "Partial \/ Backordered"/);
   assert.match(source, /code: "ready_to_ship", label: "Ready to Ship"/);
+});
+
+test("quote lists use quote terminology and omit shipping-only columns", () => {
+  assert.match(source, /<th>\{quoteMode \? "Quote Number" : "Sales Order"\}<\/th>/);
+  assert.match(source, /\{!quoteMode \? \([\s\S]*<th>[\s\S]*Ready to Ship[\s\S]*<\/th>[\s\S]*\) : null\}/);
+  assert.match(source, /\{!quoteMode \? <th>Shipping Status<\/th> : null\}/);
+  assert.match(source, /\{!quoteMode \? <td>\{numberFormatter\.format\(orderShipping\.get\(order\.id\)\?\.readyToShip/);
 });
 
 test("advanced order search filters by the independently calculated shipping status", () => {

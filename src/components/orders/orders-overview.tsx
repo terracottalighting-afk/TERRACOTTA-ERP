@@ -484,7 +484,7 @@ export async function OrdersOverview({
   const pageOrders = sortedOrders.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const openOrderTotal = allOrders.reduce((sum, order) => sum + Number(order.total_amount ?? 0), 0);
   const readyOrderCount = allOrders.filter((order) => (orderShipping.get(order.id)?.readyToShip ?? 0) > 0).length;
-  const tableColumnCount = (quoteMode ? 10 : 9) + (!orderCustomer ? 1 : 0);
+  const tableColumnCount = (quoteMode ? 8 : 9) + (!orderCustomer ? 1 : 0);
   const orderFilterParams = [
     selectedOrderStatus ? `order_status=${encodeURIComponent(selectedOrderStatus)}` : "",
     selectedShippingStatus ? `order_shipping_status=${encodeURIComponent(selectedShippingStatus)}` : "",
@@ -594,7 +594,7 @@ export async function OrdersOverview({
         <table className="data-table">
           <thead>
             <tr>
-              <th>Sales Order</th>
+              <th>{quoteMode ? "Quote Number" : "Sales Order"}</th>
               <th>Customer PO</th>
               {!orderCustomer ? <th>Customer</th> : null}
               <th>Amount</th>
@@ -607,12 +607,14 @@ export async function OrdersOverview({
               {quoteMode ? <th>Type</th> : null}
               <th>Ordered</th>
               {!quoteMode ? <th>Shipped</th> : null}
-              <th>
-                <Link className="table-link" href={sortHref("ready_to_ship")}>
-                  Ready to Ship {activeSort === "ready_to_ship" ? (activeDirection === "asc" ? "↑" : "↓") : "↕"}
-                </Link>
-              </th>
-              <th>Shipping Status</th>
+              {!quoteMode ? (
+                <th>
+                  <Link className="table-link" href={sortHref("ready_to_ship")}>
+                    Ready to Ship {activeSort === "ready_to_ship" ? (activeDirection === "asc" ? "↑" : "↓") : "↕"}
+                  </Link>
+                </th>
+              ) : null}
+              {!quoteMode ? <th>Shipping Status</th> : null}
               <th>Lifecycle Status</th>
             </tr>
           </thead>
@@ -632,20 +634,22 @@ export async function OrdersOverview({
                 {quoteMode ? <td>{label(order.order_type)}</td> : null}
                 <td>{numberFormatter.format(orderShipping.get(order.id)?.ordered ?? 0)}</td>
                 {!quoteMode ? <td>{numberFormatter.format(orderShipping.get(order.id)?.shipped ?? 0)}</td> : null}
-                <td>{numberFormatter.format(orderShipping.get(order.id)?.readyToShip ?? 0)}</td>
-                <td>
-                  <StatusBadge
-                    {...shippingStatus(
-                      {
-                        backorders: orderShipping.get(order.id)?.backorders ?? 0,
-                        readyToShip: orderShipping.get(order.id)?.readyToShip ?? 0,
-                        required: orderShipping.get(order.id)?.required ?? 0,
-                        shipped: orderShipping.get(order.id)?.shipped ?? 0,
-                      },
-                      shippingInProgressOrderIds.has(order.id),
-                    )}
-                  />
-                </td>
+                {!quoteMode ? <td>{numberFormatter.format(orderShipping.get(order.id)?.readyToShip ?? 0)}</td> : null}
+                {!quoteMode ? (
+                  <td>
+                    <StatusBadge
+                      {...shippingStatus(
+                        {
+                          backorders: orderShipping.get(order.id)?.backorders ?? 0,
+                          readyToShip: orderShipping.get(order.id)?.readyToShip ?? 0,
+                          required: orderShipping.get(order.id)?.required ?? 0,
+                          shipped: orderShipping.get(order.id)?.shipped ?? 0,
+                        },
+                        shippingInProgressOrderIds.has(order.id),
+                      )}
+                    />
+                  </td>
+                ) : null}
                 <td>
                   <StatusBadge {...orderLifecycleStatus(order.status)} />
                 </td>

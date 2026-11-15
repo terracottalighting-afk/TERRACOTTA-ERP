@@ -192,6 +192,11 @@ export async function ShippingDashboardPage({
         String(right.order?.created_at),
       ),
     );
+  const activeTabLabel = activeTab === "backorders"
+    ? "Backorders"
+    : activeTab === "shipped"
+      ? "Shipped Orders"
+      : "Ready to Ship";
 
   return (
     <section className="dashboard-panel">
@@ -205,21 +210,25 @@ export async function ShippingDashboardPage({
           aria-current={activeTab === "ready" ? "page" : undefined}
           href="/?module=shipping&shipping_tab=ready"
         >
-          Ready to Ship
+          <span>Ready to Ship</span>
+          <strong>{numberFormatter.format(queueRows.length)}</strong>
         </Link>
         <Link
           aria-current={activeTab === "backorders" ? "page" : undefined}
           href="/?module=shipping&shipping_tab=backorders"
         >
-          Backorders
+          <span>Backorders</span>
+          <strong>{numberFormatter.format(backorderRows.length)}</strong>
         </Link>
         <Link
           aria-current={activeTab === "shipped" ? "page" : undefined}
           href="/?module=shipping&shipping_tab=shipped"
         >
-          Shipped Orders
+          <span>Shipped Orders</span>
+          <strong>{numberFormatter.format((shippedOrders ?? []).length)}</strong>
         </Link>
       </nav>
+      <h2 className="shipping-list-title">{activeTabLabel}</h2>
       {activeTab === "ready" ? (
         <>
           <div className="table-wrap">

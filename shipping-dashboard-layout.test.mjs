@@ -11,7 +11,8 @@ test("shipping uses one outer dashboard heading and box tabs", () => {
   assert.doesNotMatch(page, /<h2>Shipping Dashboard<\/h2>/);
   assert.doesNotMatch(page, /Warehouse Shipping/);
   assert.match(page, /className="shipping-dashboard-box-tabs"/);
-  assert.match(page, />\s*Ready to Ship\s*<\/Link>/);
-  assert.match(page, />\s*Backorders\s*<\/Link>/);
-  assert.match(page, />\s*Shipped Orders\s*<\/Link>/);
+  assert.match(page, /<span>Ready to Ship<\/span>\s*<strong>\{numberFormatter\.format\(queueRows\.length\)\}<\/strong>/);
+  assert.match(page, /<span>Backorders<\/span>\s*<strong>\{numberFormatter\.format\(backorderRows\.length\)\}<\/strong>/);
+  assert.match(page, /<span>Shipped Orders<\/span>\s*<strong>\{numberFormatter\.format\(\(shippedOrders \?\? \[\]\)\.length\)\}<\/strong>/);
+  assert.match(page, /<h2 className="shipping-list-title">\{activeTabLabel\}<\/h2>/);
 });

@@ -7,6 +7,9 @@ export type BackorderLine = {
   customerPo: string;
   salesOrderNumber: string;
   orderDate: string;
+  customerName?: string;
+  lifecycleStatus?: string;
+  orderAmount?: number;
   quantityOrdered: number;
   quantityShipped: number;
   quantityCancelled: number;
@@ -20,13 +23,32 @@ export type BackorderProduct = {
   productName: string;
   totalBackordered: number;
   eta: string | null;
+  inHand: number;
+  incoming: number;
   oldestOrderDate: string;
-  customerPos: { orderId: string; customerPo: string; salesOrderNumber: string; quantity: number }[];
+  customerPos: {
+    customerName: string;
+    lifecycleStatus: string;
+    orderAmount: number;
+    orderDate: string;
+    orderId: string;
+    customerPo: string;
+    salesOrderNumber: string;
+    quantity: number;
+  }[];
 };
 
 export function buildBackorderedItems(
   lines: BackorderLine[],
-  stockByProduct: Map<string, { sellable: number; eta: string | null }>,
+  stockByProduct: Map<
+    string,
+    {
+      eta: string | null;
+      inHand?: number;
+      incoming?: number;
+      sellable: number;
+    }
+  >,
 ): BackorderProduct[] {
   const groups = new Map<string, BackorderLine[]>();
   for (const line of lines) {
@@ -54,11 +76,21 @@ export function buildBackorderedItems(
       if (!oldestOrderDate) oldestOrderDate = line.orderDate;
       const existing = byOrder.get(line.orderId);
       if (existing) existing.quantity += backordered;
-      else byOrder.set(line.orderId, { orderId: line.orderId, customerPo: line.customerPo, salesOrderNumber: line.salesOrderNumber, quantity: backordered });
+      else byOrder.set(line.orderId, {
+        customerName: line.customerName ?? "Not set",
+        lifecycleStatus: line.lifecycleStatus ?? "open",
+        orderAmount: line.orderAmount ?? 0,
+        orderDate: line.orderDate,
+        orderId: line.orderId,
+        customerPo: line.customerPo,
+        salesOrderNumber: line.salesOrderNumber,
+        quantity: backordered,
+      });
     }
     if (!totalBackordered) continue;
     products.push({ productId, sku: group[0].sku, productName: group[0].productName, totalBackordered,
-      eta: stock?.eta ?? null, oldestOrderDate, customerPos: [...byOrder.values()] });
+      eta: stock?.eta ?? null, inHand: stock?.inHand ?? 0, incoming: stock?.incoming ?? 0,
+      oldestOrderDate, customerPos: [...byOrder.values()] });
   }
   return products.sort((a, b) => a.oldestOrderDate.localeCompare(b.oldestOrderDate) || a.sku.localeCompare(b.sku));
 }

@@ -31,3 +31,24 @@ test("fully covered orders and cancelled or shipped pieces do not appear", () =>
   ], new Map([["A", { sellable: 3, eta: null }]]));
   assert.deepEqual(rows, []);
 });
+
+test("backorder order rows retain customer, amount, date, and lifecycle details", () => {
+  const rows = buildBackorderedItems([
+    line("detail", "A", "2026-03-04", 5, {
+      customerName: "Customer A",
+      lifecycleStatus: "partial_closed",
+      orderAmount: 725.5,
+    }),
+  ], new Map([["A", { sellable: 2, eta: null }]]));
+
+  assert.deepEqual(rows[0].customerPos[0], {
+    customerName: "Customer A",
+    customerPo: "PO-detail",
+    lifecycleStatus: "partial_closed",
+    orderAmount: 725.5,
+    orderDate: "2026-03-04",
+    orderId: "detail",
+    quantity: 3,
+    salesOrderNumber: "SO-detail",
+  });
+});

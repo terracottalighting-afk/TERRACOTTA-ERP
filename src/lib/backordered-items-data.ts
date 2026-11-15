@@ -2,7 +2,16 @@ import "server-only";
 import { buildBackorderedItems, type BackorderLine } from "@/lib/backordered-items";
 import { createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
 
-type Order = { id: string; customer_account_id: string; customer_po_number: string; sales_order_number: string; order_date: string };
+type Order = {
+  id: string;
+  customer_account_id: string;
+  customer_name_snapshot: string;
+  customer_po_number: string;
+  sales_order_number: string;
+  order_date: string;
+  status: string;
+  total_amount: number | string | null;
+};
 type Line = { id: string; sales_order_id: string; product_id: string; product_sku_snapshot: string; product_name_snapshot: string;
   quantity_ordered: number | string; quantity_shipped: number | string; quantity_cancelled: number | string; quantity_cleared: number | string };
 
@@ -26,7 +35,7 @@ export async function getBackorderedItems(customerId?: string) {
   const db = createSupabaseUntypedAdminClient();
   const orders = await allRows<Order>((from, to) => {
     let query = db.from("sales_order")
-      .select("id,customer_account_id,customer_po_number,sales_order_number,order_date")
+      .select("id,customer_account_id,customer_name_snapshot,customer_po_number,sales_order_number,order_date,status,total_amount")
       .in("status", ["open", "partially_shipped"]);
     if (customerId) query = query.eq("customer_account_id", customerId);
     return query.order("id").range(from, to);
@@ -70,17 +79,20 @@ export async function getBackorderedItems(customerId?: string) {
     }
   }
 
-  const stockByProduct = new Map<string, { sellable: number; eta: string | null }>();
+  const stockByProduct = new Map<
+    string,
+    { sellable: number; eta: string | null; inHand: number; incoming: number }
+  >();
   for (const ids of batches(productIds)) {
     const [productsResult, balances, etaResult] = await Promise.all([
       db.from("product").select("id,no_box_needed").in("id", ids),
       allRows<{ product_id: string; product_packing_box_id: string | null; quantity_available: number | string }>((from, to) => db.from("inventory_balance")
         .select("id,product_id,product_packing_box_id,quantity_available")
         .in("product_id", ids).eq("inventory_condition", "regular").order("id").range(from, to)),
-      db.from("inventory_sku_summary").select("product_id,next_incoming_eta").in("product_id", ids),
+      db.from("inventory_sku_summary").select("product_id,next_incoming_eta,total_quantity_on_hand,incoming_quantity").in("product_id", ids),
     ]);
     if (productsResult.error || etaResult.error) throw new Error(productsResult.error?.message ?? etaResult.error!.message);
-    const etaByProduct = new Map((etaResult.data ?? []).map((row) => [row.product_id, row.next_incoming_eta]));
+    const summaryByProduct = new Map((etaResult.data ?? []).map((row) => [row.product_id, row]));
     const balancesByProduct = new Map<string, Map<string, number>>();
     for (const balance of balances) {
       const byBox = balancesByProduct.get(balance.product_id) ?? new Map<string, number>();
@@ -93,7 +105,13 @@ export async function getBackorderedItems(customerId?: string) {
       const required = requiredBoxesByProduct.get(product.id) ?? [];
       const sellable = product.no_box_needed ? byBox?.get("unboxed") ?? 0
         : required.length ? Math.min(...required.map((id) => byBox?.get(id) ?? 0)) : 0;
-      stockByProduct.set(product.id, { sellable, eta: etaByProduct.get(product.id) ?? null });
+      const summary = summaryByProduct.get(product.id);
+      stockByProduct.set(product.id, {
+        sellable,
+        eta: summary?.next_incoming_eta ?? null,
+        inHand: Number(summary?.total_quantity_on_hand ?? 0),
+        incoming: Number(summary?.incoming_quantity ?? 0),
+      });
     }
   }
 
@@ -102,6 +120,8 @@ export async function getBackorderedItems(customerId?: string) {
     return { id: line.id, productId: line.product_id, sku: line.product_sku_snapshot,
       productName: line.product_name_snapshot, orderId: order.id, customerPo: order.customer_po_number,
       salesOrderNumber: order.sales_order_number, orderDate: order.order_date,
+      customerName: order.customer_name_snapshot, lifecycleStatus: order.status,
+      orderAmount: Number(order.total_amount ?? 0),
       quantityOrdered: Number(line.quantity_ordered), quantityShipped: Number(line.quantity_shipped),
       quantityCancelled: Number(line.quantity_cancelled), quantityCleared: Number(line.quantity_cleared),
       reservedOnHand: (() => {

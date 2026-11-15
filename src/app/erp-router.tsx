@@ -13445,6 +13445,64 @@ async function getCustomerDashboard(customerId: string) {
   const customer = customerResult.data as CustomerAccount;
   const customerBackorders = await getBackorderedItems(customerId);
   const backorderedOrderCount = new Set(customerBackorders.flatMap((item) => item.customerPos.map((po) => po.orderId))).size;
+  const customerBackorderOrderMap = new Map<
+    string,
+    {
+      backorderedQuantity: number;
+      customerName: string;
+      customerPo: string;
+      lifecycleStatus: string;
+      lines: {
+        backorderedQuantity: number;
+        eta: string | null;
+        inHand: number;
+        incoming: number;
+        productId: string;
+        productName: string;
+        sku: string;
+      }[];
+      orderAmount: number;
+      orderDate: string;
+      orderId: string;
+      salesOrderNumber: string;
+    }
+  >();
+  for (const product of customerBackorders) {
+    for (const order of product.customerPos) {
+      const group = customerBackorderOrderMap.get(order.orderId) ?? {
+        backorderedQuantity: 0,
+        customerName: order.customerName,
+        customerPo: order.customerPo,
+        lifecycleStatus: order.lifecycleStatus,
+        lines: [],
+        orderAmount: order.orderAmount,
+        orderDate: order.orderDate,
+        orderId: order.orderId,
+        salesOrderNumber: order.salesOrderNumber,
+      };
+      group.backorderedQuantity += order.quantity;
+      group.lines.push({
+        backorderedQuantity: order.quantity,
+        eta: product.eta,
+        inHand: product.inHand,
+        incoming: product.incoming,
+        productId: product.productId,
+        productName: product.productName,
+        sku: product.sku,
+      });
+      customerBackorderOrderMap.set(order.orderId, group);
+    }
+  }
+  const customerBackorderOrders = [...customerBackorderOrderMap.values()]
+    .map((group) => ({
+      ...group,
+      lines: group.lines.sort((left, right) => left.sku.localeCompare(right.sku)),
+    }))
+    .sort(
+      (left, right) =>
+        left.orderDate.localeCompare(right.orderDate) ||
+        left.salesOrderNumber.localeCompare(right.salesOrderNumber),
+    );
   const customerRgas = (rgasResult.data ?? []) as Rga[];
   const customerRgaIds = customerRgas.map((rga) => rga.id);
   const { data: replacementLinks } = customerRgaIds.length ? await supabase.from("rga_replacement_order").select("rga_id, sales_order_id").in("rga_id", customerRgaIds) : { data: [] };
@@ -13797,6 +13855,7 @@ async function getCustomerDashboard(customerId: string) {
     ).length,
     backorderedOrderCount,
     backorderedSkuCount: customerBackorders.length,
+    customerBackorderOrders,
     packingLists: (packingListsResult.data ?? []).map((packingList) => ({
       ...packingList,
       carrier: packingList.freight_shipment_id
@@ -18381,11 +18440,13 @@ export async function ErpRouter({
     { key: "rga", label: "RGA" },
     { key: "attachments", label: "Attachments" },
   ];
-  const selectedCustomerTab = params.tab === "performance" ? "overview" : customerDashboardTabs.some(
-    (tab) => tab.key === params.tab,
-  )
-    ? params.tab
-    : "overview";
+  const selectedCustomerTab = params.tab === "performance"
+    ? "overview"
+    : params.tab === "backorders"
+      ? "backorders"
+      : customerDashboardTabs.some((tab) => tab.key === params.tab)
+        ? params.tab
+        : "overview";
   const selectedOverviewSection = params.tab === "performance"
     ? "performance"
     : params.overview_section === "contacts" || params.overview_section === "sales-rep" || params.overview_section === "freight" || params.overview_section === "performance"
@@ -19490,10 +19551,18 @@ export async function ErpRouter({
                       </Link>
                     </div>
                   </div>
-                  <Metric
-                    labelText="Backorders / Items"
-                    value={`${numberFormatter.format(dashboard.backorderedOrderCount)} / ${numberFormatter.format(dashboard.backorderedSkuCount)}`}
-                  />
+                  <Link
+                    aria-current={
+                      selectedCustomerTab === "backorders" ? "page" : undefined
+                    }
+                    className="metric metric--link"
+                    href={`/?customer=${dashboard.customer.id}&tab=backorders`}
+                  >
+                    <span>Backorders</span>
+                    <strong>
+                      {numberFormatter.format(dashboard.backorderedOrderCount)}
+                    </strong>
+                  </Link>
                   <Metric
                     labelText="Order Total of Last 30 Days"
                     value={money(ordersLast30DaysTotal)}
@@ -19554,6 +19623,147 @@ export async function ErpRouter({
                 ) : null}
 
                 <section className="section-stack">
+                  <article
+                    className={
+                      selectedCustomerTab === "backorders"
+                        ? "data-section"
+                        : "data-section tab-panel-hidden"
+                    }
+                    id="backorders"
+                  >
+                    <div className="section-title">
+                      <h3>Backorders</h3>
+                      <span>
+                        {numberFormatter.format(
+                          dashboard.customerBackorderOrders.length,
+                        )}
+                      </span>
+                    </div>
+                    {dashboard.customerBackorderOrders.length ? (
+                      <div className="backorder-order-list">
+                        <div
+                          className="backorder-order-header"
+                          aria-hidden="true"
+                        >
+                          <span />
+                          <span>Order Number</span>
+                          <span>Customer</span>
+                          <span>PO Number</span>
+                          <span>Order Amount</span>
+                          <span>Order Date</span>
+                          <span>Backordered Items</span>
+                          <span>Lifecycle Status</span>
+                        </div>
+                        {dashboard.customerBackorderOrders.map(
+                          (group, index) => (
+                            <details
+                              className="backorder-order-group"
+                              key={group.orderId}
+                              open={index === 0}
+                            >
+                              <summary className="backorder-order-summary">
+                                <span
+                                  className="backorder-toggle"
+                                  aria-hidden="true"
+                                />
+                                <Link
+                                  className="table-link"
+                                  href={`/?module=orders&order=${group.orderId}`}
+                                >
+                                  {group.salesOrderNumber}
+                                </Link>
+                                <span>{group.customerName}</span>
+                                <span>{group.customerPo}</span>
+                                <span>{money(group.orderAmount)}</span>
+                                <span>{dateLabel(group.orderDate)}</span>
+                                <strong>
+                                  {numberFormatter.format(
+                                    group.backorderedQuantity,
+                                  )}
+                                </strong>
+                                <StatusBadge
+                                  tone={
+                                    ["closed", "partial_closed"].includes(
+                                      group.lifecycleStatus,
+                                    )
+                                      ? "good"
+                                      : ["pending", "hold"].includes(
+                                            group.lifecycleStatus,
+                                          )
+                                        ? "warn"
+                                        : "primary"
+                                  }
+                                  value={group.lifecycleStatus}
+                                />
+                              </summary>
+                              <div className="backorder-items-panel">
+                                <div className="table-wrap">
+                                  <table className="data-table backorder-items-table">
+                                    <thead>
+                                      <tr>
+                                        <th>SKU</th>
+                                        <th>Item</th>
+                                        <th>Backordered</th>
+                                        <th>In Hand</th>
+                                        <th>Incoming</th>
+                                        <th>ETA</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {group.lines.map((line) => (
+                                        <tr key={line.productId}>
+                                          <td>{line.sku}</td>
+                                          <td>{line.productName}</td>
+                                          <td>
+                                            <strong>
+                                              {numberFormatter.format(
+                                                line.backorderedQuantity,
+                                              )}
+                                            </strong>
+                                          </td>
+                                          <td>
+                                            {numberFormatter.format(line.inHand)}
+                                          </td>
+                                          <td>
+                                            {numberFormatter.format(line.incoming)}
+                                          </td>
+                                          <td>{dateLabel(line.eta)}</td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </div>
+                            </details>
+                          ),
+                        )}
+                      </div>
+                    ) : (
+                      <EmptyState text="No current backorders for this customer." />
+                    )}
+                    <p className="open-order-summary">
+                      Backordered orders:{" "}
+                      <strong>
+                        {numberFormatter.format(
+                          dashboard.customerBackorderOrders.length,
+                        )}
+                      </strong>{" "}
+                      | Backordered SKUs:{" "}
+                      <strong>
+                        {numberFormatter.format(dashboard.backorderedSkuCount)}
+                      </strong>{" "}
+                      | Total backordered quantity:{" "}
+                      <strong>
+                        {numberFormatter.format(
+                          dashboard.customerBackorderOrders.reduce(
+                            (sum, group) =>
+                              sum + group.backorderedQuantity,
+                            0,
+                          ),
+                        )}
+                      </strong>
+                    </p>
+                  </article>
                   <article
                     className={
                       selectedCustomerTab === "overview" && selectedOverviewSection === "profile"

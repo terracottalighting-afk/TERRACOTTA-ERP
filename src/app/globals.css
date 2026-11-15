@@ -227,6 +227,13 @@ input {
   line-height: 1.2;
 }
 
+.workspace-header-context {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  margin: 5px 0 0;
+}
+
 .eyebrow {
   color: var(--accent);
   display: block;

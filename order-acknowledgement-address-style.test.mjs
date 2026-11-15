@@ -38,5 +38,7 @@ test("order acknowledgement workspace header links to the customer dashboard", (
   assert.match(router, /eyebrow: orderAcknowledgement\?\.customer_name_snapshot \?\? "Customer"/);
   assert.match(router, /eyebrowHref: orderAcknowledgement[\s\S]*?`\/\?customer=\$\{orderAcknowledgement\.customer_account_id\}`/);
   assert.match(router, /title: "Order Acknowledgement"/);
+  assert.match(router, /context: orderAcknowledgement\?\.sales_order_number/);
+  assert.match(router, /workspaceHeader\.context \? <p className="workspace-header-context">\{workspaceHeader\.context\}<\/p> : null/);
   assert.match(router, /<OrderAcknowledgementPage\s+order=\{orderAcknowledgement\}/);
 });

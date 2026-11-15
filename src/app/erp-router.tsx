@@ -18582,13 +18582,14 @@ export async function ErpRouter({
     "view-contact": "Contact",
     "view-location": "Location",
   };
-  const workspaceHeader: { eyebrow: string; eyebrowHref?: string; title: string } =
+  const workspaceHeader: { context?: string; eyebrow: string; eyebrowHref?: string; title: string } =
     activeModule === "order-acknowledgement"
       ? {
           eyebrow: orderAcknowledgement?.customer_name_snapshot ?? "Customer",
           eyebrowHref: orderAcknowledgement
             ? `/?customer=${orderAcknowledgement.customer_account_id}`
             : undefined,
+          context: orderAcknowledgement?.sales_order_number,
           title: "Order Acknowledgement",
         }
       : activeModule === "edit-product-profile"
@@ -18942,6 +18943,7 @@ export async function ErpRouter({
               <span className="eyebrow">{workspaceHeader.eyebrow}</span>
             ) : null}
             <h1>{workspaceHeader.title}</h1>
+            {workspaceHeader.context ? <p className="workspace-header-context">{workspaceHeader.context}</p> : null}
           </div>
         </header> : null}
 

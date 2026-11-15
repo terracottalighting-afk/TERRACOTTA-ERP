@@ -13568,11 +13568,8 @@ async function getCustomerDashboard(customerId: string) {
 
   const twelveMonthsAgo = new Date();
   twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
-  const thirtyDaysAgo = new Date();
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-  const thirtyDayCutoff = thirtyDaysAgo.toISOString().slice(0, 10);
+  let ordersLast12MonthsCount = 0;
   let ordersLast12MonthsTotal = 0;
-  let ordersLast30DaysTotal = 0;
   for (let offset = 0; ; offset += 1000) {
     const { data: orderPage, error: orderPageError } = await supabase
       .from("sales_order")
@@ -13589,10 +13586,8 @@ async function getCustomerDashboard(customerId: string) {
     for (const order of orderPage ?? []) {
       if (order.order_type === "quote") continue;
       const amount = Number(order.total_amount ?? 0);
+      ordersLast12MonthsCount += 1;
       ordersLast12MonthsTotal += amount;
-      if (order.order_date >= thirtyDayCutoff) {
-        ordersLast30DaysTotal += amount;
-      }
     }
     if ((orderPage ?? []).length < 1000) break;
   }
@@ -13802,6 +13797,10 @@ async function getCustomerDashboard(customerId: string) {
         { id: order.id, sales_order_number: order.sales_order_number },
       ]),
   );
+  const lastOrderDate = (ordersResult.data ?? []).find(
+    (order) =>
+      order.order_type !== "quote" && order.status !== "deleted",
+  )?.order_date ?? null;
 
   return {
     billing: billingResult.data as BillingProfile | null,
@@ -13844,7 +13843,8 @@ async function getCustomerDashboard(customerId: string) {
       },
     })) as SalesOrder[],
     orderSearchSkus: Object.fromEntries(orderSearchSkus),
-    ordersLast30DaysTotal,
+    lastOrderDate,
+    ordersLast12MonthsCount,
     ordersLast12MonthsTotal,
     readyToShipOrderCount: (ordersResult.data ?? []).filter(
       (order) =>
@@ -18389,7 +18389,6 @@ export async function ErpRouter({
     dashboard?.orders.filter(
       (order) => !["closed", "cancelled", "void", "deleted"].includes(order.status),
     ) ?? [];
-  const ordersLast30DaysTotal = dashboard?.ordersLast30DaysTotal ?? 0;
   const today = new Date().toISOString().slice(0, 10);
   const openInvoices = [...(dashboard?.invoices ?? [])]
     .filter(
@@ -19531,6 +19530,25 @@ export async function ErpRouter({
                 </section>
 
                 <section className="metric-grid customer-metric-grid">
+                  <div className="metric order-summary-metric">
+                    <span>Order Summary of Last 12 Months</span>
+                    <div className="order-summary-metric-values">
+                      <div>
+                        <small>Total Orders</small>
+                        <strong>
+                          {numberFormatter.format(
+                            dashboard.ordersLast12MonthsCount,
+                          )}
+                        </strong>
+                      </div>
+                      <div>
+                        <small>Total Amount</small>
+                        <strong>
+                          {money(dashboard.ordersLast12MonthsTotal)}
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
                   <div className="metric">
                     <span>Open / Ready to Ship Orders</span>
                     <div className="metric-value-links">
@@ -19568,8 +19586,8 @@ export async function ErpRouter({
                     </strong>
                   </Link>
                   <Metric
-                    labelText="Order Total of Last 30 Days"
-                    value={money(ordersLast30DaysTotal)}
+                    labelText="Date of the Last Order"
+                    value={dateLabel(dashboard.lastOrderDate)}
                   />
                   <Link
                     aria-current={
@@ -19585,7 +19603,7 @@ export async function ErpRouter({
                   </Link>
                   <Metric labelText="Open Balance" value={money(openBalance)} />
                   <div className="metric">
-                    <span>Un-invoiced Packing Lists</span>
+                    <span>Pending for Invoicing</span>
                     <Link
                       className="metric-link"
                       href={`/?customer=${dashboard.customer.id}&tab=shipments&packing_invoice_status=not_invoiced`}

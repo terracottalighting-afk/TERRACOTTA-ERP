@@ -31,3 +31,14 @@ test("customer dashboard open invoice metric opens an oldest-first list and flag
   assert.match(router, /className=\{\s*isPastDue[\s\S]*open-invoice-row--overdue/);
   assert.match(router, /<h3>Open Invoices<\/h3>/);
 });
+
+test("customer dashboard metrics show the 12-month summary, last order date, and pending invoicing", () => {
+  assert.match(router, /<span>Order Summary of Last 12 Months<\/span>/);
+  assert.match(router, /dashboard\.ordersLast12MonthsCount/);
+  assert.match(router, /dashboard\.ordersLast12MonthsTotal/);
+  assert.match(router, /labelText="Date of the Last Order"/);
+  assert.match(router, /dateLabel\(dashboard\.lastOrderDate\)/);
+  assert.match(router, /<span>Pending for Invoicing<\/span>/);
+  assert.doesNotMatch(router, /Order Total of Last 30 Days/);
+  assert.doesNotMatch(router, /Un-invoiced Packing Lists/);
+});

@@ -2101,6 +2101,28 @@ input {
   color: #b42318;
 }
 
+.order-summary-metric-values {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.order-summary-metric-values > div {
+  display: grid;
+  gap: 2px;
+}
+
+.order-summary-metric-values small {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.order-summary-metric-values strong {
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
 .metric-card .stock-unassigned-count {
   background: #fff4dc;
   border: 1px solid #edc983;

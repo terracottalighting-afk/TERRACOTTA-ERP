@@ -122,15 +122,15 @@ export async function OrderAcknowledgementPage({
           <dl>
             <div>
               <dt>Order No.</dt>
-              <dd>{order.sales_order_number}</dd>
+              <dd className="order-acknowledgement-header-value">{order.sales_order_number}</dd>
             </div>
             <div>
               <dt>Order Date</dt>
-              <dd>{dateLabel(order.order_date)}</dd>
+              <dd className="order-acknowledgement-header-value">{dateLabel(order.order_date)}</dd>
             </div>
             <div>
               <dt>Customer PO</dt>
-              <dd>{order.customer_po_number ?? "Not provided"}</dd>
+              <dd className="order-acknowledgement-header-value">{order.customer_po_number ?? "Not provided"}</dd>
             </div>
             {hasShippedItems ? (
               <div>

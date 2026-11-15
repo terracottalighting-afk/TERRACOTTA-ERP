@@ -2,7 +2,7 @@ import type { AddressCountry } from "@/lib/address-region-settings";
 
 export function AddressSettingsManager({ countries, error, saveAction }: { countries: AddressCountry[]; error?: string; saveAction: (formData: FormData) => Promise<void> }) {
   return (
-    <section className="section-stack">
+    <section className="section-stack" id="country-settings">
       <div className="section-title"><div><h3>Countries and States / Provinces</h3><p>These options are used by shipping and billing address forms.</p></div></div>
       {error ? <p className="form-error">{decodeURIComponent(error)}</p> : null}
       <form action={saveAction} className="form-stack">

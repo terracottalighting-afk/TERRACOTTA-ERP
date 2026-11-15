@@ -4647,6 +4647,10 @@ dd {
   box-shadow: inset 0 -3px 0 var(--accent);
 }
 
+.product-settings-tab--link {
+  text-decoration: none;
+}
+
 .product-settings-title .fieldset-note {
   margin: 4px 0 0;
 }

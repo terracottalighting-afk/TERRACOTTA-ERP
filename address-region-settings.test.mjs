@@ -14,9 +14,12 @@ test("address settings default to US, Canada, and Mexico region lists", () => {
 test("order address editing uses admin countries and dependent regions", () => {
   const editor = readFileSync(new URL("src/components/orders/edit-order-addresses.tsx", import.meta.url), "utf8");
   const dashboard = readFileSync(new URL("src/components/admin/admin-dashboard.tsx", import.meta.url), "utf8");
+  const customerSettings = readFileSync(new URL("src/components/admin/customer-settings-manager.tsx", import.meta.url), "utf8");
   const router = readFileSync(new URL("src/app/erp-router.tsx", import.meta.url), "utf8");
   assert.match(editor, /name=\{fieldName\("country_code"\)\}/);
   assert.match(editor, /selectedCountry\.regions\.map/);
   assert.match(dashboard, /AddressSettingsManager/);
+  assert.match(customerSettings, /href="#country-settings"/);
+  assert.match(customerSettings, /<span>Countries<\/span><strong>\{countryCount\}<\/strong>/);
   assert.match(router, /resolveOrderAddressCountry/);
 });

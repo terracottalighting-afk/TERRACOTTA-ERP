@@ -84,6 +84,7 @@ export async function AdminDashboard({ addReportAction, addReportTypeAction, ass
     ? await untypedSupabase.from("system_setting").select("setting_value").eq("setting_key", "shipping_address_regions").maybeSingle()
     : { data: null, error: null };
   if (addressSettingsResult.error) throw new Error(addressSettingsResult.error.message);
+  const addressCountries = configuredAddressCountries(addressSettingsResult.data?.setting_value);
 
   const warehouses = warehousesResult.data ?? [];
   const deactivatedWarehouses = deactivatedWarehousesResult.data ?? [];
@@ -113,7 +114,7 @@ export async function AdminDashboard({ addReportAction, addReportTypeAction, ass
         <WarehouseDirectory deactivateAction={deactivateWarehousesAction} deactivatedWarehouses={deactivatedWarehouses} warehouses={warehouses} />
       </article>
       <article className={activeTab === "territory" ? "data-section" : "data-section tab-panel-hidden"}><TerritoryDirectory territories={territories} /></article>
-      <article className={activeTab === "customers" ? "data-section tab-panel--flush" : "data-section tab-panel-hidden"}><CustomerSettingsManager accountTypes={customerAccountTypesResult.data ?? []} businessTypes={customerBusinessTypesResult.data ?? []} deactivateAction={deactivateCustomerSettingAction} error={error} saveAction={saveCustomerSettingAction} statuses={(customerStatusesResult.data ?? []).map((status) => ({ ...status, type_code: status.status_code }))} /><PrimaryShowroomSettingsManager error={error} periodMonths={Number.isInteger(primaryShowroomBacktrackPeriod) && primaryShowroomBacktrackPeriod > 0 ? primaryShowroomBacktrackPeriod : 12} saveAction={savePrimaryShowroomSettingsAction} /><AddressSettingsManager countries={configuredAddressCountries(addressSettingsResult.data?.setting_value)} error={error} saveAction={saveAddressRegionSettingsAction} /></article>
+      <article className={activeTab === "customers" ? "data-section tab-panel--flush" : "data-section tab-panel-hidden"}><CustomerSettingsManager accountTypes={customerAccountTypesResult.data ?? []} businessTypes={customerBusinessTypesResult.data ?? []} countryCount={addressCountries.filter((country) => country.isActive).length} deactivateAction={deactivateCustomerSettingAction} error={error} saveAction={saveCustomerSettingAction} statuses={(customerStatusesResult.data ?? []).map((status) => ({ ...status, type_code: status.status_code }))} /><PrimaryShowroomSettingsManager error={error} periodMonths={Number.isInteger(primaryShowroomBacktrackPeriod) && primaryShowroomBacktrackPeriod > 0 ? primaryShowroomBacktrackPeriod : 12} saveAction={savePrimaryShowroomSettingsAction} /><AddressSettingsManager countries={addressCountries} error={error} saveAction={saveAddressRegionSettingsAction} /></article>
       <article className={activeTab === "orders" ? "data-section tab-panel--flush" : "data-section tab-panel-hidden"}><OrderSettingsManager deactivateAction={deactivateOrderStatusReasonAction} error={error} reasons={(orderStatusReasonsResult.data ?? []) as OrderStatusReasonSetting[]} saveAction={saveOrderStatusReasonAction} /></article>
       <article className={activeTab === "freight" ? "data-section tab-panel--flush" : "data-section tab-panel-hidden"}>
         <section className="tab-strip" aria-label="Freight settings">

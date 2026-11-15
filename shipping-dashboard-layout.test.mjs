@@ -26,6 +26,8 @@ test("shipping uses one outer dashboard heading and box tabs", () => {
   assert.match(page, /className="backorder-order-group"/);
   assert.match(page, /<span>Order Number<\/span>/);
   assert.match(page, /<span>Order Amount<\/span>/);
+  assert.match(page, /<span>Order Date<\/span>\s*<span>Backordered Items<\/span>/);
+  assert.match(page, /dateLabel\(group\.order\.order_date\)/);
   assert.match(page, /<span>Backordered Items<\/span>/);
   assert.match(page, /<span>Lifecycle Status<\/span>/);
   assert.match(page, /group\.lines\.map\(\(line\) =>/);

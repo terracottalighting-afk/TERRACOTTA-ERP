@@ -3341,7 +3341,7 @@ dd {
   align-items: center;
   display: grid;
   gap: 12px;
-  grid-template-columns: 30px minmax(150px, 1.1fr) minmax(220px, 1.6fr) minmax(130px, 1fr) minmax(120px, 0.8fr) minmax(145px, 1fr) minmax(135px, 0.9fr);
+  grid-template-columns: 30px minmax(150px, 1.1fr) minmax(210px, 1.5fr) minmax(125px, 0.9fr) minmax(115px, 0.8fr) minmax(120px, 0.8fr) minmax(145px, 1fr) minmax(135px, 0.9fr);
   min-width: 980px;
 }
 

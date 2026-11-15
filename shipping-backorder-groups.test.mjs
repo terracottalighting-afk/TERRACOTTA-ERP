@@ -7,6 +7,7 @@ const sourceOrder = (id, createdAt, number) => ({
   customer_name_snapshot: `Customer ${id}`,
   customer_po_number: `PO-${id}`,
   id,
+  order_date: createdAt.slice(0, 10),
   sales_order_number: number,
   status: "open",
   total_amount: 100,

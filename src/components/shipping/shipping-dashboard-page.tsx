@@ -373,6 +373,7 @@ export async function ShippingDashboardPage({
                 <span>Customer</span>
                 <span>PO Number</span>
                 <span>Order Amount</span>
+                <span>Order Date</span>
                 <span>Backordered Items</span>
                 <span>Lifecycle Status</span>
               </div>
@@ -386,6 +387,7 @@ export async function ShippingDashboardPage({
                     <span>{group.order.customer_name_snapshot}</span>
                     <span>{group.order.customer_po_number}</span>
                     <span>{money(Number(group.order.total_amount ?? 0))}</span>
+                    <span>{dateLabel(group.order.order_date)}</span>
                     <strong>{numberFormatter.format(group.backorderedQuantity)}</strong>
                     <StatusBadge
                       tone={["closed", "partial_closed"].includes(group.order.status) ? "good" : ["pending", "hold"].includes(group.order.status) ? "warn" : "primary"}

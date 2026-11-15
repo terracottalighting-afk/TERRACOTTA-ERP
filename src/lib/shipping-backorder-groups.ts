@@ -3,6 +3,7 @@ export type ShippingBackorderOrder = {
   customer_name_snapshot: string;
   customer_po_number: string;
   id: string;
+  order_date: string;
   sales_order_number: string;
   status: string;
   total_amount: number | null;

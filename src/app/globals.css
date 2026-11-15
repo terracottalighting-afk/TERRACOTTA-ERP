@@ -3331,6 +3331,74 @@ dd {
   margin-top: 3px;
 }
 
+.backorder-order-list {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.backorder-order-header,
+.backorder-order-summary {
+  align-items: center;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 30px minmax(150px, 1.1fr) minmax(220px, 1.6fr) minmax(130px, 1fr) minmax(120px, 0.8fr) minmax(145px, 1fr) minmax(135px, 0.9fr);
+  min-width: 980px;
+}
+
+.backorder-order-header {
+  background: var(--panel-soft);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 12px 14px;
+}
+
+.backorder-order-group {
+  border-bottom: 1px solid var(--line);
+}
+
+.backorder-order-summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 14px;
+}
+
+.backorder-order-summary::-webkit-details-marker {
+  display: none;
+}
+
+.backorder-order-summary:hover {
+  background: var(--panel-soft);
+}
+
+.backorder-toggle::before {
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--accent-strong);
+  content: "+";
+  display: inline-flex;
+  font-size: 16px;
+  font-weight: 800;
+  height: 26px;
+  justify-content: center;
+  width: 26px;
+}
+
+.backorder-order-group[open] .backorder-toggle::before {
+  content: "−";
+}
+
+.backorder-items-panel {
+  background: #f6faf9;
+  border-left: 4px solid var(--accent);
+  padding: 8px 14px 14px 40px;
+}
+
+.backorder-items-table {
+  background: var(--panel);
+}
+
 @media (max-width: 700px) {
   .shipping-dashboard-box-tabs {
     grid-template-columns: 1fr;

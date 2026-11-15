@@ -195,20 +195,10 @@ export async function ShippingDashboardPage({
 
   return (
     <section className="dashboard-panel">
-      <section className="list-header">
-        <div>
-          <span className="eyebrow">Warehouse Shipping</span>
-          <h2>Shipping Dashboard</h2>
-          <p>
-            All customer orders across the ERP. Highest priority ready orders
-            appear first, then the oldest orders.
-          </p>
-        </div>
-      </section>
       {error ? <p className="form-alert">{error}</p> : null}
       {notice ? <p className="form-notice">{notice}</p> : null}
       <nav
-        className="tab-strip shipping-dashboard-tabs"
+        className="shipping-dashboard-box-tabs"
         aria-label="Shipping dashboard views"
       >
         <Link

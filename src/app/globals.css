@@ -189,6 +189,12 @@ input {
   padding-top: 6px;
 }
 
+.erp-workspace--shipping {
+  align-content: start;
+  gap: 4px;
+  padding-top: 6px;
+}
+
 /* Product Dashboard uses the same compact outer-header rhythm as Orders. */
 .erp-workspace--product-dashboard {
   align-content: start;
@@ -3253,6 +3259,44 @@ dd {
 .admin-box-tab[aria-current="page"] {
   background: var(--accent-soft);
   box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+.shipping-dashboard-box-tabs {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(3, minmax(170px, 1fr));
+  margin-bottom: 16px;
+}
+
+.shipping-dashboard-box-tabs a {
+  align-items: center;
+  background: var(--panel-soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  display: flex;
+  font-size: 14px;
+  font-weight: 700;
+  min-height: 72px;
+  padding: 14px 16px;
+  text-decoration: none;
+}
+
+.shipping-dashboard-box-tabs a:hover,
+.shipping-dashboard-box-tabs a[aria-current="page"] {
+  border-color: var(--accent);
+  color: var(--foreground);
+}
+
+.shipping-dashboard-box-tabs a[aria-current="page"] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+@media (max-width: 700px) {
+  .shipping-dashboard-box-tabs {
+    grid-template-columns: 1fr;
+  }
 }
 
 .customer-settings-menu {

@@ -18284,7 +18284,7 @@ export async function ErpRouter({
     "sales-rep-edit": "Add Sales Rep",
     "sales-rep": "Sales Rep",
     "sales-rep-sub-territory-add": "Add Sub-Territory",
-    shipping: "Shipments",
+    shipping: "Shipment Dashboard",
     "view-contact": "Contact",
     "view-location": "Location",
   };
@@ -18620,7 +18620,7 @@ export async function ErpRouter({
       </aside>
 
       <section
-        className={`erp-workspace${activeModule === "orders" || activeModule === "quotes" ? " erp-workspace--orders" : activeModule === "products" && !selectedProductId ? " erp-workspace--product-dashboard" : activeModule === "admin" ? " erp-workspace--admin" : ""}`}
+        className={`erp-workspace${activeModule === "orders" || activeModule === "quotes" ? " erp-workspace--orders" : activeModule === "shipping" ? " erp-workspace--shipping" : activeModule === "products" && !selectedProductId ? " erp-workspace--product-dashboard" : activeModule === "admin" ? " erp-workspace--admin" : ""}`}
         id="customers"
       >
         {!hideWorkspaceHeader ? <header className="workspace-header">

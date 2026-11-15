@@ -119,7 +119,7 @@ export function EditOrderPage({
                 <option value="open">Open</option>
                 <option value="pending">Pending</option>
                 <option value="hold">Hold</option>
-                <option value="void">Void</option>
+                <option value="cancelled">Cancelled</option>
               </select>
             </label>
             <label>

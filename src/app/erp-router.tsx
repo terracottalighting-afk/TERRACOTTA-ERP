@@ -1154,8 +1154,9 @@ function orderLifecycleStatus(status: string) {
     return { tone: "neutral" as const, value: "Active" };
   if (status === "closed") return { tone: "good" as const, value: "Closed" };
   if (status === "hold") return { tone: "warn" as const, value: "Hold" };
-  if (status === "void" || status === "deleted")
-    return { tone: "danger" as const, value: label(status) };
+  if (status === "cancelled" || status === "void")
+    return { tone: "danger" as const, value: "Cancelled" };
+  if (status === "deleted") return { tone: "danger" as const, value: label(status) };
   return { tone: "neutral" as const, value: label(status) };
 }
 
@@ -4669,17 +4670,17 @@ async function updateSalesOrderAction(formData: FormData) {
       `${fallbackUrl}&error=${encodeURIComponent("Only open, partially shipped, pending, or held orders can be edited.")}`,
     );
   }
-  if (!["open", "pending", "hold", "void"].includes(requestedStatus)) {
+  if (!["open", "pending", "hold", "cancelled"].includes(requestedStatus)) {
     redirect(
       `${fallbackUrl}&error=${encodeURIComponent("Select a valid order status.")}`,
     );
   }
   if (
     currentOrder.status === "partially_shipped" &&
-    requestedStatus === "void"
+    requestedStatus === "cancelled"
   ) {
     redirect(
-      `${fallbackUrl}&error=${encodeURIComponent("A partially shipped order cannot be voided.")}`,
+      `${fallbackUrl}&error=${encodeURIComponent("A partially shipped order cannot be cancelled.")}`,
     );
   }
 
@@ -17971,7 +17972,7 @@ export async function ErpRouter({
 
   const openOrders =
     dashboard?.orders.filter(
-      (order) => order.status !== "closed" && order.status !== "deleted",
+      (order) => !["closed", "cancelled", "void", "deleted"].includes(order.status),
     ) ?? [];
   const ordersLast30DaysTotal = dashboard?.ordersLast30DaysTotal ?? 0;
   const openInvoiceCount =
@@ -18071,6 +18072,7 @@ export async function ErpRouter({
         return 3;
       case "closed":
         return 4;
+      case "cancelled":
       case "void":
         return 5;
       case "deleted":

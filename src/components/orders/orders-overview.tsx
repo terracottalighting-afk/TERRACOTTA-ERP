@@ -85,7 +85,8 @@ function shippingStatus(value: ShippingQuantity, shipmentInProgress = false) {
 function orderLifecycleStatus(status: string) {
   if (status === "closed" || status === "shipped") return { tone: "good" as const, value: status };
   if (status === "hold" || status === "pending") return { tone: "warn" as const, value: status };
-  if (status === "cancelled" || status === "void" || status === "deleted") return { tone: "danger" as const, value: status };
+  if (status === "cancelled" || status === "void") return { tone: "danger" as const, value: "cancelled" };
+  if (status === "deleted") return { tone: "danger" as const, value: status };
   return { tone: "primary" as const, value: status };
 }
 

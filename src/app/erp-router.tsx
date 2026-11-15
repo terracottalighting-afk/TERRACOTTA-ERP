@@ -18580,6 +18580,7 @@ export async function ErpRouter({
     "sales-rep-sub-territory-add": "Add Sub-Territory",
     shipping: "Shipment Dashboard",
     "shipment-create": "Shipment Dashboard",
+    "shipment-detail": "Shipment Dashboard",
     "view-contact": "Contact",
     "view-location": "Location",
   };
@@ -18593,7 +18594,7 @@ export async function ErpRouter({
           context: orderAcknowledgement?.sales_order_number,
           title: "Order Acknowledgement",
         }
-      : activeModule === "shipment-create"
+      : activeModule === "shipment-create" || activeModule === "shipment-detail"
         ? {
             eyebrow: "ERP Dashboard",
             title: "Shipment Dashboard",

@@ -10,6 +10,7 @@ import {
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 type ShipmentResultOrder = {
+  customer_account_id: string;
   customer_name_snapshot: string;
   ground_freight_terms_snapshot: string;
   id: string;
@@ -108,8 +109,23 @@ export async function ShipmentResultPage({
             <StatusBadge tone="neutral" value={shipment.status} />
           </div>
           <p>
-            {order?.customer_name_snapshot ?? "Customer"} | Customer PO{" "}
-            {packingList.customer_po_number_snapshot}
+            {order ? (
+              <Link className="context-parent-link" href={`/?customer=${order.customer_account_id}`}>
+                {order.customer_name_snapshot}
+              </Link>
+            ) : (
+              "Customer"
+            )}{" "}
+            | Customer PO{" "}
+            {packingList.customer_po_number_snapshot}{" "}
+            |{" "}
+            <Link
+              className="text-action"
+              href={`/?module=packing-list-document&packing_list=${packingList.id}`}
+              target="_blank"
+            >
+              Download Packing List
+            </Link>
           </p>
         </div>
         <Link
@@ -167,13 +183,6 @@ export async function ShipmentResultPage({
         <article className="data-section">
           <div className="section-title">
             <h3>Packing List {packingList.packing_list_number}</h3>
-            <Link
-              className="text-action"
-              href={`/?module=packing-list-document&packing_list=${packingList.id}`}
-              target="_blank"
-            >
-              Download Packing List
-            </Link>
           </div>
           <div className="table-wrap">
             <table className="data-table">

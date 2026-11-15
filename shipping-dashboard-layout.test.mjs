@@ -8,7 +8,8 @@ const router = readFileSync(new URL("src/app/erp-router.tsx", import.meta.url), 
 test("shipping uses one outer dashboard heading and box tabs", () => {
   assert.match(router, /shipping: "Shipment Dashboard"/);
   assert.match(router, /"shipment-create": "Shipment Dashboard"/);
-  assert.match(router, /activeModule === "shipment-create"[\s\S]*?eyebrow: "ERP Dashboard",[\s\S]*?title: "Shipment Dashboard"/);
+  assert.match(router, /"shipment-detail": "Shipment Dashboard"/);
+  assert.match(router, /activeModule === "shipment-create" \|\| activeModule === "shipment-detail"[\s\S]*?eyebrow: "ERP Dashboard",[\s\S]*?title: "Shipment Dashboard"/);
   assert.match(router, /activeModule === "shipping" \? " erp-workspace--shipping"/);
   assert.doesNotMatch(page, /<h2>Shipping Dashboard<\/h2>/);
   assert.doesNotMatch(page, /Warehouse Shipping/);

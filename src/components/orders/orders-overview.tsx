@@ -78,15 +78,25 @@ type OrderEntryData = {
   reasons: OrderStatusReasonOption[];
 };
 
-type ShippingQuantity = { shipped: number; total: number };
+type ShippingQuantity = {
+  backorders: number;
+  readyToShip: number;
+  required: number;
+  shipped: number;
+};
 
 function shippingStatus(value: ShippingQuantity, shipmentInProgress = false) {
+  const backorders = Number(value?.backorders ?? 0);
+  const readyToShip = Number(value?.readyToShip ?? 0);
+  const required = Number(value?.required ?? 0);
   const shipped = Number(value?.shipped ?? 0);
-  const total = Number(value?.total ?? 0);
   if (shipmentInProgress) return { tone: "primary" as const, value: "In Progress" };
-  if (total > 0 && shipped >= total) return { tone: "good" as const, value: "Shipped" };
+  if (required > 0 && shipped >= required) return { tone: "good" as const, value: "Fully Shipped" };
+  if (shipped > 0 && backorders > 0) return { tone: "warn" as const, value: "Partial / Backordered" };
   if (shipped > 0) return { tone: "warn" as const, value: "Partially Shipped" };
-  return { tone: "danger" as const, value: "Not Shipped" };
+  if (backorders > 0) return { tone: "danger" as const, value: "Backordered" };
+  if (readyToShip > 0) return { tone: "primary" as const, value: "Ready to Ship" };
+  return { tone: "warn" as const, value: "Pending Shipping" };
 }
 
 function orderLifecycleStatus(status: string) {
@@ -369,10 +379,14 @@ export async function OrdersOverview({
     : { data: [], error: null };
   if (inventoryResult.error) throw new Error(inventoryResult.error.message);
   const inventoryByProduct = new Map((inventoryResult.data ?? []).map((item) => [item.product_id, item]));
-  const orderShipping = new Map<string, { backorders: number; nextEta: string | null; ordered: number; readyToShip: number; shipped: number }>();
+  const orderShipping = new Map<string, { backorders: number; nextEta: string | null; ordered: number; readyToShip: number; required: number; shipped: number }>();
   for (const orderId of orderIds) {
     const lines = (orderLinesResult.data ?? []).filter((line) => line.sales_order_id === orderId);
     const ordered = lines.reduce((sum, line) => sum + Number(line.quantity_ordered ?? 0), 0);
+    const required = lines.reduce(
+      (sum, line) => sum + Math.max(0, Number(line.quantity_ordered ?? 0) - Number(line.quantity_cancelled ?? 0) - Number(line.quantity_cleared ?? 0)),
+      0,
+    );
     const shipped = lines.reduce((sum, line) => sum + Number(line.quantity_shipped ?? 0), 0);
     let backorders = 0;
     let readyToShip = 0;
@@ -393,7 +407,7 @@ export async function OrdersOverview({
         nextEta = inventory.next_incoming_eta;
       }
     }
-    orderShipping.set(orderId, { backorders, nextEta, ordered, readyToShip, shipped });
+    orderShipping.set(orderId, { backorders, nextEta, ordered, readyToShip, required, shipped });
   }
   const [territoryResult, repResult] = await Promise.all([
     orderTerritory ? supabase.from("territory").select("id, name") : Promise.resolve({ data: [], error: null }),
@@ -461,6 +475,7 @@ export async function OrdersOverview({
   const pageOrders = sortedOrders.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const openOrderTotal = allOrders.reduce((sum, order) => sum + Number(order.total_amount ?? 0), 0);
   const readyOrderCount = allOrders.filter((order) => (orderShipping.get(order.id)?.readyToShip ?? 0) > 0).length;
+  const tableColumnCount = (quoteMode ? 11 : 10) + (!orderCustomer ? 1 : 0);
   const orderFilterParams = [
     selectedOrderStatus ? `order_status=${encodeURIComponent(selectedOrderStatus)}` : "",
     orderCustomer ? `order_customer=${encodeURIComponent(orderCustomer)}` : "",
@@ -582,8 +597,8 @@ export async function OrdersOverview({
               </th>
               <th>Backorders</th>
               <th>Total</th>
-              {quoteMode ? <th>Shipping Status</th> : null}
-              <th>Order Status</th>
+              <th>Shipping Status</th>
+              <th>Lifecycle Status</th>
             </tr>
           </thead>
           <tbody>
@@ -608,19 +623,19 @@ export async function OrdersOverview({
                     : "No B/O"}
                 </td>
                 <td>{money(Number(order.total_amount ?? 0))}</td>
-                {quoteMode ? (
-                  <td>
-                    <StatusBadge
-                      {...shippingStatus(
-                        {
-                          shipped: orderShipping.get(order.id)?.shipped ?? 0,
-                          total: orderShipping.get(order.id)?.ordered ?? 0,
-                        },
-                        shippingInProgressOrderIds.has(order.id),
-                      )}
-                    />
-                  </td>
-                ) : null}
+                <td>
+                  <StatusBadge
+                    {...shippingStatus(
+                      {
+                        backorders: orderShipping.get(order.id)?.backorders ?? 0,
+                        readyToShip: orderShipping.get(order.id)?.readyToShip ?? 0,
+                        required: orderShipping.get(order.id)?.required ?? 0,
+                        shipped: orderShipping.get(order.id)?.shipped ?? 0,
+                      },
+                      shippingInProgressOrderIds.has(order.id),
+                    )}
+                  />
+                </td>
                 <td>
                   <StatusBadge {...orderLifecycleStatus(order.status)} />
                 </td>
@@ -628,7 +643,7 @@ export async function OrdersOverview({
             ))}
             {allOrders.length === 0 ? (
               <tr>
-                <td colSpan={(orderCustomer ? 11 : 12) - (quoteMode ? 0 : 2)}>
+                <td colSpan={tableColumnCount}>
                   <EmptyState text="No orders have been entered yet." />
                 </td>
               </tr>

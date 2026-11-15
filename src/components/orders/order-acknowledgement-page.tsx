@@ -113,7 +113,7 @@ export async function OrderAcknowledgementPage({
           recipientEmail={recipientEmail}
         />
       </div>
-      <article className="quote-document">
+      <article className="quote-document order-acknowledgement-document">
         <header className="quote-document-header">
           <div>
             <span className="eyebrow"><BrandNames /></span>

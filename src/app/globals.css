@@ -3228,6 +3228,7 @@ input {
 .shipment-confirmation-note { color: #8a5a00; font-weight: 700; margin: 18px 0 10px; }
 .quote-document-addresses { display: grid; gap: 28px; grid-template-columns: 1fr 1fr; margin: 28px 0; }
 .quote-document-addresses div { display: grid; gap: 7px; }
+.order-acknowledgement-document .quote-document-addresses span:not(:first-child) { font-weight: 400; }
 .quote-document-table { border-collapse: collapse; width: 100%; }
 .quote-document-table th, .quote-document-table td { border-bottom: 1px solid var(--line); padding: 10px 8px; text-align: left; }
 .quote-document-table th { color: var(--muted); font-size: 12px; }

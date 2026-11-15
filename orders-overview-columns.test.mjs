@@ -9,7 +9,7 @@ test("orders show shipped quantity plus separate shipping and lifecycle statuses
   assert.match(source, /\{quoteMode \? <th>Source<\/th> : null\}/);
   assert.match(source, /\{quoteMode \? <th>Type<\/th> : null\}/);
   assert.match(source, /\{!orderCustomer \? <th>Customer<\/th> : null\}\s*<th>Amount<\/th>\s*<th>/);
-  assert.match(source, /<th>Ordered<\/th>\s*\{!quoteMode \? <th>Shipped<\/th> : null\}/);
+  assert.match(source, /<th>\{quoteMode \? "Items" : "Ordered"\}<\/th>\s*\{!quoteMode \? <th>Shipped<\/th> : null\}/);
   assert.doesNotMatch(source, /<th>Backorders<\/th>/);
   assert.doesNotMatch(source, /<th>Total<\/th>/);
   assert.match(source, /\{!quoteMode \? <th>Shipping Status<\/th> : null\}\s*<th>Lifecycle Status<\/th>/);
@@ -24,6 +24,8 @@ test("orders show shipped quantity plus separate shipping and lifecycle statuses
 
 test("quote lists use quote terminology and omit shipping-only columns", () => {
   assert.match(source, /<th>\{quoteMode \? "Quote Number" : "Sales Order"\}<\/th>/);
+  assert.match(source, /\{quoteMode \? "Quote Date" : "Order Date"\}/);
+  assert.match(source, /<th>\{quoteMode \? "Items" : "Ordered"\}<\/th>/);
   assert.match(source, /\{!quoteMode \? \([\s\S]*<th>[\s\S]*Ready to Ship[\s\S]*<\/th>[\s\S]*\) : null\}/);
   assert.match(source, /\{!quoteMode \? <th>Shipping Status<\/th> : null\}/);
   assert.match(source, /\{!quoteMode \? <td>\{numberFormatter\.format\(orderShipping\.get\(order\.id\)\?\.readyToShip/);

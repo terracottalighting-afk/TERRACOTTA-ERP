@@ -600,12 +600,12 @@ export async function OrdersOverview({
               <th>Amount</th>
               <th>
                 <Link className="table-link" href={sortHref("order_date")}>
-                  Order Date {activeSort === "order_date" ? (activeDirection === "asc" ? "↑" : "↓") : "↕"}
+                  {quoteMode ? "Quote Date" : "Order Date"} {activeSort === "order_date" ? (activeDirection === "asc" ? "↑" : "↓") : "↕"}
                 </Link>
               </th>
               {quoteMode ? <th>Source</th> : null}
               {quoteMode ? <th>Type</th> : null}
-              <th>Ordered</th>
+              <th>{quoteMode ? "Items" : "Ordered"}</th>
               {!quoteMode ? <th>Shipped</th> : null}
               {!quoteMode ? (
                 <th>

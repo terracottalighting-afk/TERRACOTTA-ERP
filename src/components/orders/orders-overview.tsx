@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { EmptyState, ModulePlaceholder, StatusBadge } from "@/components/ui";
 import { dateLabel, label, money, numberFormatter } from "@/lib/formatters";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { createSupabaseAdminClient, createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
+import { configuredAddressCountries } from "@/lib/address-region-settings";
 import type { OrderPartOption, OrderProductOption, OrderShipToOption } from "./order-entry-form";
 import type { OrderStatusReasonOption } from "./order-status-fields";
 import { EditOrderPage, type OrderEditSection } from "./edit-order-page";
@@ -164,7 +165,7 @@ export async function OrdersOverview({
     if (!order) return <ModulePlaceholder moduleName="Order not found" />;
     if (orderAction === "edit") {
       const editSection: OrderEditSection = ["header", "coverage", "ship_to", "bill_to", "lines", "notes"].includes(orderEditSection ?? "") ? orderEditSection as OrderEditSection : "header";
-      const [orderEntryData, locationsResult, salesRepOptions, territoryOptions] = await Promise.all([
+      const [orderEntryData, locationsResult, salesRepOptions, territoryOptions, addressSettingsResult] = await Promise.all([
         loadOrderEntryData(order.customer_account_id),
         supabase
           .from("customer_location")
@@ -176,8 +177,9 @@ export async function OrdersOverview({
           .order("location_name", { ascending: true }),
         loadSalesRepOptions(),
         loadTerritoryOptions(),
+        createSupabaseUntypedAdminClient().from("system_setting").select("setting_value").eq("setting_key", "shipping_address_regions").maybeSingle(),
       ]);
-      if (locationsResult.error) throw new Error(locationsResult.error.message);
+      if (locationsResult.error || addressSettingsResult.error) throw new Error(locationsResult.error?.message ?? addressSettingsResult.error?.message ?? "Unable to load address settings.");
       const addressOptions: OrderAddressOption[] = (locationsResult.data ?? []).map((location) => ({
         address: [location.address_line_1, location.address_line_2, location.city, location.state_province, location.postal_code, location.country]
           .filter(Boolean)
@@ -201,6 +203,7 @@ export async function OrdersOverview({
       }));
       return (
         <EditOrderPage
+          addressCountries={configuredAddressCountries(addressSettingsResult.data?.setting_value)}
           billingAddressOptions={addressOptions.filter(
             (location) => (locationsResult.data ?? []).find((item) => item.id === location.id)?.is_billing_address,
           )}

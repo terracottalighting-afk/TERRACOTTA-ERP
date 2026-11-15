@@ -5,6 +5,7 @@ import { EditOrderSalesCoverage, type CoverageSalesRepOption, type CoverageTerri
 import { OrderEntryPartsInitializer } from "./order-entry-parts-initializer";
 import { OrderStatusFields, type OrderStatusReasonOption } from "./order-status-fields";
 import type { OrderPartOption, OrderProductOption, OrderShipToOption } from "./order-entry-form";
+import type { AddressCountry } from "@/lib/address-region-settings";
 
 type OrderAddressOption = OrderShipToOption & {
   addressLine1: string | null;
@@ -59,6 +60,7 @@ type SalesOrderDetail = {
 
 export function EditOrderPage({
   billingAddressOptions,
+  addressCountries,
   defaultDiscountPercent,
   editSection,
   error,
@@ -71,6 +73,7 @@ export function EditOrderPage({
   territoryOptions,
   updateAction,
 }: {
+  addressCountries: AddressCountry[];
   billingAddressOptions: OrderAddressOption[];
   defaultDiscountPercent: number;
   editSection: OrderEditSection;
@@ -148,6 +151,7 @@ export function EditOrderPage({
           </fieldset>
         ) : null}
         {editSection === "ship_to" || editSection === "bill_to" ? <EditOrderAddresses
+          addressCountries={addressCountries}
           billingAddressOptions={billingAddressOptions}
           billingSnapshot={order.bill_to_snapshot_json}
           disabled={!editable}

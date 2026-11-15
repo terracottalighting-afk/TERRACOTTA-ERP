@@ -16,6 +16,9 @@ import { ReportSettingsManager } from "./report-settings-manager";
 import { ExFactoryQaSettingsManager } from "./ex-factory-qa-settings-manager";
 import { DataExportSettingsManager } from "./data-export-settings-manager";
 import { OrderSettingsManager, type OrderStatusReasonSetting } from "./order-settings-manager";
+import { AddressSettingsManager } from "./address-settings-manager";
+import { saveAddressRegionSettingsAction } from "./address-settings-actions";
+import { configuredAddressCountries } from "@/lib/address-region-settings";
 import { getProductDataExportWorkspace } from "@/lib/product-data-export-workspace";
 import { configuredContainerStatusOptions, DEFAULT_CONTAINER_STATUSES } from "@/lib/purchasing";
 import { UNASSIGNED_INVENTORY_SETTING_KEY } from "@/lib/unassigned-inventory-policy";
@@ -77,6 +80,10 @@ export async function AdminDashboard({ addReportAction, addReportTypeAction, ass
   if (unassignedInventorySettingsResult.error) throw new Error(unassignedInventorySettingsResult.error.message);
   const qaConfigurationError = [qaAreasResult.error, qaPointsResult.error].find((queryError) => queryError && !["42P01", "PGRST205"].includes(queryError.code));
   if (qaConfigurationError) throw new Error(qaConfigurationError.message);
+  const addressSettingsResult = selectedTab === "customers"
+    ? await untypedSupabase.from("system_setting").select("setting_value").eq("setting_key", "shipping_address_regions").maybeSingle()
+    : { data: null, error: null };
+  if (addressSettingsResult.error) throw new Error(addressSettingsResult.error.message);
 
   const warehouses = warehousesResult.data ?? [];
   const deactivatedWarehouses = deactivatedWarehousesResult.data ?? [];
@@ -106,7 +113,7 @@ export async function AdminDashboard({ addReportAction, addReportTypeAction, ass
         <WarehouseDirectory deactivateAction={deactivateWarehousesAction} deactivatedWarehouses={deactivatedWarehouses} warehouses={warehouses} />
       </article>
       <article className={activeTab === "territory" ? "data-section" : "data-section tab-panel-hidden"}><TerritoryDirectory territories={territories} /></article>
-      <article className={activeTab === "customers" ? "data-section tab-panel--flush" : "data-section tab-panel-hidden"}><CustomerSettingsManager accountTypes={customerAccountTypesResult.data ?? []} businessTypes={customerBusinessTypesResult.data ?? []} deactivateAction={deactivateCustomerSettingAction} error={error} saveAction={saveCustomerSettingAction} statuses={(customerStatusesResult.data ?? []).map((status) => ({ ...status, type_code: status.status_code }))} /><PrimaryShowroomSettingsManager error={error} periodMonths={Number.isInteger(primaryShowroomBacktrackPeriod) && primaryShowroomBacktrackPeriod > 0 ? primaryShowroomBacktrackPeriod : 12} saveAction={savePrimaryShowroomSettingsAction} /></article>
+      <article className={activeTab === "customers" ? "data-section tab-panel--flush" : "data-section tab-panel-hidden"}><CustomerSettingsManager accountTypes={customerAccountTypesResult.data ?? []} businessTypes={customerBusinessTypesResult.data ?? []} deactivateAction={deactivateCustomerSettingAction} error={error} saveAction={saveCustomerSettingAction} statuses={(customerStatusesResult.data ?? []).map((status) => ({ ...status, type_code: status.status_code }))} /><PrimaryShowroomSettingsManager error={error} periodMonths={Number.isInteger(primaryShowroomBacktrackPeriod) && primaryShowroomBacktrackPeriod > 0 ? primaryShowroomBacktrackPeriod : 12} saveAction={savePrimaryShowroomSettingsAction} /><AddressSettingsManager countries={configuredAddressCountries(addressSettingsResult.data?.setting_value)} error={error} saveAction={saveAddressRegionSettingsAction} /></article>
       <article className={activeTab === "orders" ? "data-section tab-panel--flush" : "data-section tab-panel-hidden"}><OrderSettingsManager deactivateAction={deactivateOrderStatusReasonAction} error={error} reasons={(orderStatusReasonsResult.data ?? []) as OrderStatusReasonSetting[]} saveAction={saveOrderStatusReasonAction} /></article>
       <article className={activeTab === "freight" ? "data-section tab-panel--flush" : "data-section tab-panel-hidden"}>
         <section className="tab-strip" aria-label="Freight settings">

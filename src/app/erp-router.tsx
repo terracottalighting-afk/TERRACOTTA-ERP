@@ -100,6 +100,7 @@ import { normalizeInchLength } from "@/lib/product-hanging-length";
 import { ProductChannelDataForm } from "@/components/products/product-channel-data-form";
 import { ProductRelatedProductsForm } from "@/components/products/product-related-products-form";
 import { isChannelDataSection, parseChannelDataSectionFields, type ProductChannelData } from "@/lib/product-channel-data";
+import { configuredAddressCountries } from "@/lib/address-region-settings";
 import { productFinishDetails, type ProductFinishDetail, type ProductFinishRelationRow } from "@/lib/product-finish-details";
 import {
   AddPartParentProductsForm,
@@ -4712,6 +4713,19 @@ async function createSalesOrderAction(formData: FormData) {
   );
 }
 
+async function resolveOrderAddressCountry(formData: FormData, prefix: "billing" | "dropship", stateProvince: string) {
+  const { data, error } = await createSupabaseUntypedAdminClient().from("system_setting").select("setting_value").eq("setting_key", "shipping_address_regions").maybeSingle();
+  if (error) throw new Error(error.message);
+  const countries = configuredAddressCountries(data?.setting_value);
+  const countryCode = textValue(formData, `${prefix}_country_code`).toUpperCase();
+  const country = countries.find((option) => option.code === countryCode && option.isActive);
+  if (!country) throw new Error("Select an active country.");
+  if (country.regions.length && !country.regions.some((region) => region.code === stateProvince || region.name.toUpperCase() === stateProvince.toUpperCase())) {
+    throw new Error(`Select a valid state or province for ${country.name}.`);
+  }
+  return { code: country.code, name: country.name };
+}
+
 async function updateSalesOrderSection(formData: FormData, orderId: string, customerId: string, section: string, fallbackUrl: string) {
   const supabase = createSupabaseAdminClient();
   const fail = (message: string): never => redirect(`${fallbackUrl}&error=${encodeURIComponent(message)}`);
@@ -4780,12 +4794,16 @@ async function updateSalesOrderSection(formData: FormData, orderId: string, cust
     const stateProvince = textValue(formData, "dropship_state_province");
     const postalCode = textValue(formData, "dropship_postal_code");
     if (!name || !addressLine1 || !city || !stateProvince || !postalCode) fail("Complete the Ship-to address.");
-    let countryCode: string | null = null;
+    let countrySelection: { code: string; name: string };
+    try {
+      countrySelection = await resolveOrderAddressCountry(formData, "dropship", stateProvince);
+    } catch (countryError) {
+      fail(countryError instanceof Error ? countryError.message : "Select a valid country and state or province.");
+    }
     if (!isDropship) {
       if (!locationId) fail("Select a saved shipping address.");
-      const { data: location, error: locationError } = await supabase.from("customer_location").select("id, country_code").eq("id", locationId!).eq("customer_account_id", customerId).eq("is_shipping_address", true).eq("status", "active").maybeSingle();
+      const { data: location, error: locationError } = await supabase.from("customer_location").select("id").eq("id", locationId!).eq("customer_account_id", customerId).eq("is_shipping_address", true).eq("status", "active").maybeSingle();
       if (locationError || !location) fail(locationError?.message ?? "The saved shipping address is not available.");
-      countryCode = location!.country_code;
     }
     const update: Database["public"]["Tables"]["sales_order"]["Update"] = {
       customer_location_id: isDropship ? null : locationId,
@@ -4795,8 +4813,8 @@ async function updateSalesOrderSection(formData: FormData, orderId: string, cust
         address_line_1: addressLine1,
         address_line_2: textValue(formData, "dropship_address_line_2") || null,
         city,
-        country: textValue(formData, "dropship_country") || "United States",
-        country_code: countryCode,
+        country: countrySelection!.name,
+        country_code: countrySelection!.code,
         postal_code: postalCode,
         shipping_contact_email: textValue(formData, "dropship_email") || null,
         ship_to_display_name: name,
@@ -4819,11 +4837,15 @@ async function updateSalesOrderSection(formData: FormData, orderId: string, cust
     const stateProvince = textValue(formData, "billing_state_province");
     const postalCode = textValue(formData, "billing_postal_code");
     if (!name || !addressLine1 || !city || !stateProvince || !postalCode) fail("Complete the Bill-to address.");
-    let countryCode: string | null = null;
+    let countrySelection: { code: string; name: string };
+    try {
+      countrySelection = await resolveOrderAddressCountry(formData, "billing", stateProvince);
+    } catch (countryError) {
+      fail(countryError instanceof Error ? countryError.message : "Select a valid country and state or province.");
+    }
     if (selection !== "current") {
-      const { data: location, error: locationError } = await supabase.from("customer_location").select("country_code").eq("id", selection).eq("customer_account_id", customerId).eq("is_billing_address", true).eq("status", "active").maybeSingle();
+      const { data: location, error: locationError } = await supabase.from("customer_location").select("id").eq("id", selection).eq("customer_account_id", customerId).eq("is_billing_address", true).eq("status", "active").maybeSingle();
       if (locationError || !location) fail(locationError?.message ?? "The billing address is not available.");
-      countryCode = location!.country_code;
     }
     const { error } = await supabase.from("sales_order").update({ bill_to_snapshot_json: {
       address_line_1: addressLine1,
@@ -4831,8 +4853,8 @@ async function updateSalesOrderSection(formData: FormData, orderId: string, cust
       bill_to_display_name: name,
       billing_email: textValue(formData, "billing_email") || null,
       city,
-      country: textValue(formData, "billing_country") || "United States",
-      country_code: countryCode,
+      country: countrySelection!.name,
+      country_code: countrySelection!.code,
       postal_code: postalCode,
       state_province: stateProvince,
     } }).eq("id", orderId).eq("customer_account_id", customerId);

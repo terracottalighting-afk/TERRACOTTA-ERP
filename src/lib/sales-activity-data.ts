@@ -90,7 +90,7 @@ export async function getSalesActivity(from: string, to: string): Promise<SalesA
   const [orders, packingLists, memos, accountTypes, territories] = await Promise.all([
     paged<Order>((start, end) => db.from("sales_order")
       .select("id,customer_account_id,order_date,subtotal_amount,currency,territory_id_snapshot")
-      .eq("order_type", "regular").in("status", ["open", "partially_shipped", "shipped", "closed"])
+      .eq("order_type", "regular").in("status", ["open", "partially_shipped", "shipped", "pending_invoicing", "partial_closed", "closed"])
       .is("deleted_at", null).order("id").range(start, end)),
     paged<PackingList>((start, end) => db.from("packing_list")
       .select("id,sales_order_id,ship_date").in("status", ["shipped", "invoiced"])

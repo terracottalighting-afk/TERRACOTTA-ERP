@@ -51,7 +51,7 @@ export async function getCustomerOverview(): Promise<CustomerOverviewData> {
       .is("end_date", null).order("id").range(start, end)),
     paged<{ customer_account_id: string }>((start, end) => db.from("sales_order")
       .select("id,customer_account_id").gte("order_date", range.from).lte("order_date", range.to)
-      .in("status", ["open", "partially_shipped", "shipped", "closed"])
+      .in("status", ["open", "partially_shipped", "shipped", "pending_invoicing", "partial_closed", "closed"])
       .is("deleted_at", null).order("id").range(start, end)),
   ]);
 

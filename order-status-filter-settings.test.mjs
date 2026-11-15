@@ -12,6 +12,8 @@ test("order status settings include every supported filter status without obsole
     "hold",
     "partially_shipped",
     "shipped",
+    "pending_invoicing",
+    "partial_closed",
     "closed",
     "cancelled",
     "deleted",

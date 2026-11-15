@@ -90,8 +90,8 @@ function shippingStatus(value: ShippingQuantity, shipmentInProgress = false) {
 }
 
 function orderLifecycleStatus(status: string) {
-  if (status === "closed" || status === "shipped") return { tone: "good" as const, value: status };
-  if (status === "hold" || status === "pending") return { tone: "warn" as const, value: status };
+  if (status === "closed" || status === "shipped" || status === "partial_closed") return { tone: "good" as const, value: status };
+  if (status === "hold" || status === "pending" || status === "pending_invoicing") return { tone: "warn" as const, value: status };
   if (status === "cancelled" || status === "void") return { tone: "danger" as const, value: "cancelled" };
   if (status === "deleted") return { tone: "danger" as const, value: status };
   return { tone: "primary" as const, value: status };
@@ -241,7 +241,7 @@ export async function OrdersOverview({
   if (selectedOrderStatus)
     ordersQuery = ordersQuery.eq(
       "status",
-      selectedOrderStatus as "open" | "closed" | "deleted" | "draft" | "cancelled" | "shipped" | "partially_shipped" | "pending" | "hold" | "converted",
+      selectedOrderStatus as "open" | "closed" | "deleted" | "draft" | "cancelled" | "shipped" | "partially_shipped" | "pending_invoicing" | "partial_closed" | "pending" | "hold" | "converted",
     );
   if (orderCustomer) ordersQuery = ordersQuery.eq("customer_account_id", orderCustomer);
   if (orderDateFrom) ordersQuery = ordersQuery.gte("order_date", orderDateFrom);
@@ -305,7 +305,7 @@ export async function OrdersOverview({
   }
   const accountTypeNameById = new Map((accountTypesResult.data ?? []).map((type) => [type.id, type.name]));
   const accountTypeByCustomerId = new Map((summaryCustomersResult.data ?? []).map((customer) => [customer.id, accountTypeNameById.get(customer.account_type_id) ?? ""]));
-  const isActiveOrder = (status: string) => ["open", "partially_shipped", "pending", "hold"].includes(status);
+  const isActiveOrder = (status: string) => ["open", "partially_shipped", "pending_invoicing", "partial_closed", "pending", "hold"].includes(status);
   const summaryShipping = new Map<string, { backordered: number; ready: number }>();
   for (const order of summaryOrders) {
     const lines = (summaryLinesResult.data ?? []).filter((line) => line.sales_order_id === order.id);

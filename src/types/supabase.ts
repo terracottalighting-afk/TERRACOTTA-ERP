@@ -14279,6 +14279,8 @@ export type Database = {
         | "open"
         | "partially_shipped"
         | "shipped"
+        | "pending_invoicing"
+        | "partial_closed"
         | "closed"
         | "cancelled"
         | "deleted"
@@ -14932,6 +14934,8 @@ export const Constants = {
         "open",
         "partially_shipped",
         "shipped",
+        "pending_invoicing",
+        "partial_closed",
         "closed",
         "cancelled",
         "deleted",

@@ -7,6 +7,8 @@ export const ORDER_STATUS_CODES = [
   "hold",
   "partially_shipped",
   "shipped",
+  "pending_invoicing",
+  "partial_closed",
   "closed",
   "cancelled",
   "deleted",
@@ -29,10 +31,12 @@ export const DEFAULT_ORDER_STATUS_SETTINGS: OrderStatusSetting[] = [
   { code: "hold", isActive: true, label: "Hold", sortOrder: 40 },
   { code: "partially_shipped", isActive: true, label: "Partially Shipped", sortOrder: 50 },
   { code: "shipped", isActive: true, label: "Shipped", sortOrder: 60 },
-  { code: "closed", isActive: true, label: "Closed", sortOrder: 70 },
-  { code: "cancelled", isActive: true, label: "Cancelled", sortOrder: 80 },
-  { code: "deleted", isActive: true, label: "Deleted", sortOrder: 90 },
-  { code: "converted", isActive: true, label: "Converted", sortOrder: 100 },
+  { code: "pending_invoicing", isActive: true, label: "Pending Invoicing", sortOrder: 70 },
+  { code: "partial_closed", isActive: true, label: "Partial Closed", sortOrder: 80 },
+  { code: "closed", isActive: true, label: "Closed", sortOrder: 90 },
+  { code: "cancelled", isActive: true, label: "Cancelled", sortOrder: 100 },
+  { code: "deleted", isActive: true, label: "Deleted", sortOrder: 110 },
+  { code: "converted", isActive: true, label: "Converted", sortOrder: 120 },
 ];
 
 export function configuredOrderStatusSettings(value: unknown): OrderStatusSetting[] {

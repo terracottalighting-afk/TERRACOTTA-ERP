@@ -12570,7 +12570,7 @@ async function getProductSalesLast90Days(productId: string) {
       .select("id, quantity_ordered, quantity_shipped, quantity_cancelled, quantity_cleared, sales_order!inner(id)")
       .eq("product_id", productId)
       .gte("sales_order.order_date", from.toISOString().slice(0, 10))
-      .in("sales_order.status", ["open", "partially_shipped", "shipped", "closed"])
+      .in("sales_order.status", ["open", "partially_shipped", "shipped", "pending_invoicing", "partial_closed", "closed"])
       .in("sales_order.order_type", ["regular", "display", "other"])
       .order("id")
       .range(offset, offset + pageSize - 1);

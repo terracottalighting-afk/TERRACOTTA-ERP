@@ -30,7 +30,7 @@ export async function ShippingDashboardPage({
     .select(
       "id, sales_order_number, customer_name_snapshot, customer_po_number, created_at, order_date, order_type, ship_to_display_name_snapshot, shipping_priority, status",
     )
-    .in("status", ["open", "partially_shipped"])
+    .in("status", ["open", "partially_shipped", "pending_invoicing", "partial_closed"])
     .in("order_type", [
       "regular",
       "display",
@@ -74,7 +74,7 @@ export async function ShippingDashboardPage({
     .select(
       "id, sales_order_number, customer_name_snapshot, customer_po_number, created_at, order_date, order_type, ship_to_display_name_snapshot, status",
     )
-    .in("status", ["partially_shipped", "shipped", "closed"])
+    .in("status", ["partially_shipped", "shipped", "pending_invoicing", "partial_closed", "closed"])
     .in("order_type", [
       "regular",
       "display",

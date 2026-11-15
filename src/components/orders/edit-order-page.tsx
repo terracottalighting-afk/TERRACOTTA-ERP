@@ -215,7 +215,6 @@ export function EditOrderPage({
                             defaultValue={line.discount_percent}
                             inputMode="decimal"
                             name={`discount_percent_${line.id}`}
-                            onFocus={(event) => event.currentTarget.select()}
                             pattern="[0-9]*[.]?[0-9]*"
                             required
                             type="text"

@@ -137,7 +137,7 @@ export async function ShipmentResultPage({
       </section>
       {notice ? <p className="form-notice">{notice}</p> : null}
       <section className="detail-section order-address-section">
-        <article className="info-panel">
+        <article className="info-panel shipment-result-summary-panel">
           <h3>Ship-to Address</h3>
           {addressSnapshotLines(
             shipment.ship_to_snapshot_json as Record<string, unknown>,
@@ -148,7 +148,7 @@ export async function ShipmentResultPage({
             </p>
           ))}
         </article>
-        <article className="info-panel">
+        <article className="info-panel shipment-result-summary-panel">
           <h3>Shipment Details</h3>
           <p>
             <strong>Carrier:</strong> {shipment.carrier || "Not set"}

@@ -2846,6 +2846,17 @@ input {
   font-weight: 700;
 }
 
+.shipment-result-summary-panel p {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.shipment-result-summary-panel p strong,
+.shipment-result-summary-panel .address-line:first-of-type {
+  font-weight: 400;
+}
+
 .address-entry-section {
   border-top: 1px solid var(--line);
   margin-top: 16px;

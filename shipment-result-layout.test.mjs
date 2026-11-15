@@ -6,6 +6,7 @@ const page = readFileSync(
   new URL("src/components/shipping/shipment-result-page.tsx", import.meta.url),
   "utf8",
 );
+const styles = readFileSync(new URL("src/app/globals.css", import.meta.url), "utf8");
 
 test("shipment result header links the customer and contains packing-list download", () => {
   assert.match(page, /href=\{`\/\?customer=\$\{order\.customer_account_id\}`\}/);
@@ -17,4 +18,10 @@ test("shipment result header links the customer and contains packing-list downlo
   assert.doesNotMatch(page, /shipment-result-header-actions/);
   assert.match(page, /className="secondary-action"[\s\S]*?Shipping Queue/);
   assert.equal(page.match(/Download Packing List/g)?.length, 1);
+});
+
+test("shipment address and detail content uses compact regular-weight text", () => {
+  assert.equal(page.match(/info-panel shipment-result-summary-panel/g)?.length, 2);
+  assert.match(styles, /\.shipment-result-summary-panel p \{[\s\S]*?font-size: 14px;[\s\S]*?font-weight: 400;/);
+  assert.match(styles, /\.shipment-result-summary-panel p strong,[\s\S]*?font-weight: 400;/);
 });

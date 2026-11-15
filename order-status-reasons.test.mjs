@@ -13,6 +13,7 @@ test("Pending and Hold orders use separate admin-managed reason lists", () => {
   const admin = read("src/components/admin/order-settings-manager.tsx");
   const tabs = read("src/components/admin/admin-tab-config.ts");
   const migration = read("supabase/migrations/202611150003_admin_order_status_reasons.sql");
+  const permissions = read("supabase/migrations/202611150004_order_status_reason_permissions.sql");
 
   assert.match(fields, /status === "pending" \|\| status === "hold"/);
   assert.match(fields, /status === "pending" \? "Pending Reason" : "Hold Reason"/);
@@ -31,4 +32,5 @@ test("Pending and Hold orders use separate admin-managed reason lists", () => {
   assert.match(migration, /create table if not exists public\.order_status_reason_setting/);
   assert.match(migration, /order_status_reason_setting_one_other_per_status/);
   assert.match(migration, /status_reason_setting_id uuid/);
+  assert.match(permissions, /grant select, insert, update, delete[\s\S]*?public\.order_status_reason_setting[\s\S]*?service_role/);
 });

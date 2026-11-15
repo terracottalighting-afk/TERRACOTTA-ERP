@@ -47,8 +47,22 @@ test("order header and sales coverage share a two-column list layout", () => {
 
   assert.match(detail, /detail-section order-profile-summary-section/);
   assert.match(detail, /<article className="info-panel">[\s\S]*?<h3>Order Header<\/h3>[\s\S]*?<dl>/);
+  assert.match(detail, /<dl>\s*<div><dt>Customer PO<\/dt><dd>\{order\.customer_po_number\}<\/dd><\/div>/);
   assert.match(detail, /<dt>Partial Shipping<\/dt><dd>\{order\.allow_partial_shipping \? "Yes" : "No"\}<\/dd>/);
   assert.match(detail, /<h3>Sales Coverage<\/h3>/);
   assert.match(styles, /\.order-profile-summary-section \{[\s\S]*?grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
   assert.match(styles, /\.detail-grid,[\s\S]*?\.order-profile-summary-section \{[\s\S]*?grid-template-columns: 1fr/);
+});
+
+test("customer PO remains editable until the order reaches a terminal status", () => {
+  const detail = read("src/components/orders/order-detail-page.tsx");
+  const editor = read("src/components/orders/edit-order-page.tsx");
+  const router = read("src/app/erp-router.tsx");
+
+  assert.match(detail, /const canEditHeader = !\["closed", "cancelled", "deleted", "converted"\]\.includes\(order\.status\)/);
+  assert.match(editor, /const headerEditable = !\["closed", "cancelled", "deleted", "converted"\]\.includes\(order\.status\)/);
+  assert.match(editor, /<input defaultValue=\{order\.customer_po_number\} disabled=\{!editable\} name="customer_po_number" required \/>/);
+  assert.match(router, /const headerEditable = !\["closed", "cancelled", "deleted", "converted"\]\.includes\(currentOrder\.status\)/);
+  assert.match(router, /customer_po_number: customerPoNumber/);
+  assert.match(router, /if \(operationallyEditable\) \{[\s\S]*?headerUpdate\.status = requestedStatus/);
 });

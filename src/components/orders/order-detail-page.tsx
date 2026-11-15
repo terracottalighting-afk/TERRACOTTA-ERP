@@ -170,6 +170,7 @@ export async function OrderDetailPage({
 
   const isQuote = order.order_type === "quote";
   const canEdit = ["open", "partially_shipped", "pending", "hold"].includes(order.status);
+  const canEditHeader = !["closed", "cancelled", "deleted", "converted"].includes(order.status);
   const shippingPolicy = summarizeShippingPolicy(
     order.lines.map((line) => ({
       id: line.id,
@@ -328,8 +329,9 @@ export async function OrderDetailPage({
       <section className={isQuote ? "detail-section" : "detail-section order-profile-summary-section"}>
         {!isQuote ? (
           <article className="info-panel">
-            <div className="panel-title-row"><h3>Order Header</h3>{canEdit ? <Link className="text-action" href={sectionEditHref("header")}>Edit</Link> : null}</div>
+            <div className="panel-title-row"><h3>Order Header</h3>{canEditHeader ? <Link className="text-action" href={sectionEditHref("header")}>Edit</Link> : null}</div>
             <dl>
+              <div><dt>Customer PO</dt><dd>{order.customer_po_number}</dd></div>
               <div><dt>Order Date</dt><dd>{order.order_date}</dd></div>
               <div><dt>Order Type</dt><dd>{label(order.order_type)}</dd></div>
               <div><dt>Order Status</dt><dd>{label(order.status)}</dd></div>

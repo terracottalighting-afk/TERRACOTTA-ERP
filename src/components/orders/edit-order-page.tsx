@@ -90,7 +90,9 @@ export function EditOrderPage({
 }) {
   const customerOrdersHref = `/?customer=${order.customer_account_id}&tab=orders`;
   const detailHref = `/?module=orders&order=${order.id}`;
-  const editable = ["open", "partially_shipped", "pending", "hold"].includes(order.status);
+  const operationallyEditable = ["open", "partially_shipped", "pending", "hold"].includes(order.status);
+  const headerEditable = !["closed", "cancelled", "deleted", "converted"].includes(order.status);
+  const editable = editSection === "header" ? headerEditable : operationallyEditable;
   const isQuote = order.order_type === "quote";
 
   return (
@@ -111,7 +113,7 @@ export function EditOrderPage({
         </div>
       </section>
       {error ? <p className="form-alert">{error}</p> : null}
-      {!editable ? <p className="form-alert">Only open, partially shipped, pending, or held orders can be edited.</p> : null}
+      {!editable ? <p className="form-alert">Closed, cancelled, deleted, or converted orders cannot be edited.</p> : null}
       <form action={updateAction} className="customer-form order-entry-form" data-default-discount={defaultDiscountPercent}>
         {editSection === "lines" ? <OrderEntryPartsInitializer /> : null}
         <input name="order_id" type="hidden" value={order.id} />
@@ -129,7 +131,7 @@ export function EditOrderPage({
               Order Date
               <input defaultValue={order.order_date} readOnly />
             </label>
-            <OrderStatusFields allowCancelled disabled={!editable} initialReason={order.status_reason ?? ""} initialReasonSettingId={order.status_reason_setting_id ?? ""} initialStatus={order.status} reasons={reasons} />
+            <OrderStatusFields allowCancelled disabled={!operationallyEditable} initialReason={order.status_reason ?? ""} initialReasonSettingId={order.status_reason_setting_id ?? ""} initialStatus={order.status} reasons={reasons} />
             <label>
               Shipping Priority
               <select defaultValue={order.shipping_priority} disabled={!editable || order.order_type === "quote"} name="shipping_priority">

@@ -4749,31 +4749,40 @@ async function updateSalesOrderSection(formData: FormData, orderId: string, cust
     .maybeSingle();
   if (orderError || !order) fail(orderError?.message ?? "Order not found.");
   const currentOrder = order!;
-  if (!["open", "partially_shipped", "pending", "hold"].includes(currentOrder.status)) fail("Only open, partially shipped, pending, or held orders can be edited.");
+  const operationallyEditable = ["open", "partially_shipped", "pending", "hold"].includes(currentOrder.status);
+  const headerEditable = !["closed", "cancelled", "deleted", "converted"].includes(currentOrder.status);
+  if (section === "header" ? !headerEditable : !operationallyEditable) {
+    fail(section === "header"
+      ? "Closed, cancelled, deleted, or converted order headers cannot be edited."
+      : "Only open, partially shipped, pending, or held orders can be edited.");
+  }
 
   if (section === "header") {
     const customerPoNumber = textValue(formData, "customer_po_number");
-    const requestedStatus = textValue(formData, "order_status");
     if (!customerPoNumber) fail("Enter a customer PO number.");
-    const validStatuses = ["open", "pending", "hold", "cancelled"];
-    if (currentOrder.status === "partially_shipped") validStatuses.push("partially_shipped");
-    if (!validStatuses.includes(requestedStatus)) fail("Select a valid order status.");
-    if (currentOrder.status === "partially_shipped" && requestedStatus === "cancelled") fail("A partially shipped order cannot be cancelled.");
-    let reason: { reason: string | null; settingId: string | null } = { reason: null, settingId: null };
-    try {
-      reason = await resolveOrderStatusReasonSelection(requestedStatus, textValue(formData, "status_reason_setting_id") || null, textValue(formData, "status_reason_other") || null);
-    } catch (reasonError) {
-      fail(reasonError instanceof Error ? reasonError.message : "Select a valid order status reason.");
-    }
-    const { error } = await supabase.from("sales_order").update({
+    const headerUpdate: Database["public"]["Tables"]["sales_order"]["Update"] = {
       allow_partial_shipping:
         textValue(formData, "allow_partial_shipping") !== "no",
       customer_po_number: customerPoNumber,
       shipping_priority: textValue(formData, "shipping_priority") === "highest" ? "highest" : "normal",
-      status: requestedStatus as Database["public"]["Enums"]["sales_order_status"],
-      status_reason: reason.reason,
-      status_reason_setting_id: reason.settingId,
-    }).eq("id", orderId).eq("customer_account_id", customerId);
+    };
+    if (operationallyEditable) {
+      const requestedStatus = textValue(formData, "order_status");
+      const validStatuses = ["open", "pending", "hold", "cancelled"];
+      if (currentOrder.status === "partially_shipped") validStatuses.push("partially_shipped");
+      if (!validStatuses.includes(requestedStatus)) fail("Select a valid order status.");
+      if (currentOrder.status === "partially_shipped" && requestedStatus === "cancelled") fail("A partially shipped order cannot be cancelled.");
+      let reason: { reason: string | null; settingId: string | null } = { reason: null, settingId: null };
+      try {
+        reason = await resolveOrderStatusReasonSelection(requestedStatus, textValue(formData, "status_reason_setting_id") || null, textValue(formData, "status_reason_other") || null);
+      } catch (reasonError) {
+        fail(reasonError instanceof Error ? reasonError.message : "Select a valid order status reason.");
+      }
+      headerUpdate.status = requestedStatus as Database["public"]["Enums"]["sales_order_status"];
+      headerUpdate.status_reason = reason.reason;
+      headerUpdate.status_reason_setting_id = reason.settingId;
+    }
+    const { error } = await supabase.from("sales_order").update(headerUpdate).eq("id", orderId).eq("customer_account_id", customerId);
     if (error) fail(error.message);
   } else if (section === "coverage") {
     const salesRepSelection = textValue(formData, "sales_rep_selection");

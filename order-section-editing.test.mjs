@@ -32,4 +32,6 @@ test("quote detail removes order navigation and uses a compact quote profile", (
   assert.match(detail, /<dt>Quote Date<\/dt>/);
   assert.match(detail, /<dt>Status<\/dt>/);
   assert.match(detail, /<dt>Quoted Amount<\/dt>/);
+  assert.match(detail, /<h3>\{isQuote \? "Item Lines" : "Order Lines"\}<\/h3>/);
+  assert.match(detail, /<h3>\{isQuote \? "Quote Notes" : "Order Notes"\}<\/h3>/);
 });

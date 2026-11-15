@@ -398,7 +398,7 @@ export async function OrderDetailPage({
       <section className="detail-section">
         <article className="data-section">
           <div className="section-title">
-            <h3>Order Lines</h3>
+            <h3>{isQuote ? "Item Lines" : "Order Lines"}</h3>
             {canEdit ? <Link className="text-action" href={sectionEditHref("lines")}>Edit</Link> : null}
           </div>
           <div className="table-wrap">
@@ -446,7 +446,7 @@ export async function OrderDetailPage({
           </div>
         </article>
         <article className="info-panel">
-          <div className="panel-title-row"><h3>Order Notes</h3>{canEdit ? <Link className="text-action" href={sectionEditHref("notes")}>Edit</Link> : null}</div>
+          <div className="panel-title-row"><h3>{isQuote ? "Quote Notes" : "Order Notes"}</h3>{canEdit ? <Link className="text-action" href={sectionEditHref("notes")}>Edit</Link> : null}</div>
           <p className="long-text">{order.notes || "No internal notes."}</p>
         </article>
       </section>

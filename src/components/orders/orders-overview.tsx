@@ -551,7 +551,7 @@ export async function OrdersOverview({
                 </Link>
               </th>
               {quoteMode ? <th>Source</th> : null}
-              <th>Type</th>
+              {quoteMode ? <th>Type</th> : null}
               <th>Ordered</th>
               {!quoteMode ? <th>Shipped</th> : null}
               <th>
@@ -561,7 +561,7 @@ export async function OrdersOverview({
               </th>
               <th>Backorders</th>
               <th>Total</th>
-              <th>Shipping Status</th>
+              {quoteMode ? <th>Shipping Status</th> : null}
               <th>Order Status</th>
             </tr>
           </thead>
@@ -577,7 +577,7 @@ export async function OrdersOverview({
                 {!orderCustomer ? <td>{order.customer_name_snapshot}</td> : null}
                 <td>{order.order_date}</td>
                 {quoteMode ? <td>{label(order.order_source)}</td> : null}
-                <td>{label(order.order_type)}</td>
+                {quoteMode ? <td>{label(order.order_type)}</td> : null}
                 <td>{numberFormatter.format(orderShipping.get(order.id)?.ordered ?? 0)}</td>
                 {!quoteMode ? <td>{numberFormatter.format(orderShipping.get(order.id)?.shipped ?? 0)}</td> : null}
                 <td>{numberFormatter.format(orderShipping.get(order.id)?.readyToShip ?? 0)}</td>
@@ -587,17 +587,19 @@ export async function OrdersOverview({
                     : "No B/O"}
                 </td>
                 <td>{money(Number(order.total_amount ?? 0))}</td>
-                <td>
-                  <StatusBadge
-                    {...shippingStatus(
-                      {
-                        shipped: orderShipping.get(order.id)?.shipped ?? 0,
-                        total: orderShipping.get(order.id)?.ordered ?? 0,
-                      },
-                      shippingInProgressOrderIds.has(order.id),
-                    )}
-                  />
-                </td>
+                {quoteMode ? (
+                  <td>
+                    <StatusBadge
+                      {...shippingStatus(
+                        {
+                          shipped: orderShipping.get(order.id)?.shipped ?? 0,
+                          total: orderShipping.get(order.id)?.ordered ?? 0,
+                        },
+                        shippingInProgressOrderIds.has(order.id),
+                      )}
+                    />
+                  </td>
+                ) : null}
                 <td>
                   <StatusBadge {...orderLifecycleStatus(order.status)} />
                 </td>
@@ -605,7 +607,7 @@ export async function OrdersOverview({
             ))}
             {allOrders.length === 0 ? (
               <tr>
-                <td colSpan={orderCustomer ? 11 : 12}>
+                <td colSpan={(orderCustomer ? 11 : 12) - (quoteMode ? 0 : 2)}>
                   <EmptyState text="No orders have been entered yet." />
                 </td>
               </tr>

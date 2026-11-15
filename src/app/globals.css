@@ -2094,6 +2094,13 @@ input {
   box-shadow: inset 0 -3px 0 var(--accent);
 }
 
+.open-invoice-row--overdue,
+.open-invoice-row--overdue a,
+.open-invoice-row--overdue span,
+.open-invoice-row--overdue strong {
+  color: #b42318;
+}
+
 .metric-card .stock-unassigned-count {
   background: #fff4dc;
   border: 1px solid #edc983;

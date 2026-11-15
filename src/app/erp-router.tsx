@@ -18390,18 +18390,20 @@ export async function ErpRouter({
       (order) => !["closed", "cancelled", "void", "deleted"].includes(order.status),
     ) ?? [];
   const ordersLast30DaysTotal = dashboard?.ordersLast30DaysTotal ?? 0;
-  const openInvoiceCount =
-    dashboard?.invoices.filter((invoice) => invoice.invoice_status !== "void")
-      .length ?? 0;
   const today = new Date().toISOString().slice(0, 10);
-  const overdueInvoiceCount =
-    dashboard?.invoices.filter(
+  const openInvoices = [...(dashboard?.invoices ?? [])]
+    .filter(
       (invoice) =>
         invoice.invoice_status !== "void" &&
-        Number(invoice.balance_due ?? 0) > 0 &&
-        Boolean(invoice.due_date) &&
-        invoice.due_date! < today,
-    ).length ?? 0;
+        Number(invoice.balance_due ?? 0) > 0,
+    )
+    .sort(
+      (left, right) =>
+        left.invoice_date.localeCompare(right.invoice_date) ||
+        String(left.due_date ?? "").localeCompare(String(right.due_date ?? "")) ||
+        left.invoice_number.localeCompare(right.invoice_number),
+    );
+  const openInvoiceCount = openInvoices.length;
   const openBalance =
     dashboard?.invoices.reduce(
       (sum, invoice) => sum + Number(invoice.balance_due ?? 0),
@@ -18444,6 +18446,8 @@ export async function ErpRouter({
     ? "overview"
     : params.tab === "backorders"
       ? "backorders"
+      : params.tab === "open-invoices"
+        ? "open-invoices"
       : customerDashboardTabs.some((tab) => tab.key === params.tab)
         ? params.tab
         : "overview";
@@ -19567,10 +19571,18 @@ export async function ErpRouter({
                     labelText="Order Total of Last 30 Days"
                     value={money(ordersLast30DaysTotal)}
                   />
-                  <Metric
-                    labelText="Overdue / Open Invoices"
-                    value={`${numberFormatter.format(overdueInvoiceCount)} / ${numberFormatter.format(openInvoiceCount)}`}
-                  />
+                  <Link
+                    aria-current={
+                      selectedCustomerTab === "open-invoices"
+                        ? "page"
+                        : undefined
+                    }
+                    className="metric metric--link"
+                    href={`/?customer=${dashboard.customer.id}&tab=open-invoices`}
+                  >
+                    <span>Open Invoice</span>
+                    <strong>{numberFormatter.format(openInvoiceCount)}</strong>
+                  </Link>
                   <Metric labelText="Open Balance" value={money(openBalance)} />
                   <div className="metric">
                     <span>Un-invoiced Packing Lists</span>
@@ -19760,6 +19772,126 @@ export async function ErpRouter({
                               sum + group.backorderedQuantity,
                             0,
                           ),
+                        )}
+                      </strong>
+                    </p>
+                  </article>
+                  <article
+                    className={
+                      selectedCustomerTab === "open-invoices"
+                        ? "data-section"
+                        : "data-section tab-panel-hidden"
+                    }
+                    id="open-invoices"
+                  >
+                    <div className="section-title">
+                      <h3>Open Invoices</h3>
+                      <span>{numberFormatter.format(openInvoices.length)}</span>
+                    </div>
+                    <div className="table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Invoice No.</th>
+                            <th>Brand</th>
+                            <th>Invoice Date</th>
+                            <th>Due Date</th>
+                            <th>Total</th>
+                            <th>Balance Due</th>
+                            <th>Payment Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {openInvoices.map((invoice) => {
+                            const isPastDue = Boolean(
+                              invoice.due_date && invoice.due_date < today,
+                            );
+                            return (
+                              <tr
+                                className={
+                                  isPastDue
+                                    ? "open-invoice-row open-invoice-row--overdue"
+                                    : "open-invoice-row"
+                                }
+                                key={invoice.id}
+                              >
+                                <td>
+                                  <Link
+                                    className="table-link"
+                                    href={`/?module=invoice-document&invoice=${invoice.id}`}
+                                  >
+                                    {invoice.invoice_number}
+                                  </Link>
+                                  {invoice.sales_order?.customer_po_number ? (
+                                    <span className="invoice-po-reference">
+                                      PO{" "}
+                                      <Link
+                                        className="table-link"
+                                        href={`/?module=orders&order=${invoice.sales_order_id}`}
+                                      >
+                                        {
+                                          invoice.sales_order
+                                            .customer_po_number
+                                        }
+                                      </Link>
+                                    </span>
+                                  ) : null}
+                                </td>
+                                <td>{invoice.brand_name_snapshot}</td>
+                                <td>{dateLabel(invoice.invoice_date)}</td>
+                                <td>
+                                  {invoice.due_date
+                                    ? dateLabel(invoice.due_date)
+                                    : "Not set"}
+                                </td>
+                                <td>{money(Number(invoice.total_amount))}</td>
+                                <td>{money(Number(invoice.balance_due))}</td>
+                                <td>
+                                  <StatusBadge
+                                    tone={
+                                      invoice.payment_status ===
+                                      "partially_paid"
+                                        ? "warn"
+                                        : "danger"
+                                    }
+                                    value={invoice.payment_status}
+                                  />
+                                </td>
+                              </tr>
+                            );
+                          })}
+                          {openInvoices.length === 0 ? (
+                            <tr>
+                              <td colSpan={7}>
+                                <EmptyState text="No open invoices for this customer." />
+                              </td>
+                            </tr>
+                          ) : null}
+                        </tbody>
+                      </table>
+                    </div>
+                    <p className="open-order-summary">
+                      Open invoices:{" "}
+                      <strong>
+                        {numberFormatter.format(openInvoices.length)}
+                      </strong>{" "}
+                      | Outstanding balance:{" "}
+                      <strong>
+                        {money(
+                          openInvoices.reduce(
+                            (sum, invoice) =>
+                              sum + Number(invoice.balance_due ?? 0),
+                            0,
+                          ),
+                        )}
+                      </strong>{" "}
+                      | Past due:{" "}
+                      <strong>
+                        {numberFormatter.format(
+                          openInvoices.filter(
+                            (invoice) =>
+                              invoice.due_date && invoice.due_date < today,
+                          ).length,
                         )}
                       </strong>
                     </p>

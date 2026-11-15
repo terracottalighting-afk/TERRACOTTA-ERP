@@ -24,6 +24,7 @@ test("order detail sections have isolated edit links and save scopes", () => {
 
 test("quote detail removes order navigation and uses a compact quote profile", () => {
   const detail = read("src/components/orders/order-detail-page.tsx");
+  const editor = read("src/components/orders/edit-order-page.tsx");
 
   assert.match(detail, /const activeTab = isQuote\s*\? "profile"/);
   assert.match(detail, /\{!isQuote \? <nav className="dashboard-tabs" aria-label="Order sections">/);
@@ -34,4 +35,8 @@ test("quote detail removes order navigation and uses a compact quote profile", (
   assert.match(detail, /<dt>Quoted Amount<\/dt>/);
   assert.match(detail, /<h3>\{isQuote \? "Item Lines" : "Order Lines"\}<\/h3>/);
   assert.match(detail, /<h3>\{isQuote \? "Quote Notes" : "Order Notes"\}<\/h3>/);
+  assert.match(editor, /\{isQuote \? "Quote List" : "Order List"\}/);
+  assert.match(editor, /\{isQuote \? "Quote Entry" : "Order Entry"\}/);
+  assert.match(editor, /isQuote && editSection === "header" \? "Quote Header" : sectionLabels\[editSection\]/);
+  assert.match(editor, /<legend>\{isQuote \? "Quote Header" : "Order Header"\}<\/legend>/);
 });

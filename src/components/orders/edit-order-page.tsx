@@ -90,16 +90,17 @@ export function EditOrderPage({
   const customerOrdersHref = `/?customer=${order.customer_account_id}&tab=orders`;
   const detailHref = `/?module=orders&order=${order.id}`;
   const editable = ["open", "partially_shipped", "pending", "hold"].includes(order.status);
+  const isQuote = order.order_type === "quote";
 
   return (
     <section className="dashboard-panel">
       <section className="form-header">
         <div>
           <Link className="context-parent-link" href={customerOrdersHref}>
-            Order List
+            {isQuote ? "Quote List" : "Order List"}
           </Link>
-          <span className="eyebrow">Order Entry</span>
-          <h2>Edit {sectionLabels[editSection]}</h2>
+          <span className="eyebrow">{isQuote ? "Quote Entry" : "Order Entry"}</span>
+          <h2>Edit {isQuote && editSection === "header" ? "Quote Header" : sectionLabels[editSection]}</h2>
           <p>{order.sales_order_number}</p>
           <p>
             <Link className="context-parent-link" href={`/?customer=${order.customer_account_id}`}>
@@ -117,7 +118,7 @@ export function EditOrderPage({
         <input name="edit_section" type="hidden" value={editSection} />
         {editSection === "lines" ? <input data-order-lines name="new_order_lines" type="hidden" value="[]" /> : null}
         {editSection === "header" ? <fieldset>
-          <legend>Order Header</legend>
+          <legend>{isQuote ? "Quote Header" : "Order Header"}</legend>
           <div className="form-grid form-grid--two">
             <label>
               Customer PO No.

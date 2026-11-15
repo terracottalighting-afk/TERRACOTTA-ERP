@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { EmptyState, ModulePlaceholder, StatusBadge } from "@/components/ui";
-import { dateLabel, label, money, numberFormatter } from "@/lib/formatters";
+import { label, money, numberFormatter } from "@/lib/formatters";
 import { createSupabaseAdminClient, createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
 import { configuredAddressCountries } from "@/lib/address-region-settings";
 import { configuredOrderStatusSettings, ORDER_STATUS_SETTING_KEY } from "@/lib/order-status-settings";
@@ -404,11 +404,11 @@ export async function OrdersOverview({
 
   const orderProductIds = [...new Set((orderLinesResult.data ?? []).map((line) => line.product_id))];
   const inventoryResult = orderProductIds.length
-    ? await supabase.from("inventory_sku_summary").select("product_id, sellable_quantity, next_incoming_eta").in("product_id", orderProductIds)
+    ? await supabase.from("inventory_sku_summary").select("product_id, sellable_quantity").in("product_id", orderProductIds)
     : { data: [], error: null };
   if (inventoryResult.error) throw new Error(inventoryResult.error.message);
   const inventoryByProduct = new Map((inventoryResult.data ?? []).map((item) => [item.product_id, item]));
-  const orderShipping = new Map<string, { backorders: number; nextEta: string | null; ordered: number; readyToShip: number; required: number; shipped: number }>();
+  const orderShipping = new Map<string, { backorders: number; ordered: number; readyToShip: number; required: number; shipped: number }>();
   for (const orderId of orderIds) {
     const lines = (orderLinesResult.data ?? []).filter((line) => line.sales_order_id === orderId);
     const ordered = lines.reduce((sum, line) => sum + Number(line.quantity_ordered ?? 0), 0);
@@ -419,7 +419,6 @@ export async function OrdersOverview({
     const shipped = lines.reduce((sum, line) => sum + Number(line.quantity_shipped ?? 0), 0);
     let backorders = 0;
     let readyToShip = 0;
-    let nextEta: string | null = null;
     for (const line of lines) {
       const remaining = Math.max(
         0,
@@ -432,11 +431,8 @@ export async function OrdersOverview({
       const available = Number(inventory?.sellable_quantity ?? 0);
       readyToShip += Math.min(remaining, available);
       backorders += Math.max(0, remaining - available);
-      if (remaining > available && inventory?.next_incoming_eta && (!nextEta || inventory.next_incoming_eta < nextEta)) {
-        nextEta = inventory.next_incoming_eta;
-      }
     }
-    orderShipping.set(orderId, { backorders, nextEta, ordered, readyToShip, required, shipped });
+    orderShipping.set(orderId, { backorders, ordered, readyToShip, required, shipped });
   }
   const quickSearch = (orderCustomerName ?? "").trim().toLowerCase();
   const orderSearch = (orderSku ?? "").trim().toLowerCase();
@@ -461,7 +457,7 @@ export async function OrdersOverview({
       );
     const matchesTerritory = selectedTerritoryIdSet.size === 0 || selectedTerritoryIdSet.has(String(order.territory_id_snapshot ?? ""));
     const matchesRep = selectedSalesRepIdSet.size === 0 || selectedSalesRepIdSet.has(String(order.sales_rep_id_snapshot ?? ""));
-    const shipping = orderShipping.get(order.id) ?? { backorders: 0, nextEta: null, ordered: 0, readyToShip: 0, required: 0, shipped: 0 };
+    const shipping = orderShipping.get(order.id) ?? { backorders: 0, ordered: 0, readyToShip: 0, required: 0, shipped: 0 };
     const matchesShippingStatus = !selectedShippingStatus || shippingStatusCode(shipping, shippingInProgressOrderIds.has(order.id)) === selectedShippingStatus;
     return matchesQuoteMode && matchesReady && matchesBackorder && matchesCustomer && matchesSku && matchesQuick && matchesTerritory && matchesRep && matchesShippingStatus;
   });
@@ -488,7 +484,7 @@ export async function OrdersOverview({
   const pageOrders = sortedOrders.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const openOrderTotal = allOrders.reduce((sum, order) => sum + Number(order.total_amount ?? 0), 0);
   const readyOrderCount = allOrders.filter((order) => (orderShipping.get(order.id)?.readyToShip ?? 0) > 0).length;
-  const tableColumnCount = (quoteMode ? 11 : 10) + (!orderCustomer ? 1 : 0);
+  const tableColumnCount = (quoteMode ? 10 : 9) + (!orderCustomer ? 1 : 0);
   const orderFilterParams = [
     selectedOrderStatus ? `order_status=${encodeURIComponent(selectedOrderStatus)}` : "",
     selectedShippingStatus ? `order_shipping_status=${encodeURIComponent(selectedShippingStatus)}` : "",
@@ -601,6 +597,7 @@ export async function OrdersOverview({
               <th>Sales Order</th>
               <th>Customer PO</th>
               {!orderCustomer ? <th>Customer</th> : null}
+              <th>Amount</th>
               <th>
                 <Link className="table-link" href={sortHref("order_date")}>
                   Order Date {activeSort === "order_date" ? (activeDirection === "asc" ? "↑" : "↓") : "↕"}
@@ -615,8 +612,6 @@ export async function OrdersOverview({
                   Ready to Ship {activeSort === "ready_to_ship" ? (activeDirection === "asc" ? "↑" : "↓") : "↕"}
                 </Link>
               </th>
-              <th>Backorders</th>
-              <th>Total</th>
               <th>Shipping Status</th>
               <th>Lifecycle Status</th>
             </tr>
@@ -631,18 +626,13 @@ export async function OrdersOverview({
                 </td>
                 <td>{order.customer_po_number}</td>
                 {!orderCustomer ? <td>{order.customer_name_snapshot}</td> : null}
+                <td>{money(Number(order.total_amount ?? 0))}</td>
                 <td>{order.order_date}</td>
                 {quoteMode ? <td>{label(order.order_source)}</td> : null}
                 {quoteMode ? <td>{label(order.order_type)}</td> : null}
                 <td>{numberFormatter.format(orderShipping.get(order.id)?.ordered ?? 0)}</td>
                 {!quoteMode ? <td>{numberFormatter.format(orderShipping.get(order.id)?.shipped ?? 0)}</td> : null}
                 <td>{numberFormatter.format(orderShipping.get(order.id)?.readyToShip ?? 0)}</td>
-                <td>
-                  {(orderShipping.get(order.id)?.backorders ?? 0) > 0
-                    ? `${numberFormatter.format(orderShipping.get(order.id)?.backorders ?? 0)} : ${dateLabel(orderShipping.get(order.id)?.nextEta)}`
-                    : "No B/O"}
-                </td>
-                <td>{money(Number(order.total_amount ?? 0))}</td>
                 <td>
                   <StatusBadge
                     {...shippingStatus(

@@ -35,6 +35,11 @@ import { getWarehouseDashboard } from "@/lib/warehouse-dashboard";
 import { getContainerReceivingWorkspace } from "@/lib/container-receiving";
 import { isDemolishedBalance, isDemolishedZone, physicalSkuOnHand, sellableSkuOnHand, skuAllocatedQuantity, unassignedStockNeeded } from "@/lib/inventory-quantity";
 import { unassignedInventoryOnHold } from "@/lib/unassigned-inventory-policy";
+import {
+  configuredPaymentRiskSettings,
+  PAYMENT_RISK_SETTING_KEY,
+  paymentRiskSummary,
+} from "@/lib/payment-risk";
 import { vendorPriceCurrency } from "@/lib/vendor-price-currency";
 import { distributeSkuAllocation } from "@/lib/inventory-allocation";
 import { mergeNewInventoryLocationRows } from "@/lib/inventory-location-merge";
@@ -13299,6 +13304,85 @@ async function getProductDetail(
   };
 }
 
+async function getCustomerPaymentRisk(
+  invoices: {
+    due_date: string | null;
+    id: string;
+    invoice_status: string;
+    payment_status: string;
+  }[],
+) {
+  const supabase = createSupabaseUntypedAdminClient();
+  const { data: savedSettings, error: settingsError } = await supabase
+    .from("system_setting")
+    .select("setting_value")
+    .eq("setting_key", PAYMENT_RISK_SETTING_KEY)
+    .maybeSingle();
+  if (settingsError) throw new Error(settingsError.message);
+  const settings = configuredPaymentRiskSettings(savedSettings?.setting_value);
+  const paidInvoices = invoices.filter(
+    (invoice) =>
+      invoice.due_date &&
+      invoice.invoice_status !== "void" &&
+      invoice.payment_status === "paid",
+  );
+  if (!paidInvoices.length) {
+    return { ...paymentRiskSummary([], settings), lookbackMonths: settings.lookbackMonths };
+  }
+
+  const { data: applications, error: applicationsError } = await supabase
+    .from("customer_payment_application")
+    .select("customer_invoice_id, customer_payment_id")
+    .in(
+      "customer_invoice_id",
+      paidInvoices.map((invoice) => invoice.id),
+    )
+    .eq("application_status", "posted");
+  if (applicationsError) throw new Error(applicationsError.message);
+  const paymentIds = [
+    ...new Set(
+      (applications ?? []).map((application) => application.customer_payment_id),
+    ),
+  ];
+  const { data: payments, error: paymentsError } = paymentIds.length
+    ? await supabase
+        .from("customer_payment")
+        .select("id, payment_date, status")
+        .in("id", paymentIds)
+        .in("status", ["posted", "partially_applied", "fully_applied"])
+    : { data: [], error: null };
+  if (paymentsError) throw new Error(paymentsError.message);
+
+  const paymentDateById = new Map(
+    (payments ?? []).map((payment) => [payment.id, payment.payment_date]),
+  );
+  const finalPaymentDateByInvoice = new Map<string, string>();
+  for (const application of applications ?? []) {
+    const paymentDate = paymentDateById.get(application.customer_payment_id);
+    if (!paymentDate) continue;
+    const savedDate = finalPaymentDateByInvoice.get(
+      application.customer_invoice_id,
+    );
+    if (!savedDate || paymentDate > savedDate) {
+      finalPaymentDateByInvoice.set(
+        application.customer_invoice_id,
+        paymentDate,
+      );
+    }
+  }
+  const summary = paymentRiskSummary(
+    paidInvoices.flatMap((invoice) => {
+      const finalPaymentDate = finalPaymentDateByInvoice.get(invoice.id);
+      return finalPaymentDate && invoice.due_date
+        ? [{ dueDate: invoice.due_date, finalPaymentDate }]
+        : [];
+    }),
+    settings,
+  );
+
+  return { ...summary, lookbackMonths: settings.lookbackMonths };
+}
+
 async function getCustomerDashboard(customerId: string) {
   const supabase = createSupabaseAdminClient();
 
@@ -13447,6 +13531,7 @@ async function getCustomerDashboard(customerId: string) {
   }
 
   const customer = customerResult.data as CustomerAccount;
+  const paymentRisk = await getCustomerPaymentRisk(invoicesResult.data ?? []);
   const customerBackorders = await getBackorderedItems(customerId);
   const backorderedOrderCount = new Set(customerBackorders.flatMap((item) => item.customerPos.map((po) => po.orderId))).size;
   const customerBackorderOrderMap = new Map<
@@ -13859,6 +13944,7 @@ async function getCustomerDashboard(customerId: string) {
     lastOrderDate,
     ordersLast12MonthsCount,
     ordersLast12MonthsTotal,
+    paymentRisk,
     readyToShipOrderCount: (ordersResult.data ?? []).filter(
       (order) =>
         order.order_type !== "quote" &&
@@ -19544,9 +19630,16 @@ export async function ErpRouter({
                       ) : null}
                     </div>
                   </div>
-                  <div className="account-order-total">
-                    <span>Order Total of Last 12 Months</span>
-                    <strong>{money(dashboard.ordersLast12MonthsTotal)}</strong>
+                  <div
+                    className={`account-order-total account-payment-risk account-payment-risk--${dashboard.paymentRisk.rank.key}`}
+                  >
+                    <span>Payment Risk Rank</span>
+                    <strong>{dashboard.paymentRisk.rank.label}</strong>
+                    <small>
+                      {dashboard.paymentRisk.averageDelayDays === null
+                        ? `No qualifying payments in the last ${dashboard.paymentRisk.lookbackMonths} months`
+                        : `${dashboard.paymentRisk.averageDelayDays} average days after due date · ${numberFormatter.format(dashboard.paymentRisk.invoiceCount)} paid invoice${dashboard.paymentRisk.invoiceCount === 1 ? "" : "s"}`}
+                    </small>
                   </div>
                 </section>
 

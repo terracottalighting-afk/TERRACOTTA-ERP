@@ -2045,6 +2045,47 @@ input {
   font-size: 24px;
 }
 
+.account-payment-risk small {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+  max-width: 280px;
+}
+
+.account-payment-risk--minimum {
+  background: #edf8f0;
+  border-color: #a9d9b5;
+}
+
+.account-payment-risk--medium {
+  background: #fff9e8;
+  border-color: #e8cf7b;
+}
+
+.account-payment-risk--high {
+  background: #fff2df;
+  border-color: #e8b66c;
+}
+
+.account-payment-risk--alarming {
+  background: #fff0ef;
+  border-color: #e4aaa5;
+}
+
+.account-payment-risk--alarming strong {
+  color: #b42318;
+}
+
+.payment-risk-range-editor {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.payment-risk-range-editor input {
+  max-width: 110px;
+}
+
 .metric-grid {
   display: grid;
   gap: 10px;

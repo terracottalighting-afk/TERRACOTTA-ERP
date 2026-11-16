@@ -19,12 +19,10 @@ type ShipmentResultOrder = {
 
 export async function ShipmentResultPage({
   loadOrder,
-  notice,
   returnCustomerId,
   shipmentId,
 }: {
   loadOrder: (orderId: string) => Promise<ShipmentResultOrder | null>;
-  notice?: string;
   returnCustomerId?: string;
   shipmentId?: string;
 }) {
@@ -135,7 +133,6 @@ export async function ShipmentResultPage({
           Shipping Queue
         </Link>
       </section>
-      {notice ? <p className="form-notice">{notice}</p> : null}
       <section className="detail-section order-address-section">
         <article className="info-panel shipment-result-summary-panel">
           <h3>Ship-to Address</h3>

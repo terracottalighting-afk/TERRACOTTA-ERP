@@ -25,3 +25,8 @@ test("shipment address and detail content uses compact regular-weight text", () 
   assert.match(styles, /\.shipment-result-summary-panel p \{[\s\S]*?font-size: 14px;[\s\S]*?font-weight: 400;/);
   assert.match(styles, /\.shipment-result-summary-panel p strong,[\s\S]*?font-weight: 400;/);
 });
+
+test("shipment result does not reserve space for a posted notice", () => {
+  assert.doesNotMatch(page, /form-notice/);
+  assert.doesNotMatch(page, /notice\?: string/);
+});

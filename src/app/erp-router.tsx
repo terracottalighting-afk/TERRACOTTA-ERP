@@ -6255,9 +6255,7 @@ async function confirmPendingShipmentAction(formData: FormData) {
   });
   if (error)
     redirect(`${fallbackUrl}&error=${encodeURIComponent(error.message)}`);
-  redirect(
-    `/?module=shipment-detail&shipment=${shipmentId}&notice=${encodeURIComponent("Shipment posted. Inventory and shipped quantities were updated.")}`,
-  );
+  redirect(`/?module=shipment-detail&shipment=${shipmentId}`);
 }
 
 async function backfillOrderCoverageFromPackingList(packingListId: string) {
@@ -19493,7 +19491,6 @@ export async function ErpRouter({
         ) : activeModule === "shipment-detail" ? (
           <ShipmentResultPage
             loadOrder={getSalesOrderDetail}
-            notice={params.notice}
             returnCustomerId={params.return_customer}
             shipmentId={params.shipment}
           />

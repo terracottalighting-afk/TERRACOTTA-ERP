@@ -64,16 +64,25 @@ export async function ShipmentResultPage({
 
   const shipment = shipmentResult.data;
   const packingList = packingListResult.data;
-  const [order, packingLinesResult] = await Promise.all([
+  const [order, packingLinesResult, invoiceResult] = await Promise.all([
     loadOrder(packingList.sales_order_id),
     supabase
       .from("packing_list_line")
       .select("id, brand_name_snapshot, product_sku_snapshot, quantity_shipped")
       .eq("packing_list_id", packingList.id)
       .order("product_sku_snapshot"),
+    supabase
+      .from("customer_invoice")
+      .select("id, invoice_number")
+      .eq("packing_list_id", packingList.id)
+      .neq("invoice_status", "void")
+      .order("invoice_date", { ascending: false })
+      .limit(1),
   ]);
   if (packingLinesResult.error)
     throw new Error(packingLinesResult.error.message);
+  if (invoiceResult.error) throw new Error(invoiceResult.error.message);
+  const invoice = invoiceResult.data?.[0] ?? null;
   const documents = await Promise.all(
     (documentsResult.data ?? []).map(async (document) => {
       const { data, error } = await supabase.storage
@@ -117,13 +126,25 @@ export async function ShipmentResultPage({
               )}{" "}
               | Customer PO {packingList.customer_po_number_snapshot}
             </span>
-            <Link
-              className="text-action"
-              href={`/?module=packing-list-document&packing_list=${packingList.id}`}
-              target="_blank"
-            >
-              Download Packing List
-            </Link>
+            <span className="shipment-result-context-actions">
+              <Link
+                className="text-action"
+                href={`/?module=packing-list-document&packing_list=${packingList.id}`}
+                target="_blank"
+              >
+                Download Packing List
+              </Link>
+              <Link
+                className="text-action"
+                href={
+                  invoice
+                    ? `/?module=invoice-document&invoice=${invoice.id}`
+                    : `/?module=invoice-create&packing_list=${packingList.id}`
+                }
+              >
+                {invoice ? "View Invoice" : "Pending for Invoicing"}
+              </Link>
+            </span>
           </p>
         </div>
         <Link

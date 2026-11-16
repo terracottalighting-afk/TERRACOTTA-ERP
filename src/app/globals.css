@@ -2612,8 +2612,15 @@ input {
   gap: 16px;
 }
 
-.shipment-result-context-row .text-action {
+.shipment-result-context-actions {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
   margin-left: auto;
+}
+
+.shipment-result-context-actions .text-action {
   white-space: nowrap;
 }
 

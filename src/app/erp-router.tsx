@@ -18597,6 +18597,11 @@ export async function ErpRouter({
             eyebrow: "ERP Dashboard",
             title: "Shipment Dashboard",
           }
+      : activeModule === "invoice-confirm"
+        ? {
+            eyebrow: "ERP Dashboard",
+            title: "Financial Dashboard",
+          }
       : activeModule === "edit-product-profile"
       ? { eyebrow: "TERRACOTTA | KANOVA", title: "PRODUCTS" }
       : activeModule === "discontinued-products"

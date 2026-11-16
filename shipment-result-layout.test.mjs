@@ -25,6 +25,7 @@ test("shipment result links to invoicing or the existing invoice", () => {
   assert.match(page, /\.from\("customer_invoice"\)[\s\S]*?\.eq\("packing_list_id", packingList\.id\)[\s\S]*?\.neq\("invoice_status", "void"\)/);
   assert.match(page, /invoice[\s\S]*?`\/\?module=invoice-document&invoice=\$\{invoice\.id\}`[\s\S]*?`\/\?module=invoice-create&packing_list=\$\{packingList\.id\}`/);
   assert.match(page, /\{invoice \? "View Invoice" : "Pending for Invoicing"\}/);
+  assert.match(page, /<a[\s\S]*?className="text-action shipment-invoice-action"[\s\S]*?Pending for Invoicing/);
 });
 
 test("shipment address and detail content uses compact regular-weight text", () => {

@@ -134,8 +134,8 @@ export async function ShipmentResultPage({
               >
                 Download Packing List
               </Link>
-              <Link
-                className="text-action"
+              <a
+                className="text-action shipment-invoice-action"
                 href={
                   invoice
                     ? `/?module=invoice-document&invoice=${invoice.id}`
@@ -143,7 +143,7 @@ export async function ShipmentResultPage({
                 }
               >
                 {invoice ? "View Invoice" : "Pending for Invoicing"}
-              </Link>
+              </a>
             </span>
           </p>
         </div>

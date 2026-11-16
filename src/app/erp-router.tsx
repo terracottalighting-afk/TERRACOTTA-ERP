@@ -18940,7 +18940,7 @@ export async function ErpRouter({
       </aside>
 
       <section
-        className={`erp-workspace${activeModule === "orders" || activeModule === "quotes" ? " erp-workspace--orders" : activeModule === "shipping" ? " erp-workspace--shipping" : activeModule === "products" && !selectedProductId ? " erp-workspace--product-dashboard" : activeModule === "admin" ? " erp-workspace--admin" : ""}`}
+        className={`erp-workspace${activeModule === "orders" || activeModule === "quotes" ? " erp-workspace--orders" : activeModule === "shipping" ? " erp-workspace--shipping" : activeModule === "invoice-confirm" ? " erp-workspace--invoice-confirm" : activeModule === "products" && !selectedProductId ? " erp-workspace--product-dashboard" : activeModule === "admin" ? " erp-workspace--admin" : ""}`}
         id="customers"
       >
         {!hideWorkspaceHeader ? <header className="workspace-header">

@@ -195,6 +195,12 @@ input {
   padding-top: 6px;
 }
 
+.erp-workspace--invoice-confirm {
+  align-content: start;
+  gap: 4px;
+  padding-top: 6px;
+}
+
 /* Product Dashboard uses the same compact outer-header rhythm as Orders. */
 .erp-workspace--product-dashboard {
   align-content: start;
@@ -2723,6 +2729,33 @@ input {
   grid-template-columns: repeat(4, minmax(150px, 1fr));
   margin-top: 22px;
   padding: 0 0 18px;
+}
+
+.invoice-confirmation-panel {
+  gap: 10px;
+  padding: 14px 18px;
+}
+
+.invoice-confirmation-panel .record-hero {
+  padding-bottom: 12px;
+}
+
+.invoice-confirmation-panel .record-title-row {
+  margin-top: 3px;
+}
+
+.invoice-confirmation-panel .record-title-row h2 {
+  font-size: 26px;
+}
+
+.invoice-confirmation-panel .invoice-confirmation-summary {
+  gap: 12px 20px;
+  margin-top: 0;
+  padding-bottom: 12px;
+}
+
+.invoice-confirmation-panel .invoice-confirmation-review {
+  margin-top: 4px;
 }
 
 .invoice-confirmation-summary > div {

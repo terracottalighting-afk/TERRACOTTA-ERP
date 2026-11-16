@@ -120,7 +120,7 @@ export async function InvoiceConfirmationPage({
   );
   const multipleBrands = packingList.brandSummaries.length > 1;
   return (
-    <section className="dashboard-panel">
+    <section className="dashboard-panel invoice-confirmation-panel">
       <section className="record-hero">
         <div>
           <Link className="subtle-link" href={setupUrl}>

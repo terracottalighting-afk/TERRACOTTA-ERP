@@ -157,8 +157,15 @@ test("items section can create the allocated-only shipping preparation list", ()
   assert.match(preparationButton, /event\.preventDefault\(\)/);
   assert.match(
     preparationButton,
-    /window\.alert\([\s\S]*?Allocate a quantity and warehouse location for at least one item/,
+    /dialogRef\.current\?\.showModal\(\)/,
   );
+  assert.doesNotMatch(preparationButton, /window\.alert/);
+  assert.match(preparationButton, /aria-label="Allocation required"/);
+  assert.match(
+    preparationButton,
+    /Allocate a quantity and warehouse location for at least one item[\s\S]*?Shipping Preparation List\./,
+  );
+  assert.match(preparationButton, />\s*OK\s*<\/button>/);
   assert.match(page, /className="fieldset-note shipping-prepare-list-note"/);
   assert.match(styles, /\.text-action--button\.shipping-prepare-list-link\s*{[^}]*color:\s*var\(--accent\);[^}]*font-size:\s*12px;/s);
   assert.match(styles, /\.shipping-prepare-list-actions\s*{[^}]*align-items:\s*baseline;[^}]*flex-wrap:\s*nowrap;[^}]*margin-top:\s*10px;/s);

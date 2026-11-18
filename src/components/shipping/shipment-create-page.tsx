@@ -446,7 +446,7 @@ export async function ShipmentCreatePage({
       </section>
       {error ? <p className="form-alert">{error}</p> : null}
       {notice ? <p className="form-notice">{notice}</p> : null}
-      <section className="detail-section order-address-section">
+      <section className="detail-section order-address-section shipment-create-summary">
         <article className="info-panel">
           <h3>Ship-to Address</h3>
           {addressSnapshotLines(

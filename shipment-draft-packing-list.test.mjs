@@ -107,6 +107,7 @@ test("shipping preparation link prompts for missing allocations", () => {
 
 test("new shipment form places items before freight carrier and tracking", () => {
   const page = read("src/components/shipping/shipment-create-page.tsx");
+  const styles = read("src/app/globals.css");
   const newShipmentForm = page.slice(
     page.indexOf("!shipment && canCreateShipment"),
   );
@@ -124,6 +125,14 @@ test("new shipment form places items before freight carrier and tracking", () =>
   assert.doesNotMatch(newShipmentForm, /<legend>Shipment Header<\/legend>/);
   assert.doesNotMatch(page, />Pick locations<\/span>/i);
   assert.match(page, />Allocate Qty and Locations<\/span>/);
+  assert.match(
+    page,
+    /className="detail-section order-address-section shipment-create-summary"/,
+  );
+  assert.match(
+    styles,
+    /\.shipment-create-summary\s*{[^}]*margin-inline:\s*18px;/s,
+  );
 });
 
 test("items section can create the allocated-only shipping preparation list", () => {

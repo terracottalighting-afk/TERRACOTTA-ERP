@@ -2878,6 +2878,10 @@ input {
   margin: 18px 0;
 }
 
+.shipment-create-summary {
+  margin-inline: 18px;
+}
+
 .address-line {
   margin: 3px 0;
 }

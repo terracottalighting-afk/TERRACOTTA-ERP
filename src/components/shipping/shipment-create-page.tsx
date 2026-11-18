@@ -15,6 +15,8 @@ import { CancelShipmentButton } from "./cancel-shipment-button";
 import { DraftPackingListTable } from "./draft-packing-list-table";
 import { summarizeShippingPolicy } from "@/lib/order-shipping-policy";
 import { canCreateShipmentForOrderStatus } from "@/lib/order-lifecycle";
+import { allPackingLinesHaveWarehouseLocations } from "@/lib/packing-list-allocation";
+import { ShippingPreparationListLink } from "./shipping-preparation-list-link";
 
 type ShipmentOrder = {
   allow_partial_shipping: boolean;
@@ -149,7 +151,7 @@ export async function ShipmentCreatePage({
     ? await supabase
         .from("packing_list_line_box")
         .select(
-          "id, packing_list_line_id, inventory_balance_id, box_quantity_shipped",
+          "id, packing_list_line_id, inventory_balance_id, warehouse_id, warehouse_location_id, box_quantity_shipped",
         )
         .in("packing_list_line_id", packingLineIds)
     : { data: [], error: null };
@@ -388,6 +390,16 @@ export async function ShipmentCreatePage({
       sku: line.product_sku_snapshot,
     };
   });
+  const canDownloadShippingPreparationList =
+    allPackingLinesHaveWarehouseLocations(
+      packingLines ?? [],
+      (packingLineBoxAllocations ?? []).map((allocation) => ({
+        boxQuantityShipped: Number(allocation.box_quantity_shipped),
+        packingListLineId: allocation.packing_list_line_id,
+        warehouseId: allocation.warehouse_id,
+        warehouseLocationId: allocation.warehouse_location_id,
+      })),
+    );
   const canCreateShipment =
     order.order_type !== "quote" &&
     canCreateShipmentForOrderStatus(order.status) &&
@@ -623,15 +635,13 @@ export async function ShipmentCreatePage({
             <div className="section-title">
               <h3>
                 {packingList ? (
-                  <Link
-                    className="packing-list-draft-link"
-                    href={`/?module=shipping-preparation-packing-list&preparation_packing_list=${packingList.id}`}
-                    target="_blank"
-                  >
-                    Draft Packing List {packingList.packing_list_number}
-                  </Link>
+                  <ShippingPreparationListLink
+                    allocationHref={editHref("lines")}
+                    canDownload={canDownloadShippingPreparationList}
+                    downloadHref={`/?module=shipping-preparation-packing-list&preparation_packing_list=${packingList.id}`}
+                  />
                 ) : (
-                  "Draft Packing List"
+                  "Shipping Preparation List"
                 )}
               </h3>
               {!editLines ? (

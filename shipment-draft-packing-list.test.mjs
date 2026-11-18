@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
+import { allPackingLinesHaveWarehouseLocations } from "./src/lib/packing-list-allocation.ts";
+
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 test("draft packing-list rows show box and warehouse-location counts", () => {
@@ -53,4 +55,52 @@ test("pending shipment confirmation offers complete draft cancellation", () => {
   assert.match(router, /\.from\("freight_shipment"\)[\s\S]*?\.delete\(\)[\s\S]*?\.in\("status", \["pending", "in_progress"\]\)/);
   assert.match(router, /redirect\(`\/\?module=orders&order=\$\{orderId\}`\)/);
   assert.match(router, /cancelPendingShipmentAction=\{cancelPendingShipmentAction\}/);
+});
+
+test("shipping preparation download requires every item to have a warehouse location", () => {
+  const lines = [{ id: "line-a" }, { id: "line-b" }];
+  assert.equal(
+    allPackingLinesHaveWarehouseLocations(lines, [
+      {
+        boxQuantityShipped: 1,
+        packingListLineId: "line-a",
+        warehouseId: "warehouse-a",
+        warehouseLocationId: "location-a",
+      },
+    ]),
+    false,
+  );
+  assert.equal(
+    allPackingLinesHaveWarehouseLocations(lines, [
+      {
+        boxQuantityShipped: 1,
+        packingListLineId: "line-a",
+        warehouseId: "warehouse-a",
+        warehouseLocationId: "location-a",
+      },
+      {
+        boxQuantityShipped: 1,
+        packingListLineId: "line-b",
+        warehouseId: "warehouse-b",
+        warehouseLocationId: "location-b",
+      },
+    ]),
+    true,
+  );
+});
+
+test("shipping preparation link prompts for missing allocations", () => {
+  const page = read("src/components/shipping/shipment-create-page.tsx");
+  const link = read("src/components/shipping/shipping-preparation-list-link.tsx");
+  const preparationPage = read(
+    "src/components/shipping/shipping-preparation-packing-list-page.tsx",
+  );
+
+  assert.match(page, /<ShippingPreparationListLink/);
+  assert.match(page, /canDownload=\{canDownloadShippingPreparationList\}/);
+  assert.match(link, /Download Shipping Preparation List/);
+  assert.match(link, /window\.alert/);
+  assert.match(link, /Allocate warehouse locations for all shipment items/);
+  assert.match(preparationPage, /if \(!allItemsHaveLocations\)/);
+  assert.match(preparationPage, /Allocate Warehouse Locations/);
 });

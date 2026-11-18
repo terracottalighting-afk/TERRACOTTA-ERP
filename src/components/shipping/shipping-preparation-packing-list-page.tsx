@@ -3,6 +3,7 @@ import { ModulePlaceholder } from "@/components/ui";
 import { numberFormatter } from "@/lib/formatters";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { PackingListDocumentControls } from "@/components/shipping/packing-list-document-controls";
+import { allPackingLinesHaveWarehouseLocations } from "@/lib/packing-list-allocation";
 
 export async function ShippingPreparationPackingListPage({
   packingListId,
@@ -47,6 +48,32 @@ export async function ShippingPreparationPackingListPage({
         .order("box_sequence_snapshot")
     : { data: [], error: null };
   if (boxAllocationsError) throw new Error(boxAllocationsError.message);
+  const allItemsHaveLocations = allPackingLinesHaveWarehouseLocations(
+    lines,
+    (boxAllocations ?? []).map((allocation) => ({
+      boxQuantityShipped: Number(allocation.box_quantity_shipped),
+      packingListLineId: allocation.packing_list_line_id,
+      warehouseId: allocation.warehouse_id,
+      warehouseLocationId: allocation.warehouse_location_id,
+    })),
+  );
+  if (!allItemsHaveLocations) {
+    return (
+      <section className="dashboard-panel">
+        <h2>Shipping Preparation List</h2>
+        <p className="form-alert">
+          Allocate warehouse locations for all shipment items before
+          downloading the Shipping Preparation List.
+        </p>
+        <Link
+          className="primary-action"
+          href={`/?module=shipment-create&order=${packingList.sales_order_id}&shipment=${packingList.freight_shipment_id}&shipment_edit=lines`}
+        >
+          Allocate Warehouse Locations
+        </Link>
+      </section>
+    );
+  }
   const warehouseIds = [
     ...new Set(
       (boxAllocations ?? []).map((allocation) => allocation.warehouse_id),

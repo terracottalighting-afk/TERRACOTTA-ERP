@@ -148,7 +148,7 @@ export async function InvoiceCreatePage({
                   <th>Brand</th>
                   <th>Shipped Product Total</th>
                   <th>Freight</th>
-                {hasDropshipFee ? <th>Drop-ship Fee</th> : null}
+                  {hasDropshipFee ? <th>Drop-ship Fee</th> : null}
                   <th>Tax</th>
                 </tr>
               </thead>
@@ -162,9 +162,16 @@ export async function InvoiceCreatePage({
                         type="hidden"
                         value={brand.brand_id}
                       />
+                      {!hasDropshipFee ? (
+                        <input
+                          name={`dropship_${brand.brand_id}`}
+                          type="hidden"
+                          value={0}
+                        />
+                      ) : null}
                     </td>
                     <td>{money(brand.subtotal_amount)}</td>
-                    {hasDropshipFee ? <td>
+                    <td>
                       {multipleBrands ? (
                         <input
                           defaultValue={0}
@@ -183,27 +190,29 @@ export async function InvoiceCreatePage({
                           />
                         </>
                       )}
-                    </td> : <input name={`dropship_${brand.brand_id}`} type="hidden" value={0} />}
-                    <td>
-                      {multipleBrands ? (
-                        <input
-                          defaultValue={0}
-                          min={0}
-                          name={`dropship_${brand.brand_id}`}
-                          step="0.01"
-                          type="number"
-                        />
-                      ) : (
-                        <>
-                          {money(Number(packingList.dropship_fee_amount ?? 0))}
-                          <input
-                            name={`dropship_${brand.brand_id}`}
-                            type="hidden"
-                            value={packingList.dropship_fee_amount ?? 0}
-                          />
-                        </>
-                      )}
                     </td>
+                    {hasDropshipFee ? (
+                      <td>
+                        {multipleBrands ? (
+                          <input
+                            defaultValue={0}
+                            min={0}
+                            name={`dropship_${brand.brand_id}`}
+                            step="0.01"
+                            type="number"
+                          />
+                        ) : (
+                          <>
+                            {money(Number(packingList.dropship_fee_amount ?? 0))}
+                            <input
+                              name={`dropship_${brand.brand_id}`}
+                              type="hidden"
+                              value={packingList.dropship_fee_amount ?? 0}
+                            />
+                          </>
+                        )}
+                      </td>
+                    ) : null}
                     <td>
                       <input
                         defaultValue={0}

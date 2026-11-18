@@ -17,6 +17,7 @@ import { summarizeShippingPolicy } from "@/lib/order-shipping-policy";
 import { canCreateShipmentForOrderStatus } from "@/lib/order-lifecycle";
 import { allPackingLinesHaveWarehouseLocations } from "@/lib/packing-list-allocation";
 import { ShippingPreparationListLink } from "./shipping-preparation-list-link";
+import { ShippingPreparationSubmitButton } from "./shipping-preparation-submit-button";
 
 type ShipmentOrder = {
   allow_partial_shipping: boolean;
@@ -1101,14 +1102,7 @@ export async function ShipmentCreatePage({
               </table>
             </div>
             <div className="form-actions shipping-prepare-list-actions">
-              <button
-                className="text-action text-action--button shipping-prepare-list-link"
-                name="shipment_creation_destination"
-                type="submit"
-                value="preparation_list"
-              >
-                Download Shipping Prepare List
-              </button>
+              <ShippingPreparationSubmitButton />
               <span className="fieldset-note shipping-prepare-list-note">
                 Includes only items with a selected quantity and warehouse
                 location.

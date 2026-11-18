@@ -137,14 +137,28 @@ test("new shipment form places items before freight carrier and tracking", () =>
 
 test("items section can create the allocated-only shipping preparation list", () => {
   const page = read("src/components/shipping/shipment-create-page.tsx");
+  const preparationButton = read(
+    "src/components/shipping/shipping-preparation-submit-button.tsx",
+  );
   const router = read("src/app/erp-router.tsx");
   const styles = read("src/app/globals.css");
 
-  assert.match(page, /name="shipment_creation_destination"/);
-  assert.match(page, /value="preparation_list"/);
+  assert.match(page, /<ShippingPreparationSubmitButton \/>/);
+  assert.match(preparationButton, /name="shipment_creation_destination"/);
+  assert.match(preparationButton, /value="preparation_list"/);
   assert.match(page, /className="form-actions shipping-prepare-list-actions"/);
-  assert.match(page, /className="text-action text-action--button shipping-prepare-list-link"/);
-  assert.match(page, />\s*Download Shipping Prepare List\s*<\/button>/);
+  assert.match(preparationButton, /className="text-action text-action--button shipping-prepare-list-link"/);
+  assert.match(preparationButton, />\s*Download Shipping Prepare List\s*<\/button>/);
+  assert.match(
+    preparationButton,
+    /querySelectorAll<HTMLInputElement>\([\s\S]*?input\[name\^="shipment_balance_"\]/,
+  );
+  assert.match(preparationButton, /\.some\(\(input\) => Number\(input\.value\) > 0\)/);
+  assert.match(preparationButton, /event\.preventDefault\(\)/);
+  assert.match(
+    preparationButton,
+    /window\.alert\([\s\S]*?Allocate a quantity and warehouse location for at least one item/,
+  );
   assert.match(page, /className="fieldset-note shipping-prepare-list-note"/);
   assert.match(styles, /\.text-action--button\.shipping-prepare-list-link\s*{[^}]*color:\s*var\(--accent\);[^}]*font-size:\s*12px;/s);
   assert.match(styles, /\.shipping-prepare-list-actions\s*{[^}]*align-items:\s*baseline;[^}]*flex-wrap:\s*nowrap;[^}]*margin-top:\s*10px;/s);

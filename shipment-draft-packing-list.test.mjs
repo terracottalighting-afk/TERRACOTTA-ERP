@@ -104,3 +104,22 @@ test("shipping preparation link prompts for missing allocations", () => {
   assert.match(preparationPage, /if \(!allItemsHaveLocations\)/);
   assert.match(preparationPage, /Allocate Warehouse Locations/);
 });
+
+test("new shipment form places items before freight carrier and tracking", () => {
+  const page = read("src/components/shipping/shipment-create-page.tsx");
+  const newShipmentForm = page.slice(
+    page.indexOf("!shipment && canCreateShipment"),
+  );
+  const itemsIndex = newShipmentForm.indexOf("<legend>Items to Ship</legend>");
+  const freightIndex = newShipmentForm.indexOf(
+    "<legend>Freight Carrier and Tracking</legend>",
+  );
+  const documentsIndex = newShipmentForm.indexOf(
+    "<legend>Shipping Documents</legend>",
+  );
+
+  assert.ok(itemsIndex >= 0);
+  assert.ok(freightIndex > itemsIndex);
+  assert.ok(documentsIndex > freightIndex);
+  assert.doesNotMatch(newShipmentForm, /<legend>Shipment Header<\/legend>/);
+});

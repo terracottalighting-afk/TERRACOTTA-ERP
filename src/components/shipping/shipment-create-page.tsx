@@ -993,39 +993,6 @@ export async function ShipmentCreatePage({
         <form action={createPendingShipmentAction} className="customer-form">
           <input name="order_id" type="hidden" value={order.id} />
           <fieldset>
-            <legend>Shipment Header</legend>
-            <div className="form-grid">
-              <ShipmentCarrierFields carriers={carriers ?? []} customerCarriers={customerCarriers} />
-              <ShipmentFreightFields />
-              <label className="full-width-field">
-                Internal Shipment Notes
-                <textarea name="shipment_notes" rows={2} />
-              </label>
-            </div>
-          </fieldset>
-          <fieldset>
-            <legend>Shipping Documents</legend>
-            <div className="form-grid">
-              <label>
-                Documents
-                <input
-                  accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.jpg,.jpeg,.png"
-                  multiple
-                  name="shipping_document_files"
-                  type="file"
-                />
-              </label>
-              <label>
-                Document Type
-                <select defaultValue="other" name="shipping_document_type">
-                  <option value="bol">Bill of Lading (BOL)</option>
-                  <option value="shipping_label">Shipping Label</option>
-                  <option value="other">Other Shipping Document</option>
-                </select>
-              </label>
-            </div>
-          </fieldset>
-          <fieldset>
             <legend>Items to Ship</legend>
             <p className="fieldset-note">
               {order.allow_partial_shipping
@@ -1132,6 +1099,39 @@ export async function ShipmentCreatePage({
                   ))}
                 </tbody>
               </table>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Freight Carrier and Tracking</legend>
+            <div className="form-grid">
+              <ShipmentCarrierFields carriers={carriers ?? []} customerCarriers={customerCarriers} />
+              <ShipmentFreightFields />
+              <label className="full-width-field">
+                Internal Shipment Notes
+                <textarea name="shipment_notes" rows={2} />
+              </label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Shipping Documents</legend>
+            <div className="form-grid">
+              <label>
+                Documents
+                <input
+                  accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.jpg,.jpeg,.png"
+                  multiple
+                  name="shipping_document_files"
+                  type="file"
+                />
+              </label>
+              <label>
+                Document Type
+                <select defaultValue="other" name="shipping_document_type">
+                  <option value="bol">Bill of Lading (BOL)</option>
+                  <option value="shipping_label">Shipping Label</option>
+                  <option value="other">Other Shipping Document</option>
+                </select>
+              </label>
             </div>
           </fieldset>
           <div className="form-actions">

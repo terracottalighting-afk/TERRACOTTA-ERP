@@ -153,6 +153,8 @@ test("shipping preparation page uses shipment dashboard header and contained ite
     page,
     /className="quote-document-table warehouse-preparation-table"/,
   );
+  assert.match(page, />\s*Back to Create Shipment\s*<\/Link>/);
+  assert.doesNotMatch(page, />\s*Back to Pending Shipment\s*<\/Link>/);
   assert.match(
     styles,
     /\.warehouse-preparation-table\s*{\s*table-layout:\s*fixed;/,

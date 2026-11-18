@@ -146,7 +146,7 @@ export async function ShippingPreparationPackingListPage({
           className="secondary-action"
           href={`/?module=shipment-create&order=${packingList.sales_order_id}&shipment=${packingList.freight_shipment_id}`}
         >
-          Back to Pending Shipment
+          Back to Create Shipment
         </Link>
         <PackingListDocumentControls />
       </div>

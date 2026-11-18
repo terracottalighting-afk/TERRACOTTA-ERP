@@ -54,6 +54,7 @@ export async function ShipmentCreatePage({
   orderId,
   shipmentId,
   shipmentEdit,
+  shipmentMode,
   addPendingPackingListLinesAction,
   cancelPendingShipmentAction,
   confirmPendingShipmentAction,
@@ -68,6 +69,7 @@ export async function ShipmentCreatePage({
   orderId?: string;
   shipmentId?: string;
   shipmentEdit?: string;
+  shipmentMode?: string;
   addPendingPackingListLinesAction: (formData: FormData) => Promise<void>;
   cancelPendingShipmentAction: (formData: FormData) => Promise<void>;
   confirmPendingShipmentAction: (formData: FormData) => Promise<void>;
@@ -125,6 +127,7 @@ export async function ShipmentCreatePage({
   ].find((result) => result.error);
   if (shipmentFailure?.error) throw new Error(shipmentFailure.error.message);
   const shipment = shipmentResult.data;
+  const resumeCreation = shipmentMode === "create" && Boolean(shipment);
   const missingCarrier = !shipment?.carrier?.trim();
   const missingMasterTrackingNumber = !shipment?.master_tracking_number?.trim();
   const customerCarriers = order.ground_freight_terms_snapshot === "collect"
@@ -158,7 +161,7 @@ export async function ShipmentCreatePage({
     : { data: [], error: null };
   if (packingLineBoxAllocationsError)
     throw new Error(packingLineBoxAllocationsError.message);
-  const editAll = shipmentEdit === "all";
+  const editAll = shipmentEdit === "all" || resumeCreation;
   const editHeader = editAll || shipmentEdit === "header";
   const editDocuments = editAll || shipmentEdit === "documents";
   const editLines = editAll || shipmentEdit === "lines";
@@ -419,7 +422,11 @@ export async function ShipmentCreatePage({
             Back to Order
           </Link>
           <div className="record-title-row">
-            <h2>{shipment ? "Shipment Confirmation" : "Create Shipment"}</h2>
+            <h2>
+              {shipment && !resumeCreation
+                ? "Shipment Confirmation"
+                : "Create Shipment"}
+            </h2>
             <StatusBadge tone="neutral" value={order.sales_order_number} />
           </div>
           <p>
@@ -432,7 +439,7 @@ export async function ShipmentCreatePage({
             | Customer PO {order.customer_po_number}
           </p>
         </div>
-        {shipment ? (
+        {shipment && !resumeCreation ? (
           <Link className="secondary-action" href={editHref("all")}>
             Full Shipment Edit
           </Link>
@@ -482,7 +489,8 @@ export async function ShipmentCreatePage({
           <article className="data-section">
             <div className="section-title">
               <h3>
-                Review Pending Shipment {shipment.freight_shipment_number}
+                {resumeCreation ? "Shipment Setup" : "Review Pending Shipment"}{" "}
+                {shipment.freight_shipment_number}
               </h3>
               <div className="section-title-actions">
                 {!editHeader ? (

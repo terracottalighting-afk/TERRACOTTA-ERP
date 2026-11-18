@@ -306,6 +306,7 @@ export type SearchParams = Promise<{
   shipping_tab?: string;
   shipment?: string;
   shipment_edit?: string;
+  shipment_mode?: string;
   packing_list?: string;
   purchase_order?: string;
   purchasing_agency?: string;
@@ -6273,7 +6274,6 @@ async function cancelPendingShipmentAction(formData: FormData) {
 
   const orderId = textValue(formData, "order_id");
   const shipmentId = textValue(formData, "shipment_id");
-  const returnDestination = textValue(formData, "return_destination");
   const fallbackUrl = `/?module=shipment-create&order=${orderId}&shipment=${shipmentId}`;
   if (!orderId || !shipmentId) {
     redirect(
@@ -6360,11 +6360,7 @@ async function cancelPendingShipmentAction(formData: FormData) {
       );
   }
 
-  redirect(
-    returnDestination === "create_shipment"
-      ? `/?module=shipment-create&order=${orderId}`
-      : `/?module=orders&order=${orderId}`,
-  );
+  redirect(`/?module=orders&order=${orderId}`);
 }
 
 async function backfillOrderCoverageFromPackingList(packingListId: string) {
@@ -19604,6 +19600,7 @@ export async function ErpRouter({
             orderId={params.order}
             shipmentId={params.shipment}
             shipmentEdit={params.shipment_edit}
+            shipmentMode={params.shipment_mode}
             updatePendingPackingListLinesAction={
               updatePendingPackingListLinesAction
             }
@@ -19623,7 +19620,6 @@ export async function ErpRouter({
           />
         ) : activeModule === "shipping-preparation-packing-list" ? (
           <ShippingPreparationPackingListPage
-            returnToCreateShipmentAction={cancelPendingShipmentAction}
             packingListId={params.preparation_packing_list}
           />
         ) : activeModule === "shipping" ? (

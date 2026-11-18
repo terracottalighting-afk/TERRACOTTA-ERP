@@ -7,10 +7,8 @@ import { allPackingLinesHaveWarehouseLocations } from "@/lib/packing-list-alloca
 
 export async function ShippingPreparationPackingListPage({
   packingListId,
-  returnToCreateShipmentAction,
 }: {
   packingListId?: string;
-  returnToCreateShipmentAction: (formData: FormData) => Promise<void>;
 }) {
   if (!packingListId)
     return <ModulePlaceholder moduleName="Draft packing list not found" />;
@@ -144,22 +142,12 @@ export async function ShippingPreparationPackingListPage({
   return (
     <section className="quote-document-page">
       <div className="quote-document-controls">
-        <form action={returnToCreateShipmentAction}>
-          <input name="order_id" type="hidden" value={packingList.sales_order_id} />
-          <input
-            name="shipment_id"
-            type="hidden"
-            value={packingList.freight_shipment_id ?? ""}
-          />
-          <input
-            name="return_destination"
-            type="hidden"
-            value="create_shipment"
-          />
-          <button className="secondary-action" type="submit">
-            Back to Create Shipment
-          </button>
-        </form>
+        <Link
+          className="secondary-action"
+          href={`/?module=shipment-create&order=${packingList.sales_order_id}&shipment=${packingList.freight_shipment_id}&shipment_mode=create&shipment_edit=all`}
+        >
+          Back to Create Shipment
+        </Link>
         <PackingListDocumentControls />
       </div>
       <article className="quote-document">

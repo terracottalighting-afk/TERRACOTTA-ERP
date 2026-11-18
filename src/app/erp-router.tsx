@@ -18593,7 +18593,9 @@ export async function ErpRouter({
           context: orderAcknowledgement?.sales_order_number,
           title: "Order Acknowledgement",
         }
-      : activeModule === "shipment-create" || activeModule === "shipment-detail"
+      : activeModule === "shipment-create" ||
+          activeModule === "shipment-detail" ||
+          activeModule === "packing-list-document"
         ? {
             eyebrow: "ERP Dashboard",
             title: "Shipment Dashboard",

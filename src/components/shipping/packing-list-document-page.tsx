@@ -104,7 +104,7 @@ export async function PackingListDocumentPage({
         </Link>
         <PackingListDocumentControls />
       </div>
-      <article className="quote-document">
+      <article className="quote-document packing-list-document">
         <header className="quote-document-header">
           <div>
             <span className="eyebrow">

@@ -3294,6 +3294,8 @@ input {
 .quote-document-header dt, .quote-document-addresses span, .quote-document-notes > span { color: var(--muted); font-size: 12px; font-weight: 800; }
 .quote-document-header dd { font-weight: 800; margin: 0; }
 .order-acknowledgement-document .quote-document-header .order-acknowledgement-header-value { font-weight: 400; }
+.packing-list-document .quote-document-header dd,
+.packing-list-document .quote-document-addresses strong { font-weight: 400; }
 .invoice-document-order-link { color: var(--teal); font-weight: 800; text-decoration: none; }
 .invoice-document-order-link:hover { text-decoration: underline; }
 .packing-list-draft-link { color: inherit; text-decoration: none; }

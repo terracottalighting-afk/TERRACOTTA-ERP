@@ -138,6 +138,35 @@ test("shipping preparation link prompts for missing allocations", () => {
   assert.match(preparationPage, /Allocate Warehouse Locations/);
 });
 
+test("shipping preparation page uses shipment dashboard header and contained item layout", () => {
+  const router = read("src/app/erp-router.tsx");
+  const page = read(
+    "src/components/shipping/shipping-preparation-packing-list-page.tsx",
+  );
+  const styles = read("src/app/globals.css");
+
+  assert.match(
+    router,
+    /activeModule === "shipping-preparation-packing-list"[\s\S]*?eyebrow: "ERP Dashboard"[\s\S]*?title: "Shipment Dashboards"/,
+  );
+  assert.match(
+    page,
+    /className="quote-document-table warehouse-preparation-table"/,
+  );
+  assert.match(
+    styles,
+    /\.warehouse-preparation-table\s*{\s*table-layout:\s*fixed;/,
+  );
+  assert.match(
+    styles,
+    /\.warehouse-preparation-table th,[\s\S]*?overflow-wrap:\s*anywhere;[\s\S]*?white-space:\s*normal;/,
+  );
+  assert.match(
+    styles,
+    /\.warehouse-preparation-table th:nth-child\(7\)\s*{\s*width:\s*17%;/,
+  );
+});
+
 test("new shipment form places items before freight carrier and tracking", () => {
   const page = read("src/components/shipping/shipment-create-page.tsx");
   const styles = read("src/app/globals.css");

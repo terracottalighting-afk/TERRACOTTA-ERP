@@ -131,9 +131,13 @@ test("items section can create the allocated-only shipping preparation list", ()
 
   assert.match(page, /name="shipment_creation_destination"/);
   assert.match(page, /value="preparation_list"/);
+  assert.match(page, /className="form-actions shipping-prepare-list-actions"/);
   assert.match(page, /className="text-action text-action--button shipping-prepare-list-link"/);
   assert.match(page, />\s*Download Shipping Prepare List\s*<\/button>/);
+  assert.match(page, /className="fieldset-note shipping-prepare-list-note"/);
   assert.match(styles, /\.text-action--button\.shipping-prepare-list-link\s*{[^}]*color:\s*var\(--accent\);[^}]*font-size:\s*12px;/s);
+  assert.match(styles, /\.shipping-prepare-list-actions\s*{[^}]*align-items:\s*baseline;[^}]*flex-wrap:\s*nowrap;/s);
+  assert.match(styles, /\.shipping-prepare-list-actions \.shipping-prepare-list-note\s*{[^}]*margin:\s*0;/s);
   assert.match(
     page,
     /Includes only items with a selected quantity and warehouse\s+location\./,

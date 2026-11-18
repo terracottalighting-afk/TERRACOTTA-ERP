@@ -86,7 +86,10 @@ test("pending shipment confirmation offers complete draft cancellation", () => {
   assert.match(router, /async function cancelPendingShipmentAction\(formData: FormData\)/);
   assert.match(router, /\.from\("packing_list"\)[\s\S]*?\.delete\(\)[\s\S]*?\.in\("status", \["draft", "released"\]\)/);
   assert.match(router, /\.from\("freight_shipment"\)[\s\S]*?\.delete\(\)[\s\S]*?\.in\("status", \["pending", "in_progress"\]\)/);
-  assert.match(router, /redirect\(`\/\?module=orders&order=\$\{orderId\}`\)/);
+  assert.match(
+    router,
+    /returnDestination === "create_shipment"[\s\S]*?: `\/\?module=orders&order=\$\{orderId\}`/,
+  );
   assert.match(router, /cancelPendingShipmentAction=\{cancelPendingShipmentAction\}/);
 });
 
@@ -153,8 +156,18 @@ test("shipping preparation page uses shipment dashboard header and contained ite
     page,
     /className="quote-document-table warehouse-preparation-table"/,
   );
-  assert.match(page, />\s*Back to Create Shipment\s*<\/Link>/);
+  assert.match(page, /<form action=\{returnToCreateShipmentAction\}>/);
+  assert.match(page, /name="return_destination"[\s\S]*?value="create_shipment"/);
+  assert.match(page, />\s*Back to Create Shipment\s*<\/button>/);
   assert.doesNotMatch(page, />\s*Back to Pending Shipment\s*<\/Link>/);
+  assert.match(
+    router,
+    /returnToCreateShipmentAction=\{cancelPendingShipmentAction\}/,
+  );
+  assert.match(
+    router,
+    /returnDestination === "create_shipment"[\s\S]*?`\/\?module=shipment-create&order=\$\{orderId\}`/,
+  );
   assert.match(
     styles,
     /\.warehouse-preparation-table\s*{\s*table-layout:\s*fixed;/,

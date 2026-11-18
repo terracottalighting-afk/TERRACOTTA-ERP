@@ -3,8 +3,41 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { allPackingLinesHaveWarehouseLocations } from "./src/lib/packing-list-allocation.ts";
+import { validateShipmentAllocationForm } from "./src/components/shipping/shipment-allocation-validation.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+const allocationForm = (inputs) => ({ querySelectorAll: () => inputs });
+const allocationInput = ({ boxId, remaining = 1, sku = "TEST-SKU", value }) => ({
+  dataset: {
+    packingBoxId: boxId,
+    remainingQuantity: String(remaining),
+    shipmentLineId: "line-1",
+    sku,
+  },
+  value: String(value),
+});
+
+test("shipment allocation cannot exceed remaining item quantity", () => {
+  const result = validateShipmentAllocationForm(
+    allocationForm([allocationInput({ boxId: "box-1", value: 2 })]),
+  );
+
+  assert.equal(result.hasAllocation, true);
+  assert.match(result.error, /cannot exceed its remaining quantity of 1/);
+});
+
+test("every required box uses the same quantity within remaining quantity", () => {
+  const result = validateShipmentAllocationForm(
+    allocationForm([
+      allocationInput({ boxId: "box-1", remaining: 3, value: 2 }),
+      allocationInput({ boxId: "box-2", remaining: 3, value: 1 }),
+    ]),
+  );
+
+  assert.equal(result.hasAllocation, true);
+  assert.match(result.error, /same quantity for every required box/);
+});
 
 test("draft packing-list rows show box and warehouse-location counts", () => {
   const page = read("src/components/shipping/shipment-create-page.tsx");
@@ -140,6 +173,12 @@ test("items section can create the allocated-only shipping preparation list", ()
   const preparationButton = read(
     "src/components/shipping/shipping-preparation-submit-button.tsx",
   );
+  const shipmentButton = read(
+    "src/components/shipping/shipment-submit-button.tsx",
+  );
+  const allocationValidation = read(
+    "src/components/shipping/shipment-allocation-validation.ts",
+  );
   const router = read("src/app/erp-router.tsx");
   const styles = read("src/app/globals.css");
 
@@ -149,23 +188,22 @@ test("items section can create the allocated-only shipping preparation list", ()
   assert.match(page, /className="form-actions shipping-prepare-list-actions"/);
   assert.match(preparationButton, /className="text-action text-action--button shipping-prepare-list-link"/);
   assert.match(preparationButton, />\s*Download Shipping Prepare List\s*<\/button>/);
-  assert.match(
-    preparationButton,
-    /querySelectorAll<HTMLInputElement>\([\s\S]*?input\[name\^="shipment_balance_"\]/,
-  );
-  assert.match(preparationButton, /\.some\(\(input\) => Number\(input\.value\) > 0\)/);
+  assert.match(preparationButton, /validateShipmentAllocationForm\(form\)/);
+  assert.match(shipmentButton, /validateShipmentAllocationForm\(event\.currentTarget\.form\)/);
   assert.match(preparationButton, /event\.preventDefault\(\)/);
   assert.match(
     preparationButton,
     /dialogRef\.current\?\.showModal\(\)/,
   );
   assert.doesNotMatch(preparationButton, /window\.alert/);
-  assert.match(preparationButton, /aria-label="Allocation required"/);
   assert.match(
     preparationButton,
     /Allocate a quantity and warehouse location for at least one item[\s\S]*?Shipping Preparation List\./,
   );
-  assert.match(preparationButton, />\s*OK\s*<\/button>/);
+  assert.match(page, /data-remaining-quantity=\{\s*line\.remainingQuantity\s*\}/);
+  assert.match(page, /max=\{Math\.min\([\s\S]*?balance\.quantity_available[\s\S]*?line\.remainingQuantity/);
+  assert.match(allocationValidation, /quantity > line\.remaining/);
+  assert.match(allocationValidation, /quantity !== boxQuantities\[0\]/);
   assert.match(page, /className="fieldset-note shipping-prepare-list-note"/);
   assert.match(styles, /\.text-action--button\.shipping-prepare-list-link\s*{[^}]*color:\s*var\(--accent\);[^}]*font-size:\s*12px;/s);
   assert.match(styles, /\.shipping-prepare-list-actions\s*{[^}]*align-items:\s*baseline;[^}]*flex-wrap:\s*nowrap;[^}]*margin-top:\s*10px;/s);

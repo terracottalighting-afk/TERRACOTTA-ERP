@@ -1070,8 +1070,19 @@ export async function ShipmentCreatePage({
                                           <td>
                                             <input
                                               defaultValue="0"
-                                              max={Number(
-                                                balance.quantity_available,
+                                              data-packing-box-id={box.id}
+                                              data-remaining-quantity={
+                                                line.remainingQuantity
+                                              }
+                                              data-shipment-line-id={line.id}
+                                              data-sku={
+                                                line.product_sku_snapshot
+                                              }
+                                              max={Math.min(
+                                                Number(
+                                                  balance.quantity_available,
+                                                ),
+                                                line.remainingQuantity,
                                               )}
                                               min="0"
                                               name={`shipment_balance_${line.id}_${balance.id}`}

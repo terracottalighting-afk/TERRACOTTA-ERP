@@ -1,21 +1,24 @@
 "use client";
 
-import { useRef, type MouseEvent } from "react";
+import { useRef, useState, type MouseEvent } from "react";
+import { ShipmentAllocationDialog } from "./shipment-allocation-dialog";
+import { validateShipmentAllocationForm } from "./shipment-allocation-validation";
 
 export function ShippingPreparationSubmitButton() {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const [dialogMessage, setDialogMessage] = useState("");
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     const form = event.currentTarget.form;
-    const hasAllocatedItem = Array.from(
-      form?.querySelectorAll<HTMLInputElement>(
-        'input[name^="shipment_balance_"]',
-      ) ?? [],
-    ).some((input) => Number(input.value) > 0);
+    const validation = validateShipmentAllocationForm(form);
 
-    if (hasAllocatedItem) return;
+    if (validation.hasAllocation && !validation.error) return;
 
     event.preventDefault();
+    setDialogMessage(
+      validation.error ??
+        "Allocate a quantity and warehouse location for at least one item before downloading the Shipping Preparation List.",
+    );
     dialogRef.current?.showModal();
   };
 
@@ -30,27 +33,7 @@ export function ShippingPreparationSubmitButton() {
       >
         Download Shipping Prepare List
       </button>
-      <dialog
-        aria-label="Allocation required"
-        className="confirmation-dialog"
-        ref={dialogRef}
-      >
-        <div className="confirmation-dialog__content">
-          <p>
-            Allocate a quantity and warehouse location for at least one item
-            before downloading the Shipping Preparation List.
-          </p>
-          <div className="form-actions">
-            <button
-              className="primary-action"
-              onClick={() => dialogRef.current?.close()}
-              type="button"
-            >
-              OK
-            </button>
-          </div>
-        </div>
-      </dialog>
+      <ShipmentAllocationDialog message={dialogMessage} ref={dialogRef} />
     </>
   );
 }

@@ -66,3 +66,17 @@ test("customer PO remains editable until the order reaches a terminal status", (
   assert.match(router, /customer_po_number: customerPoNumber/);
   assert.match(router, /if \(operationallyEditable\) \{[\s\S]*?headerUpdate\.status = requestedStatus/);
 });
+
+test("fully shipped item lines use a light-green row highlight", () => {
+  const detail = read("src/components/orders/order-detail-page.tsx");
+  const styles = read("src/app/globals.css");
+
+  assert.match(
+    detail,
+    /Number\(line\.quantity_ordered\) > 0 &&[\s\S]*?Number\(line\.quantity_shipped\) >= Number\(line\.quantity_ordered\)[\s\S]*?"order-item-line--fully-shipped"/,
+  );
+  assert.match(
+    styles,
+    /\.order-item-line--fully-shipped > td \{[\s\S]*?background: #edf8f0;/,
+  );
+});

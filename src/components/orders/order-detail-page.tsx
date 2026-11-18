@@ -433,7 +433,15 @@ export async function OrderDetailPage({
               </thead>
               <tbody>
                 {order.lines.map((line) => (
-                  <tr key={line.id}>
+                  <tr
+                    className={
+                      Number(line.quantity_ordered) > 0 &&
+                      Number(line.quantity_shipped) >= Number(line.quantity_ordered)
+                        ? "order-item-line--fully-shipped"
+                        : undefined
+                    }
+                    key={line.id}
+                  >
                     <td>
                       <Link
                         className="table-link"

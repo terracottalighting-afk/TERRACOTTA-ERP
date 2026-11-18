@@ -5678,6 +5678,10 @@ th {
   font-size: 12px;
 }
 
+.order-item-line--fully-shipped > td {
+  background: #edf8f0;
+}
+
 tfoot td {
   background: var(--panel-soft);
   color: var(--muted);

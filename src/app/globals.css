@@ -6070,6 +6070,13 @@ tfoot td {
   padding: 0;
 }
 
+.text-action--button.shipping-prepare-list-link {
+  color: var(--accent);
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .text-action--button:disabled {
   color: var(--muted);
   cursor: not-allowed;

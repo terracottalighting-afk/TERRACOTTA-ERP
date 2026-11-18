@@ -1102,12 +1102,12 @@ export async function ShipmentCreatePage({
             </div>
             <div className="form-actions">
               <button
-                className="text-action text-action--button"
+                className="text-action text-action--button shipping-prepare-list-link"
                 name="shipment_creation_destination"
                 type="submit"
                 value="preparation_list"
               >
-                Shipping Prepare List
+                Download Shipping Prepare List
               </button>
               <span className="fieldset-note">
                 Includes only items with a selected quantity and warehouse

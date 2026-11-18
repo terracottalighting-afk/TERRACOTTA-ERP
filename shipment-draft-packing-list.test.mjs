@@ -127,10 +127,13 @@ test("new shipment form places items before freight carrier and tracking", () =>
 test("items section can create the allocated-only shipping preparation list", () => {
   const page = read("src/components/shipping/shipment-create-page.tsx");
   const router = read("src/app/erp-router.tsx");
+  const styles = read("src/app/globals.css");
 
   assert.match(page, /name="shipment_creation_destination"/);
   assert.match(page, /value="preparation_list"/);
-  assert.match(page, />\s*Shipping Prepare List\s*<\/button>/);
+  assert.match(page, /className="text-action text-action--button shipping-prepare-list-link"/);
+  assert.match(page, />\s*Download Shipping Prepare List\s*<\/button>/);
+  assert.match(styles, /\.text-action--button\.shipping-prepare-list-link\s*{[^}]*color:\s*var\(--accent\);[^}]*font-size:\s*12px;/s);
   assert.match(
     page,
     /Includes only items with a selected quantity and warehouse\s+location\./,

@@ -11,6 +11,7 @@ import { createSupabaseAdminClient, createSupabaseUntypedAdminClient } from "@/l
 import { ShipmentCarrierFields } from "./shipment-carrier-fields";
 import { ShipmentFreightFields } from "./shipment-freight-fields";
 import { ShipmentSubmitButton } from "./shipment-submit-button";
+import { CancelShipmentButton } from "./cancel-shipment-button";
 import { DraftPackingListTable } from "./draft-packing-list-table";
 import { summarizeShippingPolicy } from "@/lib/order-shipping-policy";
 import { canCreateShipmentForOrderStatus } from "@/lib/order-lifecycle";
@@ -51,6 +52,7 @@ export async function ShipmentCreatePage({
   shipmentId,
   shipmentEdit,
   addPendingPackingListLinesAction,
+  cancelPendingShipmentAction,
   confirmPendingShipmentAction,
   createPendingShipmentAction,
   loadOrder,
@@ -64,6 +66,7 @@ export async function ShipmentCreatePage({
   shipmentId?: string;
   shipmentEdit?: string;
   addPendingPackingListLinesAction: (formData: FormData) => Promise<void>;
+  cancelPendingShipmentAction: (formData: FormData) => Promise<void>;
   confirmPendingShipmentAction: (formData: FormData) => Promise<void>;
   createPendingShipmentAction: (formData: FormData) => Promise<void>;
   loadOrder: (orderId: string) => Promise<ShipmentOrder | null>;
@@ -958,6 +961,11 @@ export async function ShipmentCreatePage({
               >
                 Back to Shipping Queue
               </Link>
+              {shipment.status === "pending" || shipment.status === "in_progress" ? (
+                <CancelShipmentButton
+                  cancelAction={cancelPendingShipmentAction}
+                />
+              ) : null}
             </form>
           </article>
         </section>

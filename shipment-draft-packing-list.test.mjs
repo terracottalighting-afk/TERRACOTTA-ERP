@@ -38,3 +38,19 @@ test("shipment header reminder only appears when carrier or tracking is missing"
   assert.match(page, /\{missingCarrier \|\| missingMasterTrackingNumber \? \(/);
   assert.match(page, /missingCarrier && missingMasterTrackingNumber[\s\S]*?"both Carrier and Master Tracking No\."/);
 });
+
+test("pending shipment confirmation offers complete draft cancellation", () => {
+  const page = read("src/components/shipping/shipment-create-page.tsx");
+  const button = read("src/components/shipping/cancel-shipment-button.tsx");
+  const router = read("src/app/erp-router.tsx");
+
+  assert.match(page, /shipment\.status === "pending" \|\| shipment\.status === "in_progress"/);
+  assert.match(page, /<CancelShipmentButton[\s\S]*?cancelAction=\{cancelPendingShipmentAction\}/);
+  assert.match(button, /Cancel Shipment/);
+  assert.match(button, /window\.confirm/);
+  assert.match(router, /async function cancelPendingShipmentAction\(formData: FormData\)/);
+  assert.match(router, /\.from\("packing_list"\)[\s\S]*?\.delete\(\)[\s\S]*?\.in\("status", \["draft", "released"\]\)/);
+  assert.match(router, /\.from\("freight_shipment"\)[\s\S]*?\.delete\(\)[\s\S]*?\.in\("status", \["pending", "in_progress"\]\)/);
+  assert.match(router, /redirect\(`\/\?module=orders&order=\$\{orderId\}`\)/);
+  assert.match(router, /cancelPendingShipmentAction=\{cancelPendingShipmentAction\}/);
+});

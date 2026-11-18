@@ -6259,6 +6259,100 @@ async function confirmPendingShipmentAction(formData: FormData) {
   redirect(`/?module=shipment-detail&shipment=${shipmentId}`);
 }
 
+async function cancelPendingShipmentAction(formData: FormData) {
+  "use server";
+
+  const orderId = textValue(formData, "order_id");
+  const shipmentId = textValue(formData, "shipment_id");
+  const fallbackUrl = `/?module=shipment-create&order=${orderId}&shipment=${shipmentId}`;
+  if (!orderId || !shipmentId) {
+    redirect(
+      "/?module=shipping&error=The%20shipment%20could%20not%20be%20identified.",
+    );
+  }
+
+  const supabase = createSupabaseAdminClient();
+  const [shipmentResult, packingListResult, attachmentsResult] =
+    await Promise.all([
+      supabase
+        .from("freight_shipment")
+        .select("id, status")
+        .eq("id", shipmentId)
+        .maybeSingle(),
+      supabase
+        .from("packing_list")
+        .select("id, sales_order_id, status")
+        .eq("freight_shipment_id", shipmentId)
+        .maybeSingle(),
+      supabase
+        .from("attachment")
+        .select("id, storage_bucket, storage_path")
+        .eq("entity_type", "freight_shipment")
+        .eq("entity_id", shipmentId)
+        .eq("is_active", true),
+    ]);
+  const readFailure = [
+    shipmentResult,
+    packingListResult,
+    attachmentsResult,
+  ].find((result) => result.error);
+  if (readFailure?.error) {
+    redirect(`${fallbackUrl}&error=${encodeURIComponent(readFailure.error.message)}`);
+  }
+  const shipment = shipmentResult.data;
+  const packingList = packingListResult.data;
+  if (
+    !shipment ||
+    !packingList ||
+    packingList.sales_order_id !== orderId ||
+    !["pending", "in_progress"].includes(shipment.status) ||
+    !["draft", "released"].includes(packingList.status)
+  ) {
+    redirect(
+      `${fallbackUrl}&error=${encodeURIComponent("Only an unposted pending shipment can be cancelled.")}`,
+    );
+  }
+
+  const { error: packingListDeleteError } = await supabase
+    .from("packing_list")
+    .delete()
+    .eq("id", packingList.id)
+    .in("status", ["draft", "released"]);
+  if (packingListDeleteError) {
+    redirect(
+      `${fallbackUrl}&error=${encodeURIComponent(packingListDeleteError.message)}`,
+    );
+  }
+
+  const { error: shipmentDeleteError } = await supabase
+    .from("freight_shipment")
+    .delete()
+    .eq("id", shipment.id)
+    .in("status", ["pending", "in_progress"]);
+  if (shipmentDeleteError) {
+    redirect(
+      `${fallbackUrl}&error=${encodeURIComponent(shipmentDeleteError.message)}`,
+    );
+  }
+
+  for (const attachment of attachmentsResult.data ?? []) {
+    await supabase.storage
+      .from(attachment.storage_bucket)
+      .remove([attachment.storage_path]);
+  }
+  if ((attachmentsResult.data ?? []).length > 0) {
+    await supabase
+      .from("attachment")
+      .update({ is_active: false })
+      .in(
+        "id",
+        (attachmentsResult.data ?? []).map((attachment) => attachment.id),
+      );
+  }
+
+  redirect(`/?module=orders&order=${orderId}`);
+}
+
 async function backfillOrderCoverageFromPackingList(packingListId: string) {
   const supabase = createSupabaseUntypedAdminClient();
   const { data: packingList, error: packingListError } = await supabase
@@ -19482,6 +19576,7 @@ export async function ErpRouter({
         ) : activeModule === "shipment-create" ? (
           <ShipmentCreatePage
             addPendingPackingListLinesAction={addPendingPackingListLinesAction}
+            cancelPendingShipmentAction={cancelPendingShipmentAction}
             confirmPendingShipmentAction={confirmPendingShipmentAction}
             createPendingShipmentAction={createPendingShipmentAction}
             error={params.error}

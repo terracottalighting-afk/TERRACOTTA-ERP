@@ -6080,6 +6080,7 @@ tfoot td {
 .shipping-prepare-list-actions {
   align-items: baseline;
   flex-wrap: nowrap;
+  margin-top: 10px;
 }
 
 .shipping-prepare-list-actions .shipping-prepare-list-note {

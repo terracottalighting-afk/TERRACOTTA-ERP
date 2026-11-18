@@ -5701,6 +5701,10 @@ async function createPendingShipmentAction(formData: FormData) {
   "use server";
 
   const orderId = textValue(formData, "order_id");
+  const creationDestination = textValue(
+    formData,
+    "shipment_creation_destination",
+  );
   const fallbackUrl = `/?module=shipment-create&order=${orderId}`;
   if (!orderId)
     redirect(
@@ -6157,6 +6161,11 @@ async function createPendingShipmentAction(formData: FormData) {
     }
   }
 
+  if (creationDestination === "preparation_list") {
+    redirect(
+      `/?module=shipping-preparation-packing-list&preparation_packing_list=${packingList.id}`,
+    );
+  }
   redirect(
     `${fallbackUrl}&shipment=${shipment.id}&notice=${encodeURIComponent(`Pending shipment ${shipment.freight_shipment_number} and draft packing list ${packingList.packing_list_number} were created.`)}`,
   );

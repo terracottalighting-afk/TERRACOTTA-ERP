@@ -1100,6 +1100,20 @@ export async function ShipmentCreatePage({
                 </tbody>
               </table>
             </div>
+            <div className="form-actions">
+              <button
+                className="text-action text-action--button"
+                name="shipment_creation_destination"
+                type="submit"
+                value="preparation_list"
+              >
+                Shipping Prepare List
+              </button>
+              <span className="fieldset-note">
+                Includes only items with a selected quantity and warehouse
+                location.
+              </span>
+            </div>
           </fieldset>
           <fieldset>
             <legend>Freight Carrier and Tracking</legend>

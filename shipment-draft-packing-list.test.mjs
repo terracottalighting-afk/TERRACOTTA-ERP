@@ -123,3 +123,28 @@ test("new shipment form places items before freight carrier and tracking", () =>
   assert.ok(documentsIndex > freightIndex);
   assert.doesNotMatch(newShipmentForm, /<legend>Shipment Header<\/legend>/);
 });
+
+test("items section can create the allocated-only shipping preparation list", () => {
+  const page = read("src/components/shipping/shipment-create-page.tsx");
+  const router = read("src/app/erp-router.tsx");
+
+  assert.match(page, /name="shipment_creation_destination"/);
+  assert.match(page, /value="preparation_list"/);
+  assert.match(page, />\s*Shipping Prepare List\s*<\/button>/);
+  assert.match(
+    page,
+    /Includes only items with a selected quantity and warehouse\s+location\./,
+  );
+  assert.match(
+    router,
+    /const creationDestination = textValue\([\s\S]*?"shipment_creation_destination"/,
+  );
+  assert.match(
+    router,
+    /creationDestination === "preparation_list"[\s\S]*?`\/\?module=shipping-preparation-packing-list&preparation_packing_list=\$\{packingList\.id\}`/,
+  );
+  assert.match(
+    router,
+    /const selectedLines = orderLines\.flatMap[\s\S]*?return quantity > 0 \? \[\{ \.\.\.inventory, quantity \}\] : \[\]/,
+  );
+});

@@ -23,6 +23,7 @@ import { EditLocationFreightForm } from "@/components/customers/edit-location-fr
 import { EditLocationForm } from "@/components/customers/edit-location-form";
 import { EditSalesRepForm } from "@/components/customers/edit-sales-rep-form";
 import { getBackorderedItems } from "@/lib/backordered-items-data";
+import { canCreateShipmentForOrderStatus } from "@/lib/order-lifecycle";
 import { EditPrimaryShowroomForm } from "@/components/customers/edit-primary-showroom-form";
 import { EditPrimaryShowroomDisplayForm } from "@/components/customers/edit-primary-showroom-display-form";
 import { LocationInfoPage } from "@/components/customers/location-info-page";
@@ -5732,7 +5733,7 @@ async function createPendingShipmentAction(formData: FormData) {
   if (
     !order ||
     order.order_type === "quote" ||
-    !["open", "partially_shipped"].includes(order.status) ||
+    !canCreateShipmentForOrderStatus(order.status) ||
     order.credit_hold_status === "on_credit_hold"
   ) {
     redirect(

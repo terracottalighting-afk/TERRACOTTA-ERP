@@ -9,6 +9,7 @@ import {
 } from "@/lib/formatters";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { summarizeShippingPolicy } from "@/lib/order-shipping-policy";
+import { canCreateShipmentForOrderStatus } from "@/lib/order-lifecycle";
 
 type SalesOrderDetail = {
   allow_partial_shipping: boolean;
@@ -187,7 +188,7 @@ export async function OrderDetailPage({
   );
   const canShip =
     !isQuote &&
-    ["open", "partially_shipped"].includes(order.status) &&
+    canCreateShipmentForOrderStatus(order.status) &&
     order.credit_hold_status !== "on_credit_hold" &&
     shippingPolicy.canShip;
   const shippingStatus = shippingPolicy.remainingQuantity === 0
@@ -202,7 +203,6 @@ export async function OrderDetailPage({
     : `/?customer=${order.customer_account_id}&tab=orders${isQuote ? "&order_mode=quotes" : ""}`;
   const sectionEditHref = (section: "header" | "coverage" | "ship_to" | "bill_to" | "lines" | "notes") => `/?module=orders&order=${order.id}&order_action=edit&order_edit_section=${section}`;
   const hasPendingShipment = latestShipment?.status === "pending" || latestShipment?.status === "in_progress";
-  const hasPostedShipment = latestShipment?.status === "shipped" || latestShipment?.status === "delivered";
   const replacementRgaNumber =
     order.order_type === "rga_replacement" ? (order.notes?.match(/\b(RGA\d{8}-\d{4})\b/i)?.[1] ?? null) : null;
   const replacementReferenceRga = replacementRgaNumber
@@ -295,7 +295,7 @@ export async function OrderDetailPage({
               Continue Shipment
             </Link>
           ) : null}
-          {!isQuote && !hasPendingShipment && !hasPostedShipment && canShip ? (
+          {!isQuote && !hasPendingShipment && canShip ? (
             <Link className="primary-action" href={`/?module=shipment-create&order=${order.id}`}>
               Ship Order
             </Link>

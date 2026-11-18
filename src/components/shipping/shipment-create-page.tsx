@@ -13,6 +13,7 @@ import { ShipmentFreightFields } from "./shipment-freight-fields";
 import { ShipmentSubmitButton } from "./shipment-submit-button";
 import { DraftPackingListTable } from "./draft-packing-list-table";
 import { summarizeShippingPolicy } from "@/lib/order-shipping-policy";
+import { canCreateShipmentForOrderStatus } from "@/lib/order-lifecycle";
 
 type ShipmentOrder = {
   allow_partial_shipping: boolean;
@@ -386,7 +387,7 @@ export async function ShipmentCreatePage({
   });
   const canCreateShipment =
     order.order_type !== "quote" &&
-    ["open", "partially_shipped"].includes(order.status) &&
+    canCreateShipmentForOrderStatus(order.status) &&
     order.credit_hold_status !== "on_credit_hold" &&
     shipmentLines.length > 0 &&
     shipmentPolicy.canShip;

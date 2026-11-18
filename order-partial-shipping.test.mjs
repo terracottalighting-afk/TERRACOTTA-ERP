@@ -3,6 +3,7 @@ import fs from "node:fs";
 import test from "node:test";
 
 import { summarizeShippingPolicy } from "./src/lib/order-shipping-policy.ts";
+import { canCreateShipmentForOrderStatus } from "./src/lib/order-lifecycle.ts";
 
 const entryForm = fs.readFileSync(
   new URL("./src/components/orders/order-entry-form.tsx", import.meta.url),
@@ -52,6 +53,15 @@ test("partial-shipping orders may ship available items while another item is bac
   assert.equal(summary.canShip, true);
   assert.equal(summary.readyQuantity, 3);
   assert.equal(summary.backorderedQuantity, 2);
+});
+
+test("shipping remains available through invoicing lifecycle states", () => {
+  assert.equal(canCreateShipmentForOrderStatus("open"), true);
+  assert.equal(canCreateShipmentForOrderStatus("partially_shipped"), true);
+  assert.equal(canCreateShipmentForOrderStatus("pending_invoicing"), true);
+  assert.equal(canCreateShipmentForOrderStatus("partial_closed"), true);
+  assert.equal(canCreateShipmentForOrderStatus("closed"), false);
+  assert.equal(canCreateShipmentForOrderStatus("cancelled"), false);
 });
 
 test("complete-shipment orders stay blocked until every remaining item is available", () => {

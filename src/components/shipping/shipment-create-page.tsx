@@ -854,7 +854,7 @@ export async function ShipmentCreatePage({
                                         )}{" "}
                                         available
                                       </strong>
-                                      <span>Pick locations</span>
+                                      <span>Allocate Qty and Locations</span>
                                     </summary>
                                     {line.locationBalances.map((box) => (
                                       <section
@@ -1027,7 +1027,7 @@ export async function ShipmentCreatePage({
                                 {numberFormatter.format(line.readyQuantity)}{" "}
                                 available
                               </strong>
-                              <span>Pick locations</span>
+                              <span>Allocate Qty and Locations</span>
                             </summary>
                             {line.locationBalances.map((box) => (
                               <section

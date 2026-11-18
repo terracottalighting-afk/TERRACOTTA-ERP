@@ -122,6 +122,8 @@ test("new shipment form places items before freight carrier and tracking", () =>
   assert.ok(freightIndex > itemsIndex);
   assert.ok(documentsIndex > freightIndex);
   assert.doesNotMatch(newShipmentForm, /<legend>Shipment Header<\/legend>/);
+  assert.doesNotMatch(page, />Pick locations<\/span>/i);
+  assert.match(page, />Allocate Qty and Locations<\/span>/);
 });
 
 test("items section can create the allocated-only shipping preparation list", () => {

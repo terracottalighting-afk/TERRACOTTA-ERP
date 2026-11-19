@@ -42,6 +42,7 @@ export function FinancialInvoiceTable({
   invoices: FinancialInvoice[];
   tab: "outstanding" | "overdue" | "paid" | "all";
 }) {
+  const today = new Date().toISOString().slice(0, 10);
   const pageSize = [10, 20, 30, 50, 100].includes(Number(filters.pageSize))
     ? Number(filters.pageSize)
     : 10;
@@ -93,7 +94,13 @@ export function FinancialInvoiceTable({
                   <tr key={invoice.id}>
                     <td>
                       <Link
-                        className="table-link"
+                        className={`table-link${
+                          tab === "outstanding" &&
+                          Boolean(invoice.due_date) &&
+                          invoice.due_date! < today
+                            ? " financial-invoice-number--overdue"
+                            : ""
+                        }`}
                         href={`/?module=invoice-document&invoice=${invoice.id}`}
                       >
                         {invoice.invoice_number}

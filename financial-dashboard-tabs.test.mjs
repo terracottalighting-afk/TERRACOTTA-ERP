@@ -66,6 +66,20 @@ test("invoice tabs and payment box use the requested order and sorting", () => {
   assert.match(table, /financial_section=invoices&financial_tab=\$\{tab\}/);
 });
 
+test("overdue invoice numbers are red in the outstanding list", () => {
+  const table = read("src/components/financial/financial-invoice-table.tsx");
+  const styles = read("src/app/globals.css");
+
+  assert.match(
+    table,
+    /tab === "outstanding"[\s\S]*?invoice\.due_date! < today[\s\S]*?financial-invoice-number--overdue/,
+  );
+  assert.match(
+    styles,
+    /\.table-link\.financial-invoice-number--overdue\s*\{[^}]*color:\s*#b42318;/,
+  );
+});
+
 test("pending packing lists are the first top-level financial box", () => {
   const dashboard = read(
     "src/components/financial/financial-dashboard-tabs.tsx",

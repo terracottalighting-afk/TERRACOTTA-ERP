@@ -488,8 +488,8 @@ input {
   margin-bottom: 16px;
 }
 
-.financial-dashboard-section-tabs {
-  grid-template-columns: repeat(2, minmax(180px, 280px));
+.metric-grid.financial-dashboard-section-tabs {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   margin-bottom: 18px;
 }
 
@@ -522,6 +522,23 @@ input {
 .metric .financial-outstanding-summary strong {
   font-size: 11px;
   font-weight: 400;
+  white-space: nowrap;
+}
+
+.agency-customer-type-tab.financial-payment-tab {
+  align-items: stretch;
+  display: grid;
+  gap: 4px;
+}
+
+.financial-payment-tab small {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.metric.financial-payment-tab strong {
+  font-size: 16px;
   white-space: nowrap;
 }
 

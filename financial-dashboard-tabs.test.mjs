@@ -4,7 +4,7 @@ import test from "node:test";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
-test("Outstanding Invoices box opens the active receivables list", () => {
+test("Outstanding Invoices box opens the outstanding receivables list", () => {
   const dashboard = read(
     "src/components/financial/financial-dashboard-tabs.tsx",
   );
@@ -12,9 +12,9 @@ test("Outstanding Invoices box opens the active receivables list", () => {
 
   assert.match(
     dashboard,
-    /href="\/\?module=invoices&financial_section=invoices&financial_tab=active"[\s\S]*?<span>Outstanding Invoices<\/span>/,
+    /href="\/\?module=invoices&financial_section=invoices&financial_tab=outstanding"[\s\S]*?<span>Outstanding Invoices<\/span>/,
   );
-  assert.match(dashboard, /<small>Total Number<\/small>[\s\S]*?activeInvoices\.length/);
+  assert.match(dashboard, /<small>Total Number<\/small>[\s\S]*?outstandingInvoices\.length/);
   assert.match(dashboard, /<small>Total Amount<\/small>[\s\S]*?money\(outstandingInvoiceAmount\)/);
   assert.match(dashboard, /<small>Number Overdue<\/small>[\s\S]*?overdueInvoices\.length/);
   assert.match(
@@ -25,6 +25,45 @@ test("Outstanding Invoices box opens the active receivables list", () => {
     dashboard,
     /href=\{`\/\?module=invoices&financial_section=invoices&financial_tab=\$\{selectedTab\}`\}/,
   );
+});
+
+test("invoice tabs and payment box use the requested order and sorting", () => {
+  const dashboard = read(
+    "src/components/financial/financial-dashboard-tabs.tsx",
+  );
+  const controls = read(
+    "src/components/financial/financial-invoice-controls.tsx",
+  );
+  const table = read("src/components/financial/financial-invoice-table.tsx");
+  const tabsDefinition = dashboard.slice(
+    dashboard.indexOf("const tabs = ["),
+    dashboard.indexOf("const selectedTab"),
+  );
+
+  assert.match(
+    tabsDefinition,
+    /key: "outstanding"[\s\S]*?key: "overdue"[\s\S]*?key: "paid"[\s\S]*?key: "all"/,
+  );
+  assert.doesNotMatch(tabsDefinition, /key: "payments"/);
+  assert.match(dashboard, /: "outstanding";/);
+  assert.match(
+    dashboard,
+    /const outstandingInvoices = oldestInvoiceFirst\([\s\S]*?const overdueInvoices = outstandingInvoices\.filter/,
+  );
+  assert.match(
+    dashboard,
+    /const paidInvoices = newestInvoiceFirst\([\s\S]*?const orderedAllInvoices = newestInvoiceFirst\(allInvoices\)/,
+  );
+  assert.match(
+    dashboard,
+    /href="\/\?module=invoices&financial_section=payments"[\s\S]*?<span>Payments<\/span>[\s\S]*?Amount of Last 12 Months[\s\S]*?money\(twelveMonthPaymentAmount\)/,
+  );
+  assert.match(
+    dashboard,
+    /selectedSection === "payments"[\s\S]*?orderedPayments\.map/,
+  );
+  assert.match(controls, /name="financial_section"[^>]*value="invoices"/);
+  assert.match(table, /financial_section=invoices&financial_tab=\$\{tab\}/);
 });
 
 test("pending packing lists are the first top-level financial box", () => {

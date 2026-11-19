@@ -6843,7 +6843,7 @@ async function recordInvoicePaymentAction(formData: FormData) {
 
   if (!invoiceId)
     redirect(
-      "/?module=invoices&financial_tab=active&error=The%20invoice%20could%20not%20be%20identified.",
+      "/?module=invoices&financial_section=invoices&financial_tab=outstanding&error=The%20invoice%20could%20not%20be%20identified.",
     );
   if (
     !Number.isFinite(customerPaymentAmount) ||
@@ -6932,7 +6932,7 @@ async function recordInvoicePaymentAction(formData: FormData) {
     }
   }
   redirect(
-    `/?module=invoices&financial_tab=active&notice=${encodeURIComponent(`Settlement recorded and applied to invoice ${invoiceId}.`)}`,
+    `/?module=invoices&financial_section=invoices&financial_tab=outstanding&notice=${encodeURIComponent(`Settlement recorded and applied to invoice ${invoiceId}.`)}`,
   );
 }
 

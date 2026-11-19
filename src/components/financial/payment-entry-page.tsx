@@ -70,7 +70,7 @@ export async function PaymentEntryPage({
         <div>
           <Link
             className="subtle-link"
-            href="/?module=invoices&financial_tab=active"
+            href="/?module=invoices&financial_section=invoices&financial_tab=outstanding"
           >
             Active Invoices
           </Link>
@@ -124,7 +124,7 @@ export async function PaymentEntryPage({
             </button>
             <Link
               className="secondary-action"
-              href="/?module=invoices&financial_tab=active"
+              href="/?module=invoices&financial_section=invoices&financial_tab=outstanding"
             >
               Cancel
             </Link>

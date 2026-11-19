@@ -71,7 +71,7 @@ export async function PaymentDetailPage({
         <div>
           <Link
             className="subtle-link"
-            href="/?module=invoices&financial_tab=payments"
+            href="/?module=invoices&financial_section=payments"
           >
             Payment List
           </Link>

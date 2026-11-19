@@ -40,7 +40,7 @@ export function FinancialInvoiceTable({
   emptyText: string;
   filters: FinancialInvoiceFilters;
   invoices: FinancialInvoice[];
-  tab: "active" | "overdue" | "paid";
+  tab: "outstanding" | "overdue" | "paid" | "all";
 }) {
   const pageSize = [10, 20, 30, 50, 100].includes(Number(filters.pageSize))
     ? Number(filters.pageSize)
@@ -55,7 +55,7 @@ export function FinancialInvoiceTable({
     currentPage * pageSize,
   );
   const pageHref = (page: number) =>
-    `/?module=invoices&financial_tab=${tab}&financial_page=${page}&financial_page_size=${pageSize}${filters.query ? `&financial_q=${encodeURIComponent(filters.query)}` : ""}${filters.advanced === "1" ? "&financial_advanced=1" : ""}${filters.dateFrom ? `&financial_date_from=${encodeURIComponent(filters.dateFrom)}` : ""}${filters.dateTo ? `&financial_date_to=${encodeURIComponent(filters.dateTo)}` : ""}${filters.status ? `&financial_status=${encodeURIComponent(filters.status)}` : ""}${filters.customer ? `&financial_customer=${encodeURIComponent(filters.customer)}` : ""}${filters.skus ? `&financial_skus=${encodeURIComponent(filters.skus)}` : ""}`;
+    `/?module=invoices&financial_section=invoices&financial_tab=${tab}&financial_page=${page}&financial_page_size=${pageSize}${filters.query ? `&financial_q=${encodeURIComponent(filters.query)}` : ""}${filters.advanced === "1" ? "&financial_advanced=1" : ""}${filters.dateFrom ? `&financial_date_from=${encodeURIComponent(filters.dateFrom)}` : ""}${filters.dateTo ? `&financial_date_to=${encodeURIComponent(filters.dateTo)}` : ""}${filters.status ? `&financial_status=${encodeURIComponent(filters.status)}` : ""}${filters.customer ? `&financial_customer=${encodeURIComponent(filters.customer)}` : ""}${filters.skus ? `&financial_skus=${encodeURIComponent(filters.skus)}` : ""}`;
 
   return (
     <>

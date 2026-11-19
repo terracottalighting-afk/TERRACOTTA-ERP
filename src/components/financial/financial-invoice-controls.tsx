@@ -11,7 +11,7 @@ type FinancialInvoiceControlsProps = {
   query: string;
   skus: string;
   status: string;
-  tab: "active" | "overdue" | "paid";
+  tab: "outstanding" | "overdue" | "paid" | "all";
 };
 
 function PreservedAdvancedFilters({ advanced, customer, dateFrom, dateTo, skus, status }: FinancialInvoiceControlsProps) {
@@ -29,12 +29,13 @@ function PreservedAdvancedFilters({ advanced, customer, dateFrom, dateTo, skus, 
 export function FinancialInvoiceControls(props: FinancialInvoiceControlsProps) {
   const { advanced, customer, dateFrom, dateTo, pageSize, query, skus, status, tab } = props;
   const [showAdvanced, setShowAdvanced] = useState(advanced);
-  const clearHref = `/?module=invoices&financial_tab=${tab}&financial_page_size=${pageSize}${query ? `&financial_q=${encodeURIComponent(query)}` : ""}`;
+  const clearHref = `/?module=invoices&financial_section=invoices&financial_tab=${tab}&financial_page_size=${pageSize}${query ? `&financial_q=${encodeURIComponent(query)}` : ""}`;
 
   return <div className="financial-invoice-controls">
     <div className="order-list-controls">
       <form className="order-page-size-form" method="get">
         <input name="module" type="hidden" value="invoices" />
+        <input name="financial_section" type="hidden" value="invoices" />
         <input name="financial_tab" type="hidden" value={tab} />
         {query ? <input name="financial_q" type="hidden" value={query} /> : null}
         <PreservedAdvancedFilters {...props} />
@@ -46,6 +47,7 @@ export function FinancialInvoiceControls(props: FinancialInvoiceControlsProps) {
       </form>
       <form className="order-search-form" method="get">
         <input name="module" type="hidden" value="invoices" />
+        <input name="financial_section" type="hidden" value="invoices" />
         <input name="financial_tab" type="hidden" value={tab} />
         <input name="financial_page_size" type="hidden" value={pageSize} />
         <PreservedAdvancedFilters {...props} />
@@ -57,6 +59,7 @@ export function FinancialInvoiceControls(props: FinancialInvoiceControlsProps) {
     </div>
     {showAdvanced ? <form className="invoice-advanced-search" method="get">
       <input name="module" type="hidden" value="invoices" />
+      <input name="financial_section" type="hidden" value="invoices" />
       <input name="financial_tab" type="hidden" value={tab} />
       <input name="financial_page_size" type="hidden" value={pageSize} />
       <input name="financial_advanced" type="hidden" value="1" />

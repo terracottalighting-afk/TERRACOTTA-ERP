@@ -369,6 +369,11 @@ export async function FinancialDashboardTabs({
     invoiceSkusById.set(line.customer_invoice_id, skus);
   }
   const allPayments = (payments ?? []) as FinancialPayment[];
+  const orderedPayments = [...allPayments].sort((left, right) =>
+    `${right.payment_date}${right.created_at}`.localeCompare(
+      `${left.payment_date}${left.created_at}`,
+    ),
+  );
   const invoiceById = new Map(
     allInvoices.map((invoice) => [invoice.id, invoice]),
   );
@@ -386,20 +391,53 @@ export async function FinancialDashboardTabs({
       applications,
     );
   }
-  const activeInvoices = allInvoices.filter(
-    (invoice) =>
-      invoice.payment_status !== "paid" && Number(invoice.balance_due) > 0,
+  const oldestInvoiceFirst = (invoiceList: FinancialInvoice[]) =>
+    [...invoiceList].sort((left, right) =>
+      `${left.invoice_date}${left.created_at}`.localeCompare(
+        `${right.invoice_date}${right.created_at}`,
+      ),
+    );
+  const newestInvoiceFirst = (invoiceList: FinancialInvoice[]) =>
+    [...invoiceList].sort((left, right) =>
+      `${right.invoice_date}${right.created_at}`.localeCompare(
+        `${left.invoice_date}${left.created_at}`,
+      ),
+    );
+  const outstandingInvoices = oldestInvoiceFirst(
+    allInvoices.filter(
+      (invoice) =>
+        invoice.payment_status !== "paid" && Number(invoice.balance_due) > 0,
+    ),
   );
-  const overdueInvoices = activeInvoices.filter(
+  const overdueInvoices = outstandingInvoices.filter(
     (invoice) => Boolean(invoice.due_date) && invoice.due_date! < today,
   );
-  const outstandingInvoiceAmount = activeInvoices.reduce(
+  const outstandingInvoiceAmount = outstandingInvoices.reduce(
     (total, invoice) => total + Number(invoice.balance_due),
     0,
   );
-  const paidInvoices = allInvoices.filter(
-    (invoice) => invoice.payment_status === "paid",
+  const paidInvoices = newestInvoiceFirst(
+    allInvoices.filter((invoice) => invoice.payment_status === "paid"),
   );
+  const orderedAllInvoices = newestInvoiceFirst(allInvoices);
+  const twelveMonthPaymentStart = new Date(`${today}T00:00:00Z`);
+  twelveMonthPaymentStart.setUTCFullYear(
+    twelveMonthPaymentStart.getUTCFullYear() - 1,
+  );
+  const twelveMonthPaymentStartDate = twelveMonthPaymentStart
+    .toISOString()
+    .slice(0, 10);
+  const twelveMonthPaymentAmount = orderedPayments
+    .filter(
+      (payment) =>
+        payment.status !== "voided" &&
+        payment.payment_date >= twelveMonthPaymentStartDate &&
+        payment.payment_date <= today,
+    )
+    .reduce(
+      (total, payment) => total + Number(payment.amount_received ?? 0),
+      0,
+    );
   const financialInvoiceQuery = (financialFilters.query ?? "")
     .trim()
     .toLowerCase();
@@ -476,21 +514,26 @@ export async function FinancialDashboardTabs({
     ),
   );
   const tabs = [
-    { key: "active", label: "Active Invoices", count: activeInvoices.length },
+    {
+      key: "outstanding",
+      label: "Outstanding",
+      count: outstandingInvoices.length,
+    },
     {
       key: "overdue",
-      label: "Overdue Invoices",
+      label: "Overdue",
       count: overdueInvoices.length,
     },
-    { key: "paid", label: "Paid Invoices", count: paidInvoices.length },
-    { key: "payments", label: "Payments", count: allPayments.length },
+    { key: "paid", label: "Paid", count: paidInvoices.length },
+    { key: "all", label: "All", count: orderedAllInvoices.length },
   ];
   const selectedTab = tabs.some((tab) => tab.key === financialTab)
     ? financialTab!
-    : "active";
+    : "outstanding";
   const selectedSection = [
     "pending-invoicing",
     "invoices",
+    "payments",
     "commission",
     "credit-memo",
     "bills-to-pay",
@@ -529,12 +572,12 @@ export async function FinancialDashboardTabs({
           <span>Packing Lists Pending for Invoicing</span>
           <strong>{numberFormatter.format(newestUninvoiced.length)}</strong>
         </Link>
-        <Link className={`metric agency-customer-type-tab financial-outstanding-tab${selectedSection === "invoices" ? " agency-customer-type-tab--active" : ""}`} href="/?module=invoices&financial_section=invoices&financial_tab=active">
+        <Link className={`metric agency-customer-type-tab financial-outstanding-tab${selectedSection === "invoices" ? " agency-customer-type-tab--active" : ""}`} href="/?module=invoices&financial_section=invoices&financial_tab=outstanding">
           <span>Outstanding Invoices</span>
           <div className="financial-outstanding-summary">
             <span>
               <small>Total Number</small>
-              <strong>{numberFormatter.format(activeInvoices.length)}</strong>
+              <strong>{numberFormatter.format(outstandingInvoices.length)}</strong>
             </span>
             <span>
               <small>Total Amount</small>
@@ -545,6 +588,11 @@ export async function FinancialDashboardTabs({
               <strong>{numberFormatter.format(overdueInvoices.length)}</strong>
             </span>
           </div>
+        </Link>
+        <Link className={`metric agency-customer-type-tab financial-payment-tab${selectedSection === "payments" ? " agency-customer-type-tab--active" : ""}`} href="/?module=invoices&financial_section=payments">
+          <span>Payments</span>
+          <small>Amount of Last 12 Months</small>
+          <strong>{money(twelveMonthPaymentAmount)}</strong>
         </Link>
         <Link className={`metric agency-customer-type-tab${selectedSection === "bills-to-pay" ? " agency-customer-type-tab--active" : ""}`} href="/?module=invoices&financial_section=bills-to-pay&financial_bills_tab=suppliers">
           <span>Bills to Pay</span>
@@ -577,14 +625,14 @@ export async function FinancialDashboardTabs({
           </Link>
         ))}
       </nav>
-      {selectedTab === "active" ? (
+      {selectedTab === "outstanding" ? (
         <section className="record-section">
-          <h3>Active Invoices</h3>
+          <h3>Outstanding Invoices</h3>
           <FinancialInvoiceTable
-            emptyText="No unpaid invoices."
+            emptyText="No outstanding invoices."
             filters={financialFilters}
-            invoices={filterFinancialInvoices(activeInvoices)}
-            tab="active"
+            invoices={filterFinancialInvoices(outstandingInvoices)}
+            tab="outstanding"
           />
         </section>
       ) : null}
@@ -610,10 +658,22 @@ export async function FinancialDashboardTabs({
           />
         </section>
       ) : null}
-      {selectedTab === "payments" ? (
+      {selectedTab === "all" ? (
         <section className="record-section">
-          <h3>Payment Transactions</h3>
-          {allPayments.length === 0 ? (
+          <h3>All Invoices</h3>
+          <FinancialInvoiceTable
+            emptyText="No invoices have been recorded."
+            filters={financialFilters}
+            invoices={filterFinancialInvoices(orderedAllInvoices)}
+            tab="all"
+          />
+        </section>
+      ) : null}
+      </> : null}
+      {selectedSection === "payments" ? (
+        <section className="record-section">
+          <h3>Payments</h3>
+          {orderedPayments.length === 0 ? (
             <div className="empty-state">
               No payment transactions have been recorded.
             </div>
@@ -632,7 +692,7 @@ export async function FinancialDashboardTabs({
                   </tr>
                 </thead>
                 <tbody>
-                  {allPayments.map((payment) => {
+                  {orderedPayments.map((payment) => {
                     const applications =
                       paymentApplicationsByPaymentId.get(payment.id) ?? [];
                     return (
@@ -694,7 +754,6 @@ export async function FinancialDashboardTabs({
           )}
         </section>
       ) : null}
-      </> : null}
       {selectedSection === "bills-to-pay" ? <>
         <nav className="tab-nav financial-tab-nav" aria-label="Bills to pay lists">
           {billsTabs.map((tab) => <Link aria-current={tab.key === selectedBillsTab ? "page" : undefined} href={`/?module=invoices&financial_section=bills-to-pay&financial_bills_tab=${tab.key}`} key={tab.key}>{tab.label}</Link>)}

@@ -541,7 +541,7 @@ export async function FinancialDashboardTabs({
               <strong>{money(outstandingInvoiceAmount)}</strong>
             </span>
             <span>
-              <small>Overdue</small>
+              <small>Number Overdue</small>
               <strong>{numberFormatter.format(overdueInvoices.length)}</strong>
             </span>
           </div>

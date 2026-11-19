@@ -15,7 +15,7 @@ test("Outstanding Invoices box opens the active receivables list", () => {
   );
   assert.match(dashboard, /<small>Total Number<\/small>[\s\S]*?activeInvoices\.length/);
   assert.match(dashboard, /<small>Total Amount<\/small>[\s\S]*?money\(outstandingInvoiceAmount\)/);
-  assert.match(dashboard, /<small>Overdue<\/small>[\s\S]*?overdueInvoices\.length/);
+  assert.match(dashboard, /<small>Number Overdue<\/small>[\s\S]*?overdueInvoices\.length/);
   assert.doesNotMatch(
     dashboard,
     /href=\{`\/\?module=invoices&financial_section=invoices&financial_tab=\$\{selectedTab\}`\}/,

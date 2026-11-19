@@ -138,6 +138,72 @@ function ServiceBillTable({ bills, emptyLabel }: { bills: ServiceBill[]; emptyLa
   return bills.length ? <div className="table-wrap"><table className="data-table"><thead><tr><th>No.</th><th>Invoice Number</th><th>Container Number</th><th>Agency</th><th>Container Loaded Date</th><th>Invoice Date</th><th>Due Date</th><th>Total Amount</th><th>Status</th></tr></thead><tbody>{bills.map((bill, index) => <tr key={bill.id}><td>{numberFormatter.format(index + 1)}</td><td><Link className="table-link" href={`/?module=service-invoice&service_invoice=${bill.id}`}>{bill.erp_invoice_number}</Link><br /><small>Agency: {bill.provided_invoice_number}</small></td><td><Link className="table-link" href={`/?module=container&container=${bill.container_id}`}>{bill.container_number}</Link></td><td>{bill.agency_id ? <Link className="table-link" href={`/?module=purchasing-agency&purchasing_agency=${bill.agency_id}`}>{bill.agency_name}</Link> : bill.agency_name}</td><td>{dateLabel(bill.loaded_date)}</td><td>{dateLabel(bill.invoice_date)}</td><td>{dateLabel(bill.due_date)}</td><td>{money(bill.total_amount)}</td><td><StatusBadge tone={bill.invoice_status === "paid" ? "good" : "primary"} value={bill.invoice_status} /></td></tr>)}</tbody></table></div> : <div className="empty-state">No {emptyLabel} bills have been recorded.</div>;
 }
 
+function PendingInvoicePackingLists({
+  packingLists,
+}: {
+  packingLists: FinancialDashboardPackingList[];
+}) {
+  return (
+    <section className="record-section">
+      <h3>Packing Lists Pending for Invoicing</h3>
+      {packingLists.length === 0 ? (
+        <div className="empty-state">
+          No shipped packing lists are awaiting invoice creation.
+        </div>
+      ) : (
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Packing List</th>
+                <th>Customer</th>
+                <th>Customer PO</th>
+                <th>Ship Date</th>
+                <th>Brands</th>
+                <th>Shipped Product Total</th>
+                <th>Freight</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {packingLists.map((packingList) => (
+                <tr key={packingList.id}>
+                  <td>{packingList.packing_list_number}</td>
+                  <td>{packingList.customer_name}</td>
+                  <td>{packingList.customer_po_number_snapshot}</td>
+                  <td>{dateLabel(packingList.ship_date)}</td>
+                  <td>
+                    {packingList.brandSummaries
+                      .map((brand) => brand.brand_name)
+                      .join(", ")}
+                  </td>
+                  <td>
+                    {money(
+                      packingList.brandSummaries.reduce(
+                        (total, brand) => total + brand.subtotal_amount,
+                        0,
+                      ),
+                    )}
+                  </td>
+                  <td>{money(packingList.invoiceFreightCharge)}</td>
+                  <td>
+                    <Link
+                      className="small-action"
+                      href={`/?module=invoice-create&packing_list=${packingList.id}`}
+                    >
+                      Create Invoice
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export async function FinancialDashboardTabs({
   financialFilters,
   financialCommissionTab,
@@ -406,11 +472,6 @@ export async function FinancialDashboardTabs({
     ),
   );
   const tabs = [
-    {
-      key: "uninvoiced",
-      label: "Uninvoiced Packing Lists",
-      count: newestUninvoiced.length,
-    },
     { key: "active", label: "Active Invoices", count: activeInvoices.length },
     {
       key: "overdue",
@@ -422,8 +483,16 @@ export async function FinancialDashboardTabs({
   ];
   const selectedTab = tabs.some((tab) => tab.key === financialTab)
     ? financialTab!
-    : "uninvoiced";
-  const selectedSection = ["commission", "credit-memo", "bills-to-pay"].includes(financialSection ?? "") ? financialSection! : "invoices";
+    : "active";
+  const selectedSection = [
+    "pending-invoicing",
+    "invoices",
+    "commission",
+    "credit-memo",
+    "bills-to-pay",
+  ].includes(financialSection ?? "")
+    ? financialSection!
+    : "pending-invoicing";
   const commissionTabs = [
     { key: "paid", label: "Paid Commission", statements: paidCommissionStatements },
     { key: "draft", label: "Draft Commission", statements: draftCommissionStatements },
@@ -452,6 +521,10 @@ export async function FinancialDashboardTabs({
   return (
     <>
       <div aria-label="Financial dashboard sections" className="metric-grid financial-dashboard-section-tabs">
+        <Link className={`metric agency-customer-type-tab${selectedSection === "pending-invoicing" ? " agency-customer-type-tab--active" : ""}`} href="/?module=invoices&financial_section=pending-invoicing">
+          <span>Packing Lists Pending for Invoicing</span>
+          <strong>{numberFormatter.format(newestUninvoiced.length)}</strong>
+        </Link>
         <Link className={`metric agency-customer-type-tab${selectedSection === "invoices" ? " agency-customer-type-tab--active" : ""}`} href="/?module=invoices&financial_section=invoices&financial_tab=active">
           <span>Receivable Invoices</span>
           <strong>{numberFormatter.format(allInvoices.length)}</strong>
@@ -469,6 +542,9 @@ export async function FinancialDashboardTabs({
           <strong>{numberFormatter.format(availableCreditMemos.length)}</strong>
         </Link>
       </div>
+      {selectedSection === "pending-invoicing" ? (
+        <PendingInvoicePackingLists packingLists={newestUninvoiced} />
+      ) : null}
       {selectedSection === "invoices" ? <>
       <nav
         className="tab-nav financial-tab-nav"
@@ -484,65 +560,6 @@ export async function FinancialDashboardTabs({
           </Link>
         ))}
       </nav>
-      {selectedTab === "uninvoiced" ? (
-        <section className="record-section">
-          <h3>Uninvoiced Packing Lists</h3>
-          {newestUninvoiced.length === 0 ? (
-            <div className="empty-state">
-              No shipped packing lists are awaiting invoice creation.
-            </div>
-          ) : (
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Packing List</th>
-                    <th>Customer</th>
-                    <th>Customer PO</th>
-                    <th>Ship Date</th>
-                    <th>Brands</th>
-                    <th>Shipped Product Total</th>
-                    <th>Freight</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {newestUninvoiced.map((packingList) => (
-                    <tr key={packingList.id}>
-                      <td>{packingList.packing_list_number}</td>
-                      <td>{packingList.customer_name}</td>
-                      <td>{packingList.customer_po_number_snapshot}</td>
-                      <td>{dateLabel(packingList.ship_date)}</td>
-                      <td>
-                        {packingList.brandSummaries
-                          .map((brand) => brand.brand_name)
-                          .join(", ")}
-                      </td>
-                      <td>
-                        {money(
-                          packingList.brandSummaries.reduce(
-                            (total, brand) => total + brand.subtotal_amount,
-                            0,
-                          ),
-                        )}
-                      </td>
-                      <td>{money(packingList.invoiceFreightCharge)}</td>
-                      <td>
-                        <Link
-                          className="small-action"
-                          href={`/?module=invoice-create&packing_list=${packingList.id}`}
-                        >
-                          Create Invoice
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      ) : null}
       {selectedTab === "active" ? (
         <section className="record-section">
           <h3>Active Invoices</h3>

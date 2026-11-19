@@ -519,7 +519,7 @@ input {
   line-height: 1.15;
 }
 
-.financial-outstanding-summary strong {
+.metric .financial-outstanding-summary strong {
   font-size: 11px;
   font-weight: 400;
   white-space: nowrap;

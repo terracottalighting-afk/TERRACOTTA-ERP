@@ -8,6 +8,7 @@ test("Outstanding Invoices box opens the active receivables list", () => {
   const dashboard = read(
     "src/components/financial/financial-dashboard-tabs.tsx",
   );
+  const styles = read("src/app/globals.css");
 
   assert.match(
     dashboard,
@@ -16,6 +17,10 @@ test("Outstanding Invoices box opens the active receivables list", () => {
   assert.match(dashboard, /<small>Total Number<\/small>[\s\S]*?activeInvoices\.length/);
   assert.match(dashboard, /<small>Total Amount<\/small>[\s\S]*?money\(outstandingInvoiceAmount\)/);
   assert.match(dashboard, /<small>Number Overdue<\/small>[\s\S]*?overdueInvoices\.length/);
+  assert.match(
+    styles,
+    /\.metric \.financial-outstanding-summary strong\s*\{[^}]*font-size:\s*11px;[^}]*font-weight:\s*400;/,
+  );
   assert.doesNotMatch(
     dashboard,
     /href=\{`\/\?module=invoices&financial_section=invoices&financial_tab=\$\{selectedTab\}`\}/,

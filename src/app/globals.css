@@ -520,7 +520,8 @@ input {
 }
 
 .financial-outstanding-summary strong {
-  font-size: 16px;
+  font-size: 13px;
+  font-weight: 400;
   white-space: nowrap;
 }
 

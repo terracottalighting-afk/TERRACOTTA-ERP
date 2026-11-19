@@ -452,7 +452,7 @@ export async function FinancialDashboardTabs({
   return (
     <>
       <div aria-label="Financial dashboard sections" className="metric-grid financial-dashboard-section-tabs">
-        <Link className={`metric agency-customer-type-tab${selectedSection === "invoices" ? " agency-customer-type-tab--active" : ""}`} href={`/?module=invoices&financial_section=invoices&financial_tab=${selectedTab}`}>
+        <Link className={`metric agency-customer-type-tab${selectedSection === "invoices" ? " agency-customer-type-tab--active" : ""}`} href="/?module=invoices&financial_section=invoices&financial_tab=active">
           <span>Receivable Invoices</span>
           <strong>{numberFormatter.format(allInvoices.length)}</strong>
         </Link>

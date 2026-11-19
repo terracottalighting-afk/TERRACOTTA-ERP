@@ -125,6 +125,7 @@ test("shipping preparation download requires every item to have a warehouse loca
 test("shipping preparation link prompts for missing allocations", () => {
   const page = read("src/components/shipping/shipment-create-page.tsx");
   const link = read("src/components/shipping/shipping-preparation-list-link.tsx");
+  const styles = read("src/app/globals.css");
   const preparationPage = read(
     "src/components/shipping/shipping-preparation-packing-list-page.tsx",
   );
@@ -134,6 +135,10 @@ test("shipping preparation link prompts for missing allocations", () => {
   assert.match(link, /Download Shipping Preparation List/);
   assert.match(link, /window\.alert/);
   assert.match(link, /Allocate warehouse locations for all shipment items/);
+  assert.match(
+    styles,
+    /\.packing-list-draft-link\s*{[^}]*color:\s*var\(--accent\);[^}]*font-size:\s*13px;[^}]*text-decoration:\s*underline;/s,
+  );
   assert.match(preparationPage, /if \(!allItemsHaveLocations\)/);
   assert.match(preparationPage, /Allocate Warehouse Locations/);
 });

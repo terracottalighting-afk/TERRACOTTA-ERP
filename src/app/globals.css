@@ -3302,8 +3302,8 @@ input {
 .packing-list-document .quote-document-addresses strong { font-weight: 400; }
 .invoice-document-order-link { color: var(--teal); font-weight: 800; text-decoration: none; }
 .invoice-document-order-link:hover { text-decoration: underline; }
-.packing-list-draft-link { color: inherit; text-decoration: none; }
-.packing-list-draft-link:hover { color: var(--accent); text-decoration: underline; }
+.packing-list-draft-link { color: var(--accent); font-size: 13px; font-weight: 800; text-decoration: underline; text-underline-offset: 2px; }
+.packing-list-draft-link:hover { color: var(--brand); }
 .warehouse-prep-note { background: #edf6ea; border-left: 4px solid #16826d; margin: 22px 0; padding: 12px 14px; }
 .warehouse-preparation-table { table-layout: fixed; }
 .warehouse-preparation-table th,

@@ -393,6 +393,10 @@ export async function FinancialDashboardTabs({
   const overdueInvoices = activeInvoices.filter(
     (invoice) => Boolean(invoice.due_date) && invoice.due_date! < today,
   );
+  const outstandingInvoiceAmount = activeInvoices.reduce(
+    (total, invoice) => total + Number(invoice.balance_due),
+    0,
+  );
   const paidInvoices = allInvoices.filter(
     (invoice) => invoice.payment_status === "paid",
   );
@@ -525,9 +529,22 @@ export async function FinancialDashboardTabs({
           <span>Packing Lists Pending for Invoicing</span>
           <strong>{numberFormatter.format(newestUninvoiced.length)}</strong>
         </Link>
-        <Link className={`metric agency-customer-type-tab${selectedSection === "invoices" ? " agency-customer-type-tab--active" : ""}`} href="/?module=invoices&financial_section=invoices&financial_tab=active">
-          <span>Receivable Invoices</span>
-          <strong>{numberFormatter.format(allInvoices.length)}</strong>
+        <Link className={`metric agency-customer-type-tab financial-outstanding-tab${selectedSection === "invoices" ? " agency-customer-type-tab--active" : ""}`} href="/?module=invoices&financial_section=invoices&financial_tab=active">
+          <span>Outstanding Invoices</span>
+          <div className="financial-outstanding-summary">
+            <span>
+              <small>Total Number</small>
+              <strong>{numberFormatter.format(activeInvoices.length)}</strong>
+            </span>
+            <span>
+              <small>Total Amount</small>
+              <strong>{money(outstandingInvoiceAmount)}</strong>
+            </span>
+            <span>
+              <small>Overdue</small>
+              <strong>{numberFormatter.format(overdueInvoices.length)}</strong>
+            </span>
+          </div>
         </Link>
         <Link className={`metric agency-customer-type-tab${selectedSection === "bills-to-pay" ? " agency-customer-type-tab--active" : ""}`} href="/?module=invoices&financial_section=bills-to-pay&financial_bills_tab=suppliers">
           <span>Bills to Pay</span>

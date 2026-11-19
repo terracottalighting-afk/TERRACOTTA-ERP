@@ -4,15 +4,18 @@ import test from "node:test";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
-test("Receivable Invoices box opens the active receivables list", () => {
+test("Outstanding Invoices box opens the active receivables list", () => {
   const dashboard = read(
     "src/components/financial/financial-dashboard-tabs.tsx",
   );
 
   assert.match(
     dashboard,
-    /href="\/\?module=invoices&financial_section=invoices&financial_tab=active"[\s\S]*?<span>Receivable Invoices<\/span>/,
+    /href="\/\?module=invoices&financial_section=invoices&financial_tab=active"[\s\S]*?<span>Outstanding Invoices<\/span>/,
   );
+  assert.match(dashboard, /<small>Total Number<\/small>[\s\S]*?activeInvoices\.length/);
+  assert.match(dashboard, /<small>Total Amount<\/small>[\s\S]*?money\(outstandingInvoiceAmount\)/);
+  assert.match(dashboard, /<small>Overdue<\/small>[\s\S]*?overdueInvoices\.length/);
   assert.doesNotMatch(
     dashboard,
     /href=\{`\/\?module=invoices&financial_section=invoices&financial_tab=\$\{selectedTab\}`\}/,
@@ -26,8 +29,8 @@ test("pending packing lists are the first top-level financial box", () => {
   const pendingBoxIndex = dashboard.indexOf(
     "<span>Packing Lists Pending for Invoicing</span>",
   );
-  const receivablesBoxIndex = dashboard.indexOf(
-    "<span>Receivable Invoices</span>",
+  const outstandingBoxIndex = dashboard.indexOf(
+    "<span>Outstanding Invoices</span>",
   );
   const tabsDefinition = dashboard.slice(
     dashboard.indexOf("const tabs = ["),
@@ -35,7 +38,7 @@ test("pending packing lists are the first top-level financial box", () => {
   );
 
   assert.ok(pendingBoxIndex >= 0);
-  assert.ok(receivablesBoxIndex > pendingBoxIndex);
+  assert.ok(outstandingBoxIndex > pendingBoxIndex);
   assert.match(
     dashboard,
     /href="\/\?module=invoices&financial_section=pending-invoicing"/,

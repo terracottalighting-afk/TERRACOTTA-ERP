@@ -493,6 +493,36 @@ input {
   margin-bottom: 18px;
 }
 
+.agency-customer-type-tab.financial-outstanding-tab {
+  align-items: stretch;
+  display: grid;
+  gap: 7px;
+}
+
+.financial-outstanding-summary {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 0.8fr 1.4fr 0.8fr;
+}
+
+.financial-outstanding-summary > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.financial-outstanding-summary small {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.financial-outstanding-summary strong {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
 .agency-directory-tabs {
   grid-template-columns: repeat(3, minmax(180px, 288px));
 }

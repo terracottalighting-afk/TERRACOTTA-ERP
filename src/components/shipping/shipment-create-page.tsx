@@ -332,6 +332,10 @@ export async function ShipmentCreatePage({
     order.allow_partial_shipping,
   );
   const pickedQuantityByPackingLineAndBalance = new Map<string, number>();
+  const resumedQuantityByOrderLineAndBalance = new Map<string, number>();
+  const packingLineById = new Map(
+    (packingLines ?? []).map((line) => [line.id, line]),
+  );
   for (const allocation of packingLineBoxAllocations ?? []) {
     if (allocation.inventory_balance_id) {
       const key = `${allocation.packing_list_line_id}:${allocation.inventory_balance_id}`;
@@ -340,6 +344,17 @@ export async function ShipmentCreatePage({
         (pickedQuantityByPackingLineAndBalance.get(key) ?? 0) +
           Number(allocation.box_quantity_shipped),
       );
+      const orderLineId = packingLineById.get(
+        allocation.packing_list_line_id,
+      )?.sales_order_line_id;
+      if (orderLineId) {
+        const resumeKey = `${orderLineId}:${allocation.inventory_balance_id}`;
+        resumedQuantityByOrderLineAndBalance.set(
+          resumeKey,
+          (resumedQuantityByOrderLineAndBalance.get(resumeKey) ?? 0) +
+            Number(allocation.box_quantity_shipped),
+        );
+      }
     }
   }
   const packingBoxById = new Map(
@@ -484,7 +499,7 @@ export async function ShipmentCreatePage({
           </p>
         </article>
       </section>
-      {shipment ? (
+      {shipment && !resumeCreation ? (
         <section className="detail-section shipment-workspace-section">
           <article className="data-section">
             <div className="section-title">
@@ -989,7 +1004,7 @@ export async function ShipmentCreatePage({
           </article>
         </section>
       ) : null}
-      {!shipment && !canCreateShipment ? (
+      {(!shipment || resumeCreation) && !canCreateShipment ? (
         <EmptyState
           text={
             !order.allow_partial_shipping && shipmentLines.some((line) => line.readyQuantity > 0)
@@ -998,9 +1013,23 @@ export async function ShipmentCreatePage({
           }
         />
       ) : null}
-      {!shipment && canCreateShipment ? (
+      {(!shipment || resumeCreation) && canCreateShipment ? (
         <form action={createPendingShipmentAction} className="customer-form">
           <input name="order_id" type="hidden" value={order.id} />
+          {resumeCreation && shipment && packingList ? (
+            <>
+              <input
+                name="replacement_shipment_id"
+                type="hidden"
+                value={shipment.id}
+              />
+              <input
+                name="replacement_packing_list_id"
+                type="hidden"
+                value={packingList.id}
+              />
+            </>
+          ) : null}
           <fieldset>
             <legend>Items to Ship</legend>
             <p className="fieldset-note">
@@ -1077,7 +1106,11 @@ export async function ShipmentCreatePage({
                                           </td>
                                           <td>
                                             <input
-                                              defaultValue="0"
+                                              defaultValue={
+                                                resumedQuantityByOrderLineAndBalance.get(
+                                                  `${line.id}:${balance.id}`,
+                                                ) ?? 0
+                                              }
                                               data-packing-box-id={box.id}
                                               data-remaining-quantity={
                                                 line.remainingQuantity
@@ -1131,11 +1164,28 @@ export async function ShipmentCreatePage({
           <fieldset>
             <legend>Freight Carrier and Tracking</legend>
             <div className="form-grid">
-              <ShipmentCarrierFields carriers={carriers ?? []} customerCarriers={customerCarriers} />
-              <ShipmentFreightFields />
+              <ShipmentCarrierFields
+                carriers={carriers ?? []}
+                currentCarrier={shipment?.carrier ?? ""}
+                currentCarrierAccountNumber={
+                  shipment?.carrier_account_number_snapshot ?? ""
+                }
+                currentShippingType={shipment?.shipping_type ?? ""}
+                customerCarriers={customerCarriers}
+              />
+              <ShipmentFreightFields
+                actualCost={shipment?.freight_cost ?? 0}
+                masterTrackingNumber={
+                  shipment?.master_tracking_number ?? ""
+                }
+              />
               <label className="full-width-field">
                 Internal Shipment Notes
-                <textarea name="shipment_notes" rows={2} />
+                <textarea
+                  defaultValue={shipment?.notes ?? ""}
+                  name="shipment_notes"
+                  rows={2}
+                />
               </label>
             </div>
           </fieldset>

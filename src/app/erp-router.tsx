@@ -5706,6 +5706,14 @@ async function createPendingShipmentAction(formData: FormData) {
     formData,
     "shipment_creation_destination",
   );
+  const replacementShipmentId = textValue(
+    formData,
+    "replacement_shipment_id",
+  );
+  const replacementPackingListId = textValue(
+    formData,
+    "replacement_packing_list_id",
+  );
   const fallbackUrl = `/?module=shipment-create&order=${orderId}`;
   if (!orderId)
     redirect(
@@ -5977,6 +5985,93 @@ async function createPendingShipmentAction(formData: FormData) {
         residential_surcharge_amount: shipmentResidentialSurcharge,
       }
     : order.ship_to_snapshot_json;
+
+  if (replacementShipmentId || replacementPackingListId) {
+    if (!replacementShipmentId || !replacementPackingListId) {
+      redirect(
+        `${fallbackUrl}&error=${encodeURIComponent("The saved shipment preparation draft is incomplete. Return to the order and start again.")}`,
+      );
+    }
+    const [replacementShipmentResult, replacementPackingListResult, attachmentsResult] =
+      await Promise.all([
+        supabase
+          .from("freight_shipment")
+          .select("id, status")
+          .eq("id", replacementShipmentId)
+          .maybeSingle(),
+        supabase
+          .from("packing_list")
+          .select("id, sales_order_id, freight_shipment_id, status")
+          .eq("id", replacementPackingListId)
+          .maybeSingle(),
+        supabase
+          .from("attachment")
+          .select("id, storage_bucket, storage_path")
+          .eq("entity_type", "freight_shipment")
+          .eq("entity_id", replacementShipmentId)
+          .eq("is_active", true),
+      ]);
+    const replacementFailure = [
+      replacementShipmentResult,
+      replacementPackingListResult,
+      attachmentsResult,
+    ].find((result) => result.error);
+    if (replacementFailure?.error) {
+      redirect(
+        `${fallbackUrl}&error=${encodeURIComponent(replacementFailure.error.message)}`,
+      );
+    }
+    const replacementShipment = replacementShipmentResult.data;
+    const replacementPackingList = replacementPackingListResult.data;
+    if (
+      !replacementShipment ||
+      !replacementPackingList ||
+      replacementPackingList.sales_order_id !== orderId ||
+      replacementPackingList.freight_shipment_id !== replacementShipmentId ||
+      !["pending", "in_progress"].includes(replacementShipment.status) ||
+      !["draft", "released"].includes(replacementPackingList.status)
+    ) {
+      redirect(
+        `${fallbackUrl}&error=${encodeURIComponent("Only the saved unposted shipment preparation draft can be replaced.")}`,
+      );
+    }
+
+    const { error: replacementPackingListDeleteError } = await supabase
+      .from("packing_list")
+      .delete()
+      .eq("id", replacementPackingListId)
+      .in("status", ["draft", "released"]);
+    if (replacementPackingListDeleteError) {
+      redirect(
+        `${fallbackUrl}&error=${encodeURIComponent(replacementPackingListDeleteError.message)}`,
+      );
+    }
+    const { error: replacementShipmentDeleteError } = await supabase
+      .from("freight_shipment")
+      .delete()
+      .eq("id", replacementShipmentId)
+      .in("status", ["pending", "in_progress"]);
+    if (replacementShipmentDeleteError) {
+      redirect(
+        `${fallbackUrl}&error=${encodeURIComponent(replacementShipmentDeleteError.message)}`,
+      );
+    }
+    for (const attachment of attachmentsResult.data ?? []) {
+      await supabase.storage
+        .from(attachment.storage_bucket)
+        .remove([attachment.storage_path]);
+    }
+    if ((attachmentsResult.data ?? []).length > 0) {
+      await supabase
+        .from("attachment")
+        .update({ is_active: false })
+        .in(
+          "id",
+          (attachmentsResult.data ?? []).map((attachment) => attachment.id),
+        );
+    }
+  }
+
   const { data: shipment, error: shipmentError } = await supabase
     .from("freight_shipment")
     .insert({

@@ -168,6 +168,26 @@ test("shipping preparation page uses shipment dashboard header and contained ite
     /const resumeCreation = shipmentMode === "create" && Boolean\(shipment\)/,
   );
   assert.match(
+    read("src/components/shipping/shipment-create-page.tsx"),
+    /\{shipment && !resumeCreation \? \(/,
+  );
+  assert.match(
+    read("src/components/shipping/shipment-create-page.tsx"),
+    /\{\(!shipment \|\| resumeCreation\) && canCreateShipment \? \(/,
+  );
+  assert.match(
+    read("src/components/shipping/shipment-create-page.tsx"),
+    /name="replacement_shipment_id"[\s\S]*?name="replacement_packing_list_id"/,
+  );
+  assert.match(
+    read("src/components/shipping/shipment-create-page.tsx"),
+    /resumedQuantityByOrderLineAndBalance\.get\([\s\S]*?`\$\{line\.id\}:\$\{balance\.id\}`/,
+  );
+  assert.match(
+    router,
+    /replacementPackingList\.sales_order_id !== orderId[\s\S]*?\.from\("packing_list"\)[\s\S]*?\.delete\(\)[\s\S]*?\.from\("freight_shipment"\)[\s\S]*?\.delete\(\)/,
+  );
+  assert.match(
     styles,
     /\.warehouse-preparation-table\s*{\s*table-layout:\s*fixed;/,
   );
@@ -185,7 +205,7 @@ test("new shipment form places items before freight carrier and tracking", () =>
   const page = read("src/components/shipping/shipment-create-page.tsx");
   const styles = read("src/app/globals.css");
   const newShipmentForm = page.slice(
-    page.indexOf("!shipment && canCreateShipment"),
+    page.indexOf("(!shipment || resumeCreation) && canCreateShipment"),
   );
   const itemsIndex = newShipmentForm.indexOf("<legend>Items to Ship</legend>");
   const freightIndex = newShipmentForm.indexOf(

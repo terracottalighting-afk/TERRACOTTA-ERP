@@ -2211,6 +2211,18 @@ input {
   color: #b42318;
 }
 
+.payable-bill-row--alert,
+.payable-bill-row--alert a,
+.payable-bill-row--alert small,
+.payable-bill-row--alert span,
+.payable-bill-row--alert strong {
+  color: #b42318;
+}
+
+.payable-bill-row--alert td {
+  background: #fff1f0;
+}
+
 .order-summary-metric-values {
   display: grid;
   gap: 10px;

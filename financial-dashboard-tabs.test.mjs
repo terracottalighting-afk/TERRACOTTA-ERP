@@ -34,7 +34,7 @@ test("Pending Bills box summarizes open and overdue bills", () => {
 
   assert.match(
     dashboard,
-    /const pendingBills:[\s\S]*?invoice_status === "open"/,
+    /const pendingBills = allPayableBills[\s\S]*?invoice_status === "open"/,
   );
   assert.match(
     dashboard,
@@ -48,6 +48,40 @@ test("Pending Bills box summarizes open and overdue bills", () => {
     dashboard,
     /financial_section=bills-to-pay[\s\S]*?<span>Pending Bills<\/span>[\s\S]*?pendingBills\.length[\s\S]*?pendingBillAmount[\s\S]*?overduePendingBillCount/,
   );
+});
+
+test("bill tabs add sorted Pending Bills and All views with red alerts", () => {
+  const dashboard = read(
+    "src/components/financial/financial-dashboard-tabs.tsx",
+  );
+  const styles = read("src/app/globals.css");
+  const billsTabs = dashboard.slice(
+    dashboard.indexOf("const billsTabs = ["),
+    dashboard.indexOf("const selectedBillsTab"),
+  );
+
+  assert.match(
+    billsTabs,
+    /key: "pending"[\s\S]*?key: "suppliers"[\s\S]*?key: "shipping-agency"[\s\S]*?key: "customs-services"[\s\S]*?key: "container-trucking"[\s\S]*?key: "all"/,
+  );
+  assert.match(dashboard, /: "pending";/);
+  assert.match(
+    dashboard,
+    /const pendingBills = allPayableBills[\s\S]*?invoice_status === "open"[\s\S]*?left\.invoice_date[\s\S]*?right\.invoice_date/,
+  );
+  assert.match(
+    dashboard,
+    /const allPayableBills:[\s\S]*?right\.invoice_date[\s\S]*?left\.invoice_date/,
+  );
+  assert.match(
+    dashboard,
+    /selectedBillsTab === "pending"[\s\S]*?alertBillKeys=\{overduePendingBillKeys\}/,
+  );
+  assert.match(
+    dashboard,
+    /selectedBillsTab === "all"[\s\S]*?alertBillKeys=\{unpaidBillKeys\}/,
+  );
+  assert.match(styles, /\.payable-bill-row--alert[\s\S]*?color:\s*#b42318;/);
 });
 
 test("invoice tabs and payment box use the requested order and sorting", () => {

@@ -134,6 +134,60 @@ type ServiceBill = {
   invoice_status: "open" | "paid";
 };
 
+type PayableBill = SupplierBill | ServiceBill;
+
+function isServiceBill(bill: PayableBill): bill is ServiceBill {
+  return "service_type" in bill;
+}
+
+function payableBillKey(bill: PayableBill) {
+  return `${isServiceBill(bill) ? "service" : "supplier"}-${bill.id}`;
+}
+
+function PayableBillTable({
+  alertBillKeys,
+  bills,
+  emptyText,
+}: {
+  alertBillKeys: Set<string>;
+  bills: PayableBill[];
+  emptyText: string;
+}) {
+  if (!bills.length) return <div className="empty-state">{emptyText}</div>;
+  return (
+    <div className="table-wrap">
+      <table className="data-table">
+        <thead>
+          <tr><th>No.</th><th>Invoice Number</th><th>Container Number</th><th>Payee</th><th>Container Loaded Date</th><th>Invoice Date</th><th>Due Date</th><th>Total Amount</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          {bills.map((bill, index) => {
+            const serviceBill = isServiceBill(bill);
+            const key = payableBillKey(bill);
+            return (
+              <tr className={alertBillKeys.has(key) ? "payable-bill-row--alert" : undefined} key={key}>
+                <td>{numberFormatter.format(index + 1)}</td>
+                <td>
+                  <Link className="table-link" href={serviceBill ? `/?module=service-invoice&service_invoice=${bill.id}` : `/?module=vendor-invoice&vendor_invoice=${bill.id}`}>{bill.erp_invoice_number}</Link>
+                  <br />
+                  <small>{serviceBill ? "Agency" : "Vendor"}: {serviceBill ? bill.provided_invoice_number : bill.vendor_invoice_number ?? "Not set"}</small>
+                </td>
+                <td><Link className="table-link" href={`/?module=container&container=${bill.container_id}`}>{bill.container_number}</Link></td>
+                <td>{serviceBill ? bill.agency_id ? <Link className="table-link" href={`/?module=purchasing-agency&purchasing_agency=${bill.agency_id}`}>{bill.agency_name}</Link> : bill.agency_name : <Link className="table-link" href={`/?module=vendor&vendor=${bill.vendor_id}`}>{bill.vendor_name}</Link>}</td>
+                <td>{dateLabel(bill.loaded_date)}</td>
+                <td>{dateLabel(bill.invoice_date)}</td>
+                <td>{dateLabel(bill.due_date)}</td>
+                <td>{money(bill.total_amount)}</td>
+                <td><StatusBadge tone={bill.invoice_status === "paid" ? "good" : "primary"} value={bill.invoice_status} /></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function SupplierBillTable({ bills }: { bills: SupplierBill[] }) {
   return bills.length ? <div className="table-wrap"><table className="data-table"><thead><tr><th>No.</th><th>Invoice Number</th><th>Container Number</th><th>Vendor</th><th>Container Loaded Date</th><th>Invoice Date</th><th>Due Date</th><th>Total Amount</th><th>Status</th></tr></thead><tbody>{bills.map((bill, index) => <tr key={bill.id}><td>{numberFormatter.format(index + 1)}</td><td><Link className="table-link" href={`/?module=vendor-invoice&vendor_invoice=${bill.id}`}>{bill.erp_invoice_number}</Link>{bill.vendor_invoice_number ? <><br /><small>Vendor: {bill.vendor_invoice_number}</small></> : null}</td><td><Link className="table-link" href={`/?module=container&container=${bill.container_id}`}>{bill.container_number}</Link></td><td><Link className="table-link" href={`/?module=vendor&vendor=${bill.vendor_id}`}>{bill.vendor_name}</Link></td><td>{dateLabel(bill.loaded_date)}</td><td>{dateLabel(bill.invoice_date)}</td><td>{dateLabel(bill.due_date)}</td><td>{money(bill.total_amount)}</td><td><StatusBadge tone={bill.invoice_status === "paid" ? "good" : "primary"} value={bill.invoice_status} /></td></tr>)}</tbody></table></div> : <div className="empty-state">No supplier bills have been recorded.</div>;
 }
@@ -365,10 +419,21 @@ export async function FinancialDashboardTabs({
     const container = billContainerById.get(bill.import_container_id);
     return { id: bill.id, service_type: (bill.service_type === "container_trucking" ? "container_trucking" : bill.service_type === "tariff_broker" ? "tariff_broker" : "shipping_agency") as ServiceBill["service_type"], container_id: bill.import_container_id, container_number: container?.container_number ?? "Unavailable", loaded_date: container?.loaded_date ?? null, agency_id: bill.purchasing_agency_id, agency_name: bill.agency_name_snapshot ?? "Unknown agency", erp_invoice_number: bill.erp_invoice_number, provided_invoice_number: bill.agency_invoice_number, invoice_date: bill.invoice_date, due_date: bill.due_date, total_amount: Number(bill.total_amount), invoice_status: (bill.invoice_status === "paid" ? "paid" : "open") as ServiceBill["invoice_status"] };
   }).sort((left, right) => `${right.invoice_date ?? ""}${right.erp_invoice_number}`.localeCompare(`${left.invoice_date ?? ""}${left.erp_invoice_number}`));
-  const pendingBills: Array<SupplierBill | ServiceBill> = [
+  const allPayableBills: PayableBill[] = [
     ...orderedSupplierBills,
     ...orderedServiceBills,
-  ].filter((bill) => bill.invoice_status === "open");
+  ].sort((left, right) =>
+    `${right.invoice_date ?? ""}${right.erp_invoice_number}`.localeCompare(
+      `${left.invoice_date ?? ""}${left.erp_invoice_number}`,
+    ),
+  );
+  const pendingBills = allPayableBills
+    .filter((bill) => bill.invoice_status === "open")
+    .sort((left, right) =>
+      `${left.invoice_date ?? "9999-12-31"}${left.erp_invoice_number}`.localeCompare(
+        `${right.invoice_date ?? "9999-12-31"}${right.erp_invoice_number}`,
+      ),
+    );
   const pendingBillAmount = pendingBills.reduce(
     (total, bill) => total + bill.total_amount,
     0,
@@ -376,6 +441,16 @@ export async function FinancialDashboardTabs({
   const overduePendingBillCount = pendingBills.filter(
     (bill) => Boolean(bill.due_date) && bill.due_date! < today,
   ).length;
+  const overduePendingBillKeys = new Set(
+    pendingBills
+      .filter((bill) => Boolean(bill.due_date) && bill.due_date! < today)
+      .map(payableBillKey),
+  );
+  const unpaidBillKeys = new Set(
+    allPayableBills
+      .filter((bill) => bill.invoice_status === "open")
+      .map(payableBillKey),
+  );
   const shippingAgencyBills = orderedServiceBills.filter((bill) => bill.service_type === "shipping_agency");
   const customsServiceBills = orderedServiceBills.filter((bill) => bill.service_type === "tariff_broker");
   const containerTruckingBills = orderedServiceBills.filter((bill) => bill.service_type === "container_trucking");
@@ -685,14 +760,16 @@ export async function FinancialDashboardTabs({
     ? financialCreditMemoTab!
     : "outstanding";
   const billsTabs = [
+    { key: "pending", label: "Pending Bills" },
     { key: "suppliers", label: "Suppliers" },
     { key: "shipping-agency", label: "Shipping Agency" },
     { key: "customs-services", label: "Customs Services" },
     { key: "container-trucking", label: "Container Trucking" },
+    { key: "all", label: "All" },
   ];
   const selectedBillsTab = billsTabs.some((tab) => tab.key === financialBillsTab)
     ? financialBillsTab!
-    : "suppliers";
+    : "pending";
 
   return (
     <>
@@ -723,7 +800,7 @@ export async function FinancialDashboardTabs({
           <small>Amount of Last 12 Months</small>
           <strong>{money(twelveMonthPaymentAmount)}</strong>
         </Link>
-        <Link className={`metric agency-customer-type-tab financial-three-value-tab${selectedSection === "bills-to-pay" ? " agency-customer-type-tab--active" : ""}`} href="/?module=invoices&financial_section=bills-to-pay&financial_bills_tab=suppliers">
+        <Link className={`metric agency-customer-type-tab financial-three-value-tab${selectedSection === "bills-to-pay" ? " agency-customer-type-tab--active" : ""}`} href="/?module=invoices&financial_section=bills-to-pay&financial_bills_tab=pending">
           <span>Pending Bills</span>
           <div className="financial-three-value-summary">
             <span>
@@ -919,10 +996,12 @@ export async function FinancialDashboardTabs({
         <nav className="tab-nav financial-tab-nav" aria-label="Bills to pay lists">
           {billsTabs.map((tab) => <Link aria-current={tab.key === selectedBillsTab ? "page" : undefined} href={`/?module=invoices&financial_section=bills-to-pay&financial_bills_tab=${tab.key}`} key={tab.key}>{tab.label}</Link>)}
         </nav>
+        {selectedBillsTab === "pending" ? <section className="record-section"><h3>Pending Bills</h3><PayableBillTable alertBillKeys={overduePendingBillKeys} bills={pendingBills} emptyText="No pending bills." /></section> : null}
         {selectedBillsTab === "suppliers" ? <section className="record-section"><h3>Supplier Bills</h3><SupplierBillTable bills={orderedSupplierBills} /></section> : null}
         {selectedBillsTab === "shipping-agency" ? <section className="record-section"><h3>Shipping Agency Bills</h3><ServiceBillTable bills={shippingAgencyBills} emptyLabel="shipping agency" /></section> : null}
         {selectedBillsTab === "customs-services" ? <section className="record-section"><h3>Customs Services Bills</h3><ServiceBillTable bills={customsServiceBills} emptyLabel="customs service" /></section> : null}
         {selectedBillsTab === "container-trucking" ? <section className="record-section"><h3>Container Trucking Bills</h3><ServiceBillTable bills={containerTruckingBills} emptyLabel="container trucking" /></section> : null}
+        {selectedBillsTab === "all" ? <section className="record-section"><h3>All Bills</h3><PayableBillTable alertBillKeys={unpaidBillKeys} bills={allPayableBills} emptyText="No bills have been recorded." /></section> : null}
       </> : null}
       {selectedSection === "commission" ? <>
         <nav className="tab-nav financial-tab-nav" aria-label="Commission statement lists">

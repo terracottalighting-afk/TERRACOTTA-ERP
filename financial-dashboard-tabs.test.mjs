@@ -60,10 +60,42 @@ test("invoice tabs and payment box use the requested order and sorting", () => {
   );
   assert.match(
     dashboard,
-    /selectedSection === "payments"[\s\S]*?orderedPayments\.map/,
+    /selectedSection === "payments"[\s\S]*?<PaymentListControls \{\.\.\.paymentFilters\} \/>[\s\S]*?filteredPayments\.map/,
   );
   assert.match(controls, /name="financial_section"[^>]*value="invoices"/);
   assert.match(table, /financial_section=invoices&financial_tab=\$\{tab\}/);
+});
+
+test("payment search supports quick and advanced filters", () => {
+  const dashboard = read(
+    "src/components/financial/financial-dashboard-tabs.tsx",
+  );
+  const controls = read(
+    "src/components/financial/payment-list-controls.tsx",
+  );
+
+  assert.match(controls, /placeholder="PO#, invoice#, or customer name"/);
+  assert.match(controls, /Hide Advanced Search/);
+  for (const field of [
+    "payment_date_from",
+    "payment_date_to",
+    "payment_customer",
+    "payment_po",
+    "payment_invoice",
+    "payment_method_filter",
+    "payment_status_filter",
+  ]) {
+    assert.match(controls, new RegExp(`name="${field}"`));
+  }
+  assert.match(
+    controls,
+    /Credit Card[\s\S]*?Check[\s\S]*?ACH Transfer[\s\S]*?Others/,
+  );
+  assert.match(controls, />Full<[\s\S]*?>Partial<[\s\S]*?>Pending</);
+  assert.match(
+    dashboard,
+    /const filteredPayments = orderedPayments\.filter[\s\S]*?invoiceNumbers[\s\S]*?poNumbers[\s\S]*?paymentMethod[\s\S]*?paymentStatus[\s\S]*?paymentQuery/,
+  );
 });
 
 test("overdue invoice numbers are red in the outstanding list", () => {

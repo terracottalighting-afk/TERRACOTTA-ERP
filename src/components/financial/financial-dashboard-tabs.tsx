@@ -4,6 +4,10 @@ import { StatusBadge } from "@/components/ui";
 import { dateLabel, label, money, numberFormatter } from "@/lib/formatters";
 import { createSupabaseAdminClient, createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
 import { FinancialInvoiceTable } from "@/components/financial/financial-invoice-table";
+import {
+  PaymentListControls,
+  type PaymentListFilters,
+} from "@/components/financial/payment-list-controls";
 
 type FinancialInvoiceFilters = {
   advanced?: string;
@@ -206,6 +210,7 @@ function PendingInvoicePackingLists({
 
 export async function FinancialDashboardTabs({
   financialFilters,
+  paymentFilters,
   financialCommissionTab,
   financialCreditMemoTab,
   financialBillsTab,
@@ -214,6 +219,7 @@ export async function FinancialDashboardTabs({
   packingLists,
 }: {
   financialFilters: FinancialInvoiceFilters;
+  paymentFilters: PaymentListFilters;
   financialCommissionTab?: string;
   financialCreditMemoTab?: string;
   financialBillsTab?: string;
@@ -391,6 +397,68 @@ export async function FinancialDashboardTabs({
       applications,
     );
   }
+  const paymentQuery = (paymentFilters.query ?? "").trim().toLowerCase();
+  const paymentDateFrom = paymentFilters.dateFrom ?? "";
+  const paymentDateTo = paymentFilters.dateTo ?? "";
+  const paymentCustomer = (paymentFilters.customer ?? "").trim().toLowerCase();
+  const paymentPo = (paymentFilters.po ?? "").trim().toLowerCase();
+  const paymentInvoice = (paymentFilters.invoice ?? "").trim().toLowerCase();
+  const paymentMethod = ["credit_card", "check", "ach", "other"].includes(
+    paymentFilters.method ?? "",
+  )
+    ? paymentFilters.method ?? ""
+    : "";
+  const paymentStatus = [
+    "fully_applied",
+    "partially_applied",
+    "pending",
+  ].includes(paymentFilters.status ?? "")
+    ? paymentFilters.status ?? ""
+    : "";
+  const primaryPaymentMethods = ["credit_card", "check", "ach"];
+  const filteredPayments = orderedPayments.filter((payment) => {
+    if (paymentDateFrom && payment.payment_date < paymentDateFrom) return false;
+    if (paymentDateTo && payment.payment_date > paymentDateTo) return false;
+    const customerName = (
+      paymentCustomerNames.get(payment.customer_account_id) ?? ""
+    ).toLowerCase();
+    if (paymentCustomer && !customerName.includes(paymentCustomer)) return false;
+    const appliedInvoices = (
+      paymentApplicationsByPaymentId.get(payment.id) ?? []
+    )
+      .map((application) => invoiceById.get(application.customer_invoice_id))
+      .filter((invoice): invoice is FinancialInvoice => Boolean(invoice));
+    const invoiceNumbers = appliedInvoices.map((invoice) =>
+      invoice.invoice_number.toLowerCase(),
+    );
+    const poNumbers = appliedInvoices
+      .map((invoice) => invoice.sales_order?.customer_po_number?.toLowerCase())
+      .filter((po): po is string => Boolean(po));
+    if (
+      paymentInvoice &&
+      !invoiceNumbers.some((number) => number.includes(paymentInvoice))
+    )
+      return false;
+    if (paymentPo && !poNumbers.some((po) => po.includes(paymentPo)))
+      return false;
+    if (
+      paymentMethod === "other"
+        ? primaryPaymentMethods.includes(payment.payment_method)
+        : paymentMethod && payment.payment_method !== paymentMethod
+    )
+      return false;
+    if (paymentStatus && payment.status !== paymentStatus) return false;
+    if (
+      paymentQuery &&
+      ![
+        customerName,
+        ...invoiceNumbers,
+        ...poNumbers,
+      ].some((value) => value.includes(paymentQuery))
+    )
+      return false;
+    return true;
+  });
   const oldestInvoiceFirst = (invoiceList: FinancialInvoice[]) =>
     [...invoiceList].sort((left, right) =>
       `${left.invoice_date}${left.created_at}`.localeCompare(
@@ -673,9 +741,10 @@ export async function FinancialDashboardTabs({
       {selectedSection === "payments" ? (
         <section className="record-section">
           <h3>Payments</h3>
-          {orderedPayments.length === 0 ? (
+          <PaymentListControls {...paymentFilters} />
+          {filteredPayments.length === 0 ? (
             <div className="empty-state">
-              No payment transactions have been recorded.
+              No payment transactions match the selected filters.
             </div>
           ) : (
             <div className="table-wrap">
@@ -692,7 +761,7 @@ export async function FinancialDashboardTabs({
                   </tr>
                 </thead>
                 <tbody>
-                  {orderedPayments.map((payment) => {
+                  {filteredPayments.map((payment) => {
                     const applications =
                       paymentApplicationsByPaymentId.get(payment.id) ?? [];
                     return (

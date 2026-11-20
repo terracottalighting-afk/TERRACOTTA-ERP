@@ -3,6 +3,7 @@ import {
   FinancialDashboardTabs,
   type FinancialDashboardPackingList,
 } from "@/components/financial/financial-dashboard-tabs";
+import type { PaymentListFilters } from "@/components/financial/payment-list-controls";
 
 type FinancialInvoiceFilters = {
   advanced?: string;
@@ -19,6 +20,7 @@ type FinancialInvoiceFilters = {
 export async function InvoiceQueuePage({
   error,
   financialFilters,
+  paymentFilters,
   financialCommissionTab,
   financialCreditMemoTab,
   financialBillsTab,
@@ -29,6 +31,7 @@ export async function InvoiceQueuePage({
 }: {
   error?: string;
   financialFilters: FinancialInvoiceFilters;
+  paymentFilters: PaymentListFilters;
   financialCommissionTab?: string;
   financialCreditMemoTab?: string;
   financialBillsTab?: string;
@@ -59,6 +62,7 @@ export async function InvoiceQueuePage({
       ) : null}
       <FinancialDashboardTabs
         financialFilters={financialFilters}
+        paymentFilters={paymentFilters}
         financialCommissionTab={financialCommissionTab}
         financialCreditMemoTab={financialCreditMemoTab}
         financialBillsTab={financialBillsTab}

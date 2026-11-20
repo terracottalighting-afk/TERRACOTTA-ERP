@@ -301,6 +301,15 @@ export type SearchParams = Promise<{
   financial_bills_tab?: string;
   financial_customer?: string;
   financial_skus?: string;
+  payment_q?: string;
+  payment_advanced?: string;
+  payment_date_from?: string;
+  payment_date_to?: string;
+  payment_customer?: string;
+  payment_po?: string;
+  payment_invoice?: string;
+  payment_method_filter?: string;
+  payment_status_filter?: string;
   packing_freight_edit?: string;
   packing_invoice_status?: string;
   shipping_tab?: string;
@@ -19781,6 +19790,17 @@ export async function ErpRouter({
               status: params.financial_status,
               customer: params.financial_customer,
               skus: params.financial_skus,
+            }}
+            paymentFilters={{
+              query: params.payment_q,
+              advanced: params.payment_advanced,
+              dateFrom: params.payment_date_from,
+              dateTo: params.payment_date_to,
+              customer: params.payment_customer,
+              po: params.payment_po,
+              invoice: params.payment_invoice,
+              method: params.payment_method_filter,
+              status: params.payment_status_filter,
             }}
             loadPackingLists={getInvoiceQueuePackingLists}
             notice={params.notice}

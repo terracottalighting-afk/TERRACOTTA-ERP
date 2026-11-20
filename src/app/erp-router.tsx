@@ -302,6 +302,8 @@ export type SearchParams = Promise<{
   financial_customer?: string;
   financial_skus?: string;
   payment_q?: string;
+  payment_page?: string;
+  payment_page_size?: string;
   payment_advanced?: string;
   payment_date_from?: string;
   payment_date_to?: string;
@@ -19793,6 +19795,8 @@ export async function ErpRouter({
             }}
             paymentFilters={{
               query: params.payment_q,
+              page: params.payment_page,
+              pageSize: params.payment_page_size,
               advanced: params.payment_advanced,
               dateFrom: params.payment_date_from,
               dateTo: params.payment_date_to,

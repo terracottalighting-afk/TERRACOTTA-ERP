@@ -459,6 +459,56 @@ export async function FinancialDashboardTabs({
       return false;
     return true;
   });
+  const paymentPageSize = [10, 20, 30, 50, 100].includes(
+    Number(paymentFilters.pageSize),
+  )
+    ? Number(paymentFilters.pageSize)
+    : 10;
+  const paymentTotalPages = Math.max(
+    1,
+    Math.ceil(filteredPayments.length / paymentPageSize),
+  );
+  const paymentCurrentPage = Math.min(
+    paymentTotalPages,
+    Math.max(1, Number(paymentFilters.page ?? 1) || 1),
+  );
+  const paymentPageRows = filteredPayments.slice(
+    (paymentCurrentPage - 1) * paymentPageSize,
+    paymentCurrentPage * paymentPageSize,
+  );
+  const filteredPaymentAmount = filteredPayments
+    .filter((payment) => payment.status !== "voided")
+    .reduce(
+      (total, payment) => total + Number(payment.amount_received ?? 0),
+      0,
+    );
+  const paymentDateRange = filteredPayments.length
+    ? `${dateLabel(filteredPayments.at(-1)!.payment_date)} – ${dateLabel(filteredPayments[0].payment_date)}`
+    : "No payments";
+  const paymentPageHref = (page: number) => {
+    const params = new URLSearchParams({
+      module: "invoices",
+      financial_section: "payments",
+      payment_page: String(page),
+      payment_page_size: String(paymentPageSize),
+    });
+    const preservedFilters = {
+      payment_q: paymentFilters.query,
+      payment_advanced:
+        paymentFilters.advanced === "1" ? paymentFilters.advanced : undefined,
+      payment_date_from: paymentDateFrom,
+      payment_date_to: paymentDateTo,
+      payment_customer: paymentFilters.customer,
+      payment_po: paymentFilters.po,
+      payment_invoice: paymentFilters.invoice,
+      payment_method_filter: paymentMethod,
+      payment_status_filter: paymentStatus,
+    };
+    for (const [key, value] of Object.entries(preservedFilters)) {
+      if (value) params.set(key, value);
+    }
+    return `/?${params.toString()}`;
+  };
   const oldestInvoiceFirst = (invoiceList: FinancialInvoice[]) =>
     [...invoiceList].sort((left, right) =>
       `${left.invoice_date}${left.created_at}`.localeCompare(
@@ -761,7 +811,7 @@ export async function FinancialDashboardTabs({
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredPayments.map((payment) => {
+                  {paymentPageRows.map((payment) => {
                     const applications =
                       paymentApplicationsByPaymentId.get(payment.id) ?? [];
                     return (
@@ -821,6 +871,24 @@ export async function FinancialDashboardTabs({
               </table>
             </div>
           )}
+          {paymentTotalPages > 1 ? (
+            <nav className="list-pagination payment-list-pagination" aria-label="Payment pages">
+              <Link href={paymentPageHref(Math.max(1, paymentCurrentPage - 1))}>
+                Previous
+              </Link>
+              <span>
+                Page {paymentCurrentPage} of {paymentTotalPages}
+              </span>
+              <Link href={paymentPageHref(Math.min(paymentTotalPages, paymentCurrentPage + 1))}>
+                Next
+              </Link>
+            </nav>
+          ) : null}
+          <footer className="payment-list-footer">
+            <span>Date Range: <strong>{paymentDateRange}</strong></span>
+            <span>Total Number of Payments: <strong>{numberFormatter.format(filteredPayments.length)}</strong></span>
+            <span>Total Amount: <strong>{money(filteredPaymentAmount)}</strong></span>
+          </footer>
         </section>
       ) : null}
       {selectedSection === "bills-to-pay" ? <>

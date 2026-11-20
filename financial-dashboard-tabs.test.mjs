@@ -60,7 +60,7 @@ test("invoice tabs and payment box use the requested order and sorting", () => {
   );
   assert.match(
     dashboard,
-    /selectedSection === "payments"[\s\S]*?<PaymentListControls \{\.\.\.paymentFilters\} \/>[\s\S]*?filteredPayments\.map/,
+    /selectedSection === "payments"[\s\S]*?<PaymentListControls \{\.\.\.paymentFilters\} \/>[\s\S]*?paymentPageRows\.map/,
   );
   assert.match(controls, /name="financial_section"[^>]*value="invoices"/);
   assert.match(table, /financial_section=invoices&financial_tab=\$\{tab\}/);
@@ -95,6 +95,18 @@ test("payment search supports quick and advanced filters", () => {
   assert.match(
     dashboard,
     /const filteredPayments = orderedPayments\.filter[\s\S]*?invoiceNumbers[\s\S]*?poNumbers[\s\S]*?paymentMethod[\s\S]*?paymentStatus[\s\S]*?paymentQuery/,
+  );
+  assert.match(controls, /id="payment-list-page-size"/);
+  assert.match(controls, /defaultValue=\{String\(pageSize\)\}/);
+  assert.match(
+    controls,
+    /payment-list-toolbar[\s\S]*?order-page-size-form[\s\S]*?payment-list-search-actions[\s\S]*?order-search-form/,
+  );
+  assert.match(dashboard, /const paymentPageSize = \[10, 20, 30, 50, 100\]/);
+  assert.match(dashboard, /paymentPageRows = filteredPayments\.slice/);
+  assert.match(
+    dashboard,
+    /payment-list-footer[\s\S]*?Date Range:[\s\S]*?Total Number of Payments:[\s\S]*?Total Amount:/,
   );
 });
 

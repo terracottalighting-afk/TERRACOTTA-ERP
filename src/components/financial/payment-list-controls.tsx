@@ -9,6 +9,8 @@ export type PaymentListFilters = {
   dateTo?: string;
   invoice?: string;
   method?: string;
+  page?: string;
+  pageSize?: string;
   po?: string;
   query?: string;
   status?: string;
@@ -41,46 +43,73 @@ function PreservedAdvancedFilters({
 
 export function PaymentListControls(filters: PaymentListFilters) {
   const [showAdvanced, setShowAdvanced] = useState(filters.advanced === "1");
-  const clearHref = `/?module=invoices&financial_section=payments${filters.query ? `&payment_q=${encodeURIComponent(filters.query)}` : ""}`;
+  const pageSize = [10, 20, 30, 50, 100].includes(Number(filters.pageSize))
+    ? Number(filters.pageSize)
+    : 10;
+  const clearHref = `/?module=invoices&financial_section=payments&payment_page_size=${pageSize}${filters.query ? `&payment_q=${encodeURIComponent(filters.query)}` : ""}`;
 
   return (
     <div className="financial-invoice-controls payment-list-controls">
-      <div className="order-list-controls">
-        <form className="order-search-form" method="get">
+      <div className="order-list-controls payment-list-toolbar">
+        <form className="order-page-size-form" method="get">
           <input name="module" type="hidden" value="invoices" />
           <input name="financial_section" type="hidden" value="payments" />
+          {filters.query ? <input name="payment_q" type="hidden" value={filters.query} /> : null}
           <PreservedAdvancedFilters {...filters} />
-          <label className="sr-only" htmlFor="payment-list-search">
-            Search payments
-          </label>
-          <input
-            defaultValue={filters.query ?? ""}
-            id="payment-list-search"
-            name="payment_q"
-            placeholder="PO#, invoice#, or customer name"
-          />
-          <button
-            aria-label="Search payments"
-            className="icon-button"
-            title="Search payments"
-            type="submit"
+          <label htmlFor="payment-list-page-size">Show</label>
+          <select
+            defaultValue={String(pageSize)}
+            id="payment-list-page-size"
+            name="payment_page_size"
+            onChange={(event) => event.currentTarget.form?.requestSubmit()}
           >
-            ⌕
-          </button>
+            <option value="10">10</option>
+            <option value="20">20</option>
+            <option value="30">30</option>
+            <option value="50">50</option>
+            <option value="100">100</option>
+          </select>
+          <span>payments</span>
         </form>
-        <button
-          className="text-action"
-          onClick={() => setShowAdvanced((visible) => !visible)}
-          type="button"
-        >
-          {showAdvanced ? "Hide Advanced Search" : "Advanced Search"}
-        </button>
+        <div className="payment-list-search-actions">
+          <form className="order-search-form" method="get">
+            <input name="module" type="hidden" value="invoices" />
+            <input name="financial_section" type="hidden" value="payments" />
+            <input name="payment_page_size" type="hidden" value={pageSize} />
+            <PreservedAdvancedFilters {...filters} />
+            <label className="sr-only" htmlFor="payment-list-search">
+              Search payments
+            </label>
+            <input
+              defaultValue={filters.query ?? ""}
+              id="payment-list-search"
+              name="payment_q"
+              placeholder="PO#, invoice#, or customer name"
+            />
+            <button
+              aria-label="Search payments"
+              className="icon-button"
+              title="Search payments"
+              type="submit"
+            >
+              ⌕
+            </button>
+          </form>
+          <button
+            className="text-action"
+            onClick={() => setShowAdvanced((visible) => !visible)}
+            type="button"
+          >
+            {showAdvanced ? "Hide Advanced Search" : "Advanced Search"}
+          </button>
+        </div>
       </div>
       {showAdvanced ? (
         <form className="invoice-advanced-search" method="get">
           <input name="module" type="hidden" value="invoices" />
           <input name="financial_section" type="hidden" value="payments" />
           <input name="payment_advanced" type="hidden" value="1" />
+          <input name="payment_page_size" type="hidden" value={pageSize} />
           {filters.query ? <input name="payment_q" type="hidden" value={filters.query} /> : null}
           <label>
             Payment Date From

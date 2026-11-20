@@ -365,6 +365,17 @@ export async function FinancialDashboardTabs({
     const container = billContainerById.get(bill.import_container_id);
     return { id: bill.id, service_type: (bill.service_type === "container_trucking" ? "container_trucking" : bill.service_type === "tariff_broker" ? "tariff_broker" : "shipping_agency") as ServiceBill["service_type"], container_id: bill.import_container_id, container_number: container?.container_number ?? "Unavailable", loaded_date: container?.loaded_date ?? null, agency_id: bill.purchasing_agency_id, agency_name: bill.agency_name_snapshot ?? "Unknown agency", erp_invoice_number: bill.erp_invoice_number, provided_invoice_number: bill.agency_invoice_number, invoice_date: bill.invoice_date, due_date: bill.due_date, total_amount: Number(bill.total_amount), invoice_status: (bill.invoice_status === "paid" ? "paid" : "open") as ServiceBill["invoice_status"] };
   }).sort((left, right) => `${right.invoice_date ?? ""}${right.erp_invoice_number}`.localeCompare(`${left.invoice_date ?? ""}${left.erp_invoice_number}`));
+  const pendingBills: Array<SupplierBill | ServiceBill> = [
+    ...orderedSupplierBills,
+    ...orderedServiceBills,
+  ].filter((bill) => bill.invoice_status === "open");
+  const pendingBillAmount = pendingBills.reduce(
+    (total, bill) => total + bill.total_amount,
+    0,
+  );
+  const overduePendingBillCount = pendingBills.filter(
+    (bill) => Boolean(bill.due_date) && bill.due_date! < today,
+  ).length;
   const shippingAgencyBills = orderedServiceBills.filter((bill) => bill.service_type === "shipping_agency");
   const customsServiceBills = orderedServiceBills.filter((bill) => bill.service_type === "tariff_broker");
   const containerTruckingBills = orderedServiceBills.filter((bill) => bill.service_type === "container_trucking");
@@ -690,9 +701,9 @@ export async function FinancialDashboardTabs({
           <span>Packing Lists Pending for Invoicing</span>
           <strong>{numberFormatter.format(newestUninvoiced.length)}</strong>
         </Link>
-        <Link className={`metric agency-customer-type-tab financial-outstanding-tab${selectedSection === "invoices" ? " agency-customer-type-tab--active" : ""}`} href="/?module=invoices&financial_section=invoices&financial_tab=outstanding">
+        <Link className={`metric agency-customer-type-tab financial-three-value-tab${selectedSection === "invoices" ? " agency-customer-type-tab--active" : ""}`} href="/?module=invoices&financial_section=invoices&financial_tab=outstanding">
           <span>Outstanding Invoices</span>
-          <div className="financial-outstanding-summary">
+          <div className="financial-three-value-summary">
             <span>
               <small>Total Number</small>
               <strong>{numberFormatter.format(outstandingInvoices.length)}</strong>
@@ -712,9 +723,22 @@ export async function FinancialDashboardTabs({
           <small>Amount of Last 12 Months</small>
           <strong>{money(twelveMonthPaymentAmount)}</strong>
         </Link>
-        <Link className={`metric agency-customer-type-tab${selectedSection === "bills-to-pay" ? " agency-customer-type-tab--active" : ""}`} href="/?module=invoices&financial_section=bills-to-pay&financial_bills_tab=suppliers">
-          <span>Bills to Pay</span>
-          <strong>{numberFormatter.format(orderedSupplierBills.length + orderedServiceBills.length)}</strong>
+        <Link className={`metric agency-customer-type-tab financial-three-value-tab${selectedSection === "bills-to-pay" ? " agency-customer-type-tab--active" : ""}`} href="/?module=invoices&financial_section=bills-to-pay&financial_bills_tab=suppliers">
+          <span>Pending Bills</span>
+          <div className="financial-three-value-summary">
+            <span>
+              <small>Total Number</small>
+              <strong>{numberFormatter.format(pendingBills.length)}</strong>
+            </span>
+            <span>
+              <small>Total Amount</small>
+              <strong>{money(pendingBillAmount)}</strong>
+            </span>
+            <span>
+              <small>Number Overdue</small>
+              <strong>{numberFormatter.format(overduePendingBillCount)}</strong>
+            </span>
+          </div>
         </Link>
         <Link className={`metric agency-customer-type-tab${selectedSection === "commission" ? " agency-customer-type-tab--active" : ""}`} href="/?module=invoices&financial_section=commission&financial_commission_tab=paid">
           <span>Commission</span>

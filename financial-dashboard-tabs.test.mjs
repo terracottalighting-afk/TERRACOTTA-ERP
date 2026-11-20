@@ -19,11 +19,34 @@ test("Outstanding Invoices box opens the outstanding receivables list", () => {
   assert.match(dashboard, /<small>Number Overdue<\/small>[\s\S]*?overdueInvoices\.length/);
   assert.match(
     styles,
-    /\.metric \.financial-outstanding-summary strong\s*\{[^}]*font-size:\s*11px;[^}]*font-weight:\s*400;/,
+    /\.metric \.financial-three-value-summary strong\s*\{[^}]*font-size:\s*11px;[^}]*font-weight:\s*400;/,
   );
   assert.doesNotMatch(
     dashboard,
     /href=\{`\/\?module=invoices&financial_section=invoices&financial_tab=\$\{selectedTab\}`\}/,
+  );
+});
+
+test("Pending Bills box summarizes open and overdue bills", () => {
+  const dashboard = read(
+    "src/components/financial/financial-dashboard-tabs.tsx",
+  );
+
+  assert.match(
+    dashboard,
+    /const pendingBills:[\s\S]*?invoice_status === "open"/,
+  );
+  assert.match(
+    dashboard,
+    /const pendingBillAmount = pendingBills\.reduce/,
+  );
+  assert.match(
+    dashboard,
+    /const overduePendingBillCount = pendingBills\.filter[\s\S]*?bill\.due_date! < today/,
+  );
+  assert.match(
+    dashboard,
+    /financial_section=bills-to-pay[\s\S]*?<span>Pending Bills<\/span>[\s\S]*?pendingBills\.length[\s\S]*?pendingBillAmount[\s\S]*?overduePendingBillCount/,
   );
 });
 

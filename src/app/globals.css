@@ -493,18 +493,18 @@ input {
   margin-bottom: 18px;
 }
 
-.agency-customer-type-tab.financial-outstanding-tab {
+.agency-customer-type-tab.financial-three-value-tab {
   align-items: stretch;
   display: grid;
   gap: 7px;
 }
 
-.financial-outstanding-summary {
+.financial-three-value-summary {
   display: grid;
   gap: 3px;
 }
 
-.financial-outstanding-summary > span {
+.financial-three-value-summary > span {
   align-items: baseline;
   display: flex;
   gap: 8px;
@@ -512,14 +512,14 @@ input {
   min-width: 0;
 }
 
-.financial-outstanding-summary small {
+.financial-three-value-summary small {
   color: var(--muted);
   font-size: 11px;
   font-weight: 600;
   line-height: 1.15;
 }
 
-.metric .financial-outstanding-summary strong {
+.metric .financial-three-value-summary strong {
   font-size: 11px;
   font-weight: 400;
   white-space: nowrap;

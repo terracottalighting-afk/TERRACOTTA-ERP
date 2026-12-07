@@ -40,12 +40,11 @@ export function AddCustomerForm({
     <section className="dashboard-panel">
       <section className="form-header">
         <div>
-          <span className="eyebrow">Customer Master</span>
-          <h2>Add Customer</h2>
+          <h1>Create Account</h1>
           <p>The ERP will generate the 10-digit Account No. after save.</p>
         </div>
-        <Link className="secondary-action secondary-action--light" href="/">
-          Back to List
+        <Link className="secondary-action secondary-action--light" href="/?module=customers">
+          Back to Accounts
         </Link>
       </section>
 
@@ -297,7 +296,7 @@ export function AddCustomerForm({
           <button className="primary-action" type="submit">
             Save Customer
           </button>
-          <Link className="secondary-action secondary-action--light" href="/">
+          <Link className="secondary-action secondary-action--light" href="/?module=customers">
             Cancel
           </Link>
         </div>

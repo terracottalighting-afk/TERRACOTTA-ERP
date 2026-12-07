@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { label } from "@/lib/formatters";
 
 const paymentTermDays: Record<string, string> = {
   "Net 30": "30",
@@ -64,6 +65,9 @@ export function FreightTermsFields({
   defaultLtlCollectAccount = "",
   defaultLtlCollectCarrier = "",
   freightLevels = [],
+  inheritedFreightLevelLabel,
+  savedPickupFreightLevelLabel,
+  savedUnavailableFreightLevel,
 }: {
   defaultFlatRatePercent?: string;
   defaultFreightAllowance?: string;
@@ -74,6 +78,9 @@ export function FreightTermsFields({
   defaultLtlCollectAccount?: string;
   defaultLtlCollectCarrier?: string;
   freightLevels?: { id: string; levelName: string; freeFreightAllowance: number; freightRatePercent: number }[];
+  inheritedFreightLevelLabel?: string;
+  savedPickupFreightLevelLabel?: string;
+  savedUnavailableFreightLevel?: string;
 }) {
   const [freightTerms, setFreightTerms] = useState(defaultFreightTerms);
   const [freightLevelId, setFreightLevelId] = useState(defaultFreightLevelId);
@@ -84,6 +91,12 @@ export function FreightTermsFields({
   return (
     <fieldset>
       <legend>Freight Terms</legend>
+      {inheritedFreightLevelLabel ? (
+        <p className="fieldset-note">
+          Freight terms, such as Prepaid or Collect, determine who pays the carrier.
+          The freight level sets the free-freight allowance (FFA) and the rate used below that allowance.
+        </p>
+      ) : null}
       <div className="form-grid">
         <label>
           Freight Terms
@@ -91,6 +104,9 @@ export function FreightTermsFields({
             <option value="prepaid">Prepaid</option>
             <option value="collect">Collect</option>
             <option value="customer_pickup">Customer Pickup</option>
+            {!["prepaid", "collect", "customer_pickup"].includes(defaultFreightTerms) ? (
+              <option value={defaultFreightTerms}>{label(defaultFreightTerms)}</option>
+            ) : null}
           </select>
         </label>
         <label>
@@ -99,10 +115,15 @@ export function FreightTermsFields({
             disabled={isCustomerPickup}
             name="freight_level_id"
             onChange={(event) => setFreightLevelId(event.target.value)}
-            required={!isCustomerPickup && freightLevels.length > 0}
+            required={!isCustomerPickup && freightLevels.length > 0 && inheritedFreightLevelLabel === undefined}
             value={isCustomerPickup ? "" : freightLevelId}
           >
-            {isCustomerPickup ? <option value="">Level 0 - Free Freight</option> : <option value="">Select freight level</option>}
+            {isCustomerPickup ? <option value="">{savedPickupFreightLevelLabel ?? "Level 0 - Free Freight"}</option> : (
+              <option value={inheritedFreightLevelLabel ? "account_type_default" : ""}>{inheritedFreightLevelLabel ?? "Select freight level"}</option>
+            )}
+            {!isCustomerPickup && savedUnavailableFreightLevel ? (
+              <option value={defaultFreightLevelId}>{savedUnavailableFreightLevel}</option>
+            ) : null}
             {!isCustomerPickup ? freightLevels.map((level) => <option key={level.id} value={level.id}>{level.levelName} - FFA ${level.freeFreightAllowance.toFixed(2)} / {level.freightRatePercent}%</option>) : null}
             {!isCustomerPickup ? <option value="custom">Custom</option> : null}
           </select>

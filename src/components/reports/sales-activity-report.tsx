@@ -13,9 +13,9 @@ type Props = {
 };
 
 const columns = [
-  { key: "orders", label: "Orders", singular: "order" },
-  { key: "shipped", label: "Shipped", singular: "shipment" },
-  { key: "credits", label: "Credit Memos Issued", singular: "credit memo" },
+  { key: "orders", label: "Orders", singular: "order", note: "Regular orders by order date. Amounts are product subtotals." },
+  { key: "shipped", label: "Shipped", singular: "packing list", note: "Shipped or invoiced packing lists for regular orders, by ship date. Amounts are packing list line totals." },
+  { key: "credits", label: "Credit Memos Issued", singular: "credit memo", note: "Posted or applied credit memos by issue date. Amounts are full memo totals." },
 ] as const;
 
 function money(amount: number, currency: string) {
@@ -33,6 +33,7 @@ function MetricCards({ title, subtitle, totals }: { title: string; subtitle: str
   return <section className="sales-activity-section"><div className="sales-activity-heading"><h4>{title}</h4><p>{subtitle}</p></div>
     <div className="sales-activity-metrics">{columns.map((column) => <article key={column.key}>
       <span>{column.label}</span><Amounts metric={totals[column.key]} /><small>{numberFormatter.format(totals[column.key].count)} {totals[column.key].count === 1 ? column.singular : `${column.singular}s`}</small>
+      <small className="report-metric-note">{column.note}</small>
     </article>)}</div>
   </section>;
 }
@@ -69,7 +70,7 @@ export function SalesActivityReport({ data, error, period, from, to }: Props) {
         <BreakdownTable rows={data.territories} title="By Sales Rep Territory" totals={data.periodTotals} />
         <BreakdownTable rows={data.accountTypes} title="By Account Type" totals={data.periodTotals} />
       </div>
-      <p className="fieldset-note">Orders use order dates and product subtotals for placed regular orders. Shipped sales use ship dates and packing-list line amounts for those orders. Credit memos use issue dates and the full issued credit amount. Draft, cancelled, deleted, and display orders are excluded from order and shipped totals. Amounts in different currencies remain separate. Account type uses each customer’s current classification; territory uses the recorded order or invoice territory.</p>
+      <p className="fieldset-note">Draft, cancelled, and deleted orders are excluded from order and shipment totals. Amounts in different currencies remain separate. Account type uses each customer’s current classification; territory uses the recorded order or invoice territory.</p>
     </> : null}
   </div>;
 }

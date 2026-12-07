@@ -10,6 +10,7 @@ export type ProductFinishRelationRow = {
   finish: {
     finish_name: string;
     description: string | null;
+    finish_category?: { name: string } | null;
     finish_surface_process: {
       name: string;
       finish_subcategory: {
@@ -23,7 +24,7 @@ export type ProductFinishRelationRow = {
 export function productFinishDetails(rows: ProductFinishRelationRow[]): ProductFinishDetail[] {
   return rows.flatMap(({ finish }) => finish ? [{
     name: finish.finish_name,
-    category: finish.finish_surface_process?.finish_subcategory?.finish_category?.name ?? null,
+    category: finish.finish_category?.name ?? finish.finish_surface_process?.finish_subcategory?.finish_category?.name ?? null,
     subcategory: finish.finish_surface_process?.finish_subcategory?.name ?? null,
     surfaceProcess: finish.finish_surface_process?.name ?? null,
     description: finish.description,

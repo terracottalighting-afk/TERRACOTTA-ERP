@@ -34,23 +34,23 @@ import { getProductDistributions, type PriceBasis, type ProductDistributionsData
 import { getPerformanceProduct, getProductPerformance, searchPerformanceProducts } from "@/lib/product-performance-data";
 import { productPerformanceRange, validProductPerformanceDate } from "@/lib/product-performance";
 import { createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
+import { REPORT_WORKSPACES, reportHref, reportWorkspaceHref, type ReportWorkspace } from "@/lib/report-navigation";
 
 type ReportTab = {
   id: string;
   label: string;
   description: string;
   reportCode?: string;
-  href?: string;
-  action?: string;
+  workspace?: ReportWorkspace;
 };
 
 type ReportCategory = { id: string; label: string; tabs: ReportTab[] };
 
 const categories: ReportCategory[] = [
   { id: "products", label: "Products", tabs: [
-    { id: "performance", label: "Product Performance", reportCode: "product.performance_audit", description: "Sales, returns, and territory performance by product." },
+    { id: "performance", label: "Product Performance", reportCode: "product.performance_audit", description: "Net sales, credited pieces, and purchases for a selected product and period." },
     { id: "best-sellers", label: "Best Sellers", reportCode: "product.best_seller", description: "Ranked best sellers by pieces or sales amount." },
-    { id: "worst-sellers", label: "Worst Sellers", description: "Find products with low or no net sales in a selected period." },
+    { id: "worst-sellers", label: "Worst Sellers", description: "Find SKUs with low or zero net pieces sold in a selected period." },
     { id: "claims", label: "Claims", description: "Rank products by customer claims or defect rate." },
     { id: "stock", label: "Stock", description: "Low available stock and estimated days to sell out." },
     { id: "distributions", label: "Distributions", description: "SKU distribution by product type, Style / Suite, and price range." },
@@ -67,16 +67,16 @@ const categories: ReportCategory[] = [
     { id: "display-orders", label: "Display Orders", description: "Display orders grouped by customer with pieces, discounts, and values." },
   ] },
   { id: "business-analysis", label: "Business Analysis", tabs: [
-    { id: "financial", label: "Financial Overview", reportCode: "finance.company_dashboard", description: "Invoices, payments, balances, and payables.", href: "/?module=invoices", action: "Open financial workspace" },
+    { id: "financial", label: REPORT_WORKSPACES.invoices.label, description: "View invoices, customer payments, bills, commission statements, and credit memos.", workspace: "invoices" },
   ] },
   { id: "purchasing", label: "Purchasing", tabs: [
     { id: "expenses", label: "Purchasing Expenses", description: "Orders placed and payments to vendors, freight agencies, and customs brokers." },
     { id: "products-purchased", label: "Products Purchased", description: "Purchased SKUs ranked by quantity, with linked POs and containers." },
-    { id: "open-pos", label: "Open Vendor POs", reportCode: "purchasing.open_vendor_pos", description: "Open purchase orders, expected dates, and quantities.", href: "/?module=purchasing", action: "Open purchasing" },
+    { id: "open-pos", label: REPORT_WORKSPACES.purchasing.label, description: "View open vendor purchase orders, expected dates, and quantities.", workspace: "purchasing" },
   ] },
   { id: "customer-support", label: "Customer Support", tabs: [
     { id: "overview", label: "Overview", description: "RGA activity, credits, and replacement shipments by SKU and customer." },
-    { id: "rga", label: "RGA Action Queue", reportCode: "rga.action_dashboard", description: "Returns, replacements, credits, and open RGA actions.", href: "/?module=rga", action: "Open RGA" },
+    { id: "rga", label: REPORT_WORKSPACES.rga.label, description: "Review returns, replacements, credits, and open RGA actions.", workspace: "rga" },
   ] },
 ];
 
@@ -104,12 +104,10 @@ export async function ReportsDashboard({ categoryId, tabId, productId, productQu
 }) {
   const category = categories.find((item) => item.id === categoryId) ?? categories[0];
   const tab = category.tabs.find((item) => item.id === tabId) ?? category.tabs[0];
-  const { data, error } = await createSupabaseUntypedAdminClient()
-    .from("report_definition")
-    .select("report_code,name,description")
-    .in("report_code", categories.flatMap((item) => item.tabs.map((report) => report.reportCode).filter((code): code is string => Boolean(code))));
-  const definitions = new Map((data ?? []).map((item) => [item.report_code, item]));
-  const definition = tab.reportCode ? definitions.get(tab.reportCode) : undefined;
+  const { data: definition, error } = tab.reportCode
+    ? await createSupabaseUntypedAdminClient().from("report_definition")
+      .select("name,description").eq("report_code", tab.reportCode).maybeSingle()
+    : { data: null, error: null };
   const isProductPerformance = category.id === "products" && tab.id === "performance";
   const isBestSellers = category.id === "products" && tab.id === "best-sellers";
   const isWorstSellers = category.id === "products" && tab.id === "worst-sellers";
@@ -122,11 +120,12 @@ export async function ReportsDashboard({ categoryId, tabId, productId, productQu
   const isPrimaryShowrooms = category.id === "customers" && tab.id === "showroom";
   const isSalesActivity = category.id === "sales-orders" && tab.id === "sales-activity";
   const isBackorderedItems = category.id === "sales-orders" && tab.id === "backorders";
+  const useTabCopy = isBackorderedItems || Boolean(tab.workspace);
   const isDisplayOrders = category.id === "sales-orders" && tab.id === "display-orders";
   const isCustomerSupportOverview = category.id === "customer-support" && tab.id === "overview";
   const isPurchasingExpenses = category.id === "purchasing" && tab.id === "expenses";
   const isProductsPurchased = category.id === "purchasing" && tab.id === "products-purchased";
-  const isLiveReport = isProductPerformance || isBestSellers || isWorstSellers || isClaims || isStock || isDistributions || isProductDataAudit || isCustomerPerformance || isCustomerOverview || isPrimaryShowrooms || isSalesActivity || isBackorderedItems || isDisplayOrders || isCustomerSupportOverview || tab.id === "expenses" || tab.id === "products-purchased";
+  const isLiveReport = isProductPerformance || isBestSellers || isWorstSellers || isClaims || isStock || isDistributions || isProductDataAudit || isCustomerPerformance || isCustomerOverview || isPrimaryShowrooms || isSalesActivity || isBackorderedItems || isDisplayOrders || isCustomerSupportOverview || isPurchasingExpenses || isProductsPurchased;
   let productDataAudit: AuditResult | null = null;
   let productDataAuditError: string | null = null;
   if (isProductDataAudit && auditRun === "1") {
@@ -329,19 +328,23 @@ export async function ReportsDashboard({ categoryId, tabId, productId, productQu
   }
 
   return <section className="reports-dashboard">
-    <div className="reports-dashboard-header"><h2>Report Categories</h2><p>Select a category and report to view its available workspace.</p></div>
     <nav aria-label="Report categories" className="reports-category-tabs">
-      {categories.map((item) => <Link aria-current={category.id === item.id ? "page" : undefined} className="reports-category-tab" href={`/?module=reports&report_category=${item.id}`} key={item.id}>
-        <strong>{item.label}</strong><span>{item.tabs.length} {item.tabs.length === 1 ? "report" : "reports"}</span>
+      {categories.map((item) => <Link aria-current={category.id === item.id ? "page" : undefined} className="reports-category-tab" href={reportHref(item.id)} key={item.id}>
+        <strong>{item.label}</strong>
       </Link>)}
     </nav>
     <div className="reports-category-content">
-      <nav aria-label={`${category.label} reports`} className="tab-strip tab-strip--nested reports-subtabs">
-        {category.tabs.map((item) => <Link aria-current={tab.id === item.id ? "page" : undefined} href={`/?module=reports&report_category=${category.id}&report_tab=${item.id}`} key={item.id}>{item.label}</Link>)}
+      <nav aria-label={`${category.label} reports`} className="reports-subtabs">
+        {category.tabs.map((item) => <Link aria-current={tab.id === item.id ? "page" : undefined} href={reportHref(category.id, item.id)} key={item.id}>{item.label}</Link>)}
       </nav>
-      <div className="reports-selected-report">
-        <div className="reports-selected-heading"><div><span className="eyebrow">{category.label}</span><h3>{isBackorderedItems ? tab.label : definition?.name ?? tab.label}</h3></div><span className={isLiveReport ? "reports-availability reports-availability--live" : "reports-availability"}>{isLiveReport ? "Available" : definition ? "Configured" : tab.href ? "Workspace" : "Not configured"}</span></div>
-        <p>{isBackorderedItems ? tab.description : definition?.description ?? tab.description}</p>
+      <section aria-labelledby="selected-report-title" className="reports-selected-report">
+        <div className="reports-selected-heading">
+          <h2 id="selected-report-title">{useTabCopy ? tab.label : definition?.name ?? tab.label}</h2>
+          {!isLiveReport ? <span className="reports-availability">
+            {tab.workspace ? "Workspace" : "Report unavailable"}
+          </span> : null}
+        </div>
+        <p>{useTabCopy || isProductPerformance ? tab.description : definition?.description ?? tab.description}</p>
         {isProductPerformance && performanceReport ? <ProductPerformanceReport report={performanceReport} />
           : isBestSellers ? <BestSellersReport brandId={brandId ?? ""} brands={sellerBrands} data={bestData} emailConfigured={Boolean(process.env.POSTMARK_SERVER_TOKEN && process.env.POSTMARK_FROM_EMAIL)} emailError={emailError} error={sellerFilterError ?? bestError} from={bestRange.from} period={bestRange.period} sent={sent === "1"} sort={bestSort} territoryId={territoryId ?? ""} territories={bestTerritories} to={bestRange.to} />
           : isWorstSellers ? <WorstSellersReport brandId={brandId ?? ""} brands={sellerBrands} data={worstData} error={sellerFilterError ?? worstError} from={bestRange.from} period={bestRange.period} threshold={worstThreshold} to={bestRange.to} />
@@ -358,11 +361,12 @@ export async function ReportsDashboard({ categoryId, tabId, productId, productQu
           : isCustomerSupportOverview ? <CustomerSupportOverviewReport brandId={brandId ?? ""} data={supportData} error={supportError} from={supportRange.from} period={supportRange.period} to={supportRange.to} />
           : isPurchasingExpenses ? <PurchasingExpensesReport data={expenseData} error={expenseError} from={expenseRange.from} period={expenseRange.period} to={expenseRange.to} />
           : isProductsPurchased ? <ProductsPurchasedReport data={purchasedData} error={purchasedError} from={expenseRange.from} period={expenseRange.period} to={expenseRange.to} />
-          : isLiveReport ? <Link className="primary-action" href={tab.href!}>{tab.action}</Link>
-          : tab.href ? <><p className="reports-context-note">This opens the existing workspace. A dedicated report view is not connected here yet.</p><Link className="secondary-action secondary-action--light" href={tab.href}>{tab.action}</Link></>
-          : <p className="reports-context-note">{definition ? "This report is defined, but its report view is not connected yet." : "This report has not been configured yet."}</p>}
+          : tab.workspace ? (
+            <Link className="primary-action reports-workspace-action" href={reportWorkspaceHref(tab.workspace)}>{tab.label}</Link>
+          )
+          : <p className="reports-context-note">This report is currently unavailable.</p>}
         {error ? <p className="form-error" role="alert">Report definitions could not be loaded: {error.message}</p> : null}
-      </div>
+      </section>
     </div>
   </section>;
 }

@@ -2,12 +2,26 @@ import Link from "next/link";
 
 import { ProductCategorySubcategoryFilter } from "@/components/products/product-category-subcategory-filter";
 import { ProductListRows } from "@/components/products/product-list-rows";
-import { numberFormatter } from "@/lib/formatters";
+import { ProductSelectionForm } from "@/components/products/product-selection-form";
+import { RowsPerPage } from "@/components/ui/rows-per-page";
+import { label, numberFormatter, productCategoryLabel, productCustomerEligibilityLabel } from "@/lib/formatters";
 
 type SelectOption = {
   id: string;
   name: string;
 };
+
+const availabilityOptions = [
+  { value: "in_stock", label: "In Stock" },
+  { value: "out_of_stock", label: "Out of Stock" },
+];
+const statusOptions = ["pending", "active", "inactive", "discontinued"];
+const eligibilityOptions = ["all", "ecommerce_only", "non_ecommerce_only", "exclusive"];
+
+function availabilityLabel(value: string) {
+  return availabilityOptions.find((option) => option.value === value)?.label
+    ?? (value === "nonactive" ? "Non-active" : label(value));
+}
 
 type ProductSearchFilters = {
   brandId?: string;
@@ -169,15 +183,17 @@ export function ProductListOverview({
     ),
   ).sort((a, b) => a - b);
   const view = listMode === "discontinued" ? "all" : filters.view ?? "all";
+  const selectedScope = view === "marketing" ? "marketing" : filters.brandId ? `brand:${filters.brandId}` : "all";
   const cards = [
-    { key: "all", label: "All Products", brandId: "", products: dashboardProducts },
+    { key: "all", label: "All Products", detail: "All brands", brandId: "", count: dashboardProducts.length },
     ...brandOptions.map((brand) => ({
       key: `brand:${brand.id}`,
       label: brand.name,
       brandId: brand.id,
-      products: dashboardProducts.filter((product) => product.brandId === brand.id),
+      detail: "Brand",
+      count: dashboardProducts.filter((product) => product.brandId === brand.id).length,
     })),
-    { key: "marketing", label: "For Marketing", brandId: "", products: dashboardProducts.filter((product) => product.marketing) },
+    { key: "marketing", label: "For Marketing", detail: "Non-sellable marketing products", brandId: "", count: dashboardProducts.filter((product) => product.marketing).length },
   ];
   const categoryFor = (pattern: RegExp) => categoryOptions.find((category) => pattern.test(category.name));
   const indoorCategory = categoryFor(/indoor.*(fixture|light)/i);
@@ -185,108 +201,138 @@ export function ProductListOverview({
     subcategory.is_active && subcategory.product_category_id === indoorCategory?.id && pattern.test(subcategory.name),
   );
   const outdoorCategory = categoryFor(/outdoor.*(fixture|light)/i);
-  const dashboardTabs = [
-    { key: "all", label: "All" },
+  const categoryTabs = [
+    { key: "all", label: "All categories" },
     { key: "chandelier", label: "Chandelier", subcategoryId: subcategoryFor(/chandelier/i)?.id },
-    { key: "pendant", label: "Pendent", subcategoryId: subcategoryFor(/pendant|pendent/i)?.id },
+    { key: "pendant", label: "Pendant", subcategoryId: subcategoryFor(/pendant|pendent/i)?.id },
     { key: "sconce", label: "Sconce", subcategoryId: subcategoryFor(/sconce/i)?.id },
-    { key: "flush", label: "Flush-mount", subcategoryId: subcategoryFor(/flush\s*-?\s*mount/i)?.id },
+    { key: "flush", label: "Flush Mount", subcategoryId: subcategoryFor(/flush\s*-?\s*mount/i)?.id },
     { key: "outdoor", label: "Outdoor", categoryId: outdoorCategory?.id },
-    { key: "out_of_stock", label: "Out of Stock", metric: "out_of_stock" },
-    { key: "discontinued", label: "Discontinued", status: "discontinued" },
+  ].filter((tab) => tab.key === "all" || tab.categoryId || tab.subcategoryId);
+  const availabilityTabs = [
+    { key: "all", label: "Any availability or status" },
+    { key: "out_of_stock", label: availabilityLabel("out_of_stock"), metric: "out_of_stock" },
+    { key: "discontinued", label: label("discontinued"), status: "discontinued" },
   ];
-  const selectedTab = filters.status === "discontinued" ? "discontinued"
-    : filters.metric === "out_of_stock" ? "out_of_stock"
-      : filters.categoryId === outdoorCategory?.id && outdoorCategory ? "outdoor"
-        : dashboardTabs.find((tab) => tab.subcategoryId && tab.subcategoryId === filters.subcategoryId)?.key ?? "all";
-  const selectedCard = cards.find((card) =>
-    card.key === "marketing"
-      ? view === "marketing"
-      : card.key === "all"
-        ? view === "all"
-        : view === "brand" && filters.brandId === card.brandId,
+  const selectedCategory = categoryTabs.find((tab) =>
+    tab.subcategoryId ? tab.subcategoryId === filters.subcategoryId
+      : tab.categoryId ? tab.categoryId === filters.categoryId && !filters.subcategoryId
+        : !filters.categoryId && !filters.subcategoryId,
   );
-  const selectedCategoryLabel = selectedCard?.label ?? "All Products";
+  const selectedAvailability = availabilityTabs.find((tab) => tab.metric === filters.metric && tab.status === (filters.status || undefined));
+  const currentSubcategory = subcategoryOptions.find((item) => item.id === filters.subcategoryId);
+  const currentCategory = categoryOptions.find((item) => item.id === filters.categoryId);
+  const currentCategoryName = (currentSubcategory ?? currentCategory)?.name;
+  const quickViewLabels = [
+    filters.metric ? availabilityLabel(filters.metric) : null,
+    filters.status ? label(filters.status) : null,
+  ].filter(Boolean);
+  const appliedSearchFilters = [
+    query ? `Search: ${query}` : null,
+    filters.styleId ? `Style / Suite: ${styleOptions.find((style) => style.id === filters.styleId)?.name ?? "Unavailable"}` : null,
+    filters.eligibility ? `Customer eligibility: ${productCustomerEligibilityLabel(filters.eligibility)}` : null,
+    filters.finishId ? `Finish: ${finishOptions.find((finish) => finish.id === filters.finishId)?.name ?? "Unavailable"}` : null,
+    filters.lightCount ? `Number of lights: ${filters.lightCount}` : null,
+    view === "marketing" && currentCategoryName ? `Category: ${productCategoryLabel(currentCategoryName)}` : null,
+  ].filter(Boolean);
+  const listStateKey = buildProductListParams();
+  const pageSizeFormId = "product-list-page-size";
+  const pageSizeParams = new URLSearchParams(buildProductListParams({ product_page: 1, product_page_size: undefined }).slice(2));
+
+  const paginationLink = (text: string, target: number, disabled = false) => disabled
+    ? <button type="button" className="pagination-link" disabled>{text}</button>
+    : <Link className="pagination-link" href={buildProductListParams({ product_page: target })}>{text}</Link>;
+
   return (
-    <section className="dashboard-panel product-dashboard-panel">
+    <section className={`dashboard-panel product-dashboard-panel${showAdvanced ? "" : " product-dashboard-panel--compact-search"}`}>
       {listMode === "active" ? <>
-        <div className="product-dashboard-cards account-dashboard-cards" aria-label="Product groups">
+        <div className="product-scope-heading">
+          <h2 id="product-scope-label">Product scope</h2>
+          <Link className="primary-action" href="/?module=add-product">Add Product</Link>
+        </div>
+        <nav className="product-dashboard-cards" aria-labelledby="product-scope-label">
           {cards.map((card) => {
-            const selected = card.key === "marketing" ? view === "marketing" : card.key === "all" ? view === "all" : view === "brand" && filters.brandId === card.brandId;
+            const selected = selectedScope === card.key;
+            const changesMarketingView = (card.key === "marketing") !== (view === "marketing");
             const scopeParams = {
               product_view: card.key === "marketing" ? "marketing" : card.key === "all" ? "all" : "brand",
               product_brand: card.brandId,
               product_page: 1,
-              q: undefined,
-              product_status: undefined,
-              product_category: undefined,
-              product_subcategory: undefined,
-              product_metric: undefined,
+              ...(changesMarketingView ? { product_category: undefined, product_subcategory: undefined } : {}),
             };
             return <Link key={card.key} className={`product-dashboard-card${selected ? " product-dashboard-card--active" : ""}`}
               aria-current={selected ? "page" : undefined} href={buildProductListParams(scopeParams)}>
               <span className="product-dashboard-card-title">{card.label}</span>
-              <span className="account-dashboard-card-count">Total: {numberFormatter.format(card.products.length)}</span>
+              <span className="accounts-type-count">{numberFormatter.format(card.count)}</span>
+              <span className="product-scope-detail">{card.detail}</span>
+              {selected ? <span className="product-scope-selected">✓ Selected</span> : null}
             </Link>;
           })}
-        </div>
-        <div className="product-dashboard-heading-group">
-          <header className="product-dashboard-category-header">
-            <div>
-              <span>Product Category</span>
-              <h2>{selectedCategoryLabel}</h2>
+        </nav>
+        {view === "marketing" ? (
+          <nav className="accounts-filter-group" aria-labelledby="marketing-brand-label">
+            <h2 id="marketing-brand-label">Brand</h2>
+            <div className="accounts-status-options">
+              <Link aria-current={!filters.brandId ? "page" : undefined} href={buildProductListParams({ product_brand: undefined, product_page: 1 })}>All brands</Link>
+              {brandOptions.map((brand) => (
+                <Link key={brand.id} aria-current={filters.brandId === brand.id ? "page" : undefined} href={buildProductListParams({ product_brand: brand.id, product_page: 1 })}>{brand.name}</Link>
+              ))}
             </div>
-            <div className="list-actions product-list-actions">
-              <button
-                className="danger-action"
-                form="product-delete-form"
-                type="submit"
-              >
-                Delete Selected
-              </button>
-              <Link className="primary-action" href="/?module=add-product">
-                Add Product
-              </Link>
-            </div>
-          </header>
-          {view === "marketing" ? <nav className="dashboard-tabs product-dashboard-subtabs" aria-label="Marketing brands">
-            <Link className={`dashboard-tab${!filters.brandId ? " dashboard-tab--active" : ""}`} aria-current={!filters.brandId ? "page" : undefined} href={buildProductListParams({ product_brand: undefined, product_page: 1 })}>All brands</Link>
-            {brandOptions.map((brand) => <Link key={brand.id} className={`dashboard-tab${filters.brandId === brand.id ? " dashboard-tab--active" : ""}`} aria-current={filters.brandId === brand.id ? "page" : undefined} href={buildProductListParams({ product_brand: brand.id, product_page: 1 })}>{brand.name}</Link>)}
-          </nav> : null}
-        </div>
+          </nav>
+        ) : null}
       </> : null}
       {listMode !== "active" ? <section className="list-header-panel">
-        <div className="list-actions product-list-actions">
-          <button
-            className="danger-action"
-            form="product-delete-form"
-            type="submit"
-          >
-            Delete Selected
-          </button>
+        <div className="list-actions">
           <Link className="primary-action" href="/?module=add-product">
             Add Product
           </Link>
         </div>
       </section> : null}
 
-      {listMode === "active" && view !== "marketing" ? (
-        <nav className="dashboard-tabs product-dashboard-subtabs" aria-label="Product groups and status">
-          {dashboardTabs.map((tab) => (
-            <Link key={tab.key} className={`dashboard-tab${selectedTab === tab.key ? " dashboard-tab--active" : ""}`}
-              aria-current={selectedTab === tab.key ? "page" : undefined}
-              href={buildProductListParams({
-                product_page: 1,
-                product_category: tab.categoryId,
-                product_subcategory: tab.subcategoryId,
-                product_metric: tab.metric,
-                product_status: tab.status,
-              })}>{tab.label}</Link>
-          ))}
-        </nav>
+      {listMode === "active" ? (
+        <>
+          {view !== "marketing" ? (
+            <nav className="accounts-filter-group" aria-labelledby="product-category-label">
+              <h2 id="product-category-label">Category</h2>
+              <div className="accounts-status-options">
+                {categoryTabs.map((tab) => (
+                  <Link key={tab.key} aria-current={selectedCategory === tab ? "page" : undefined}
+                    href={buildProductListParams({
+                      product_page: 1,
+                      product_category: tab.subcategoryId ? indoorCategory?.id : tab.categoryId,
+                      product_subcategory: tab.subcategoryId,
+                    })}>{tab.label}</Link>
+                ))}
+                {!selectedCategory && currentCategoryName ? (
+                  <Link aria-current="page" href={listStateKey}>{productCategoryLabel(currentCategoryName)}</Link>
+              ) : null}
+            </div>
+          </nav>
+          ) : null}
+          <nav className="accounts-filter-group" aria-labelledby="product-quick-views-label">
+            <h2 id="product-quick-views-label">Quick views</h2>
+            <div className="accounts-status-options">
+              {availabilityTabs.map((tab) => (
+                <Link key={tab.key} aria-current={selectedAvailability === tab ? "page" : undefined}
+                  title={tab.metric === "out_of_stock" ? "Based on total on-hand stock" : undefined}
+                  href={buildProductListParams({
+                    product_page: 1,
+                    product_metric: tab.metric,
+                    product_status: tab.status,
+                  })}>{tab.label}</Link>
+              ))}
+              {!selectedAvailability ? (
+                <span className="product-applied-view">Applied: {quickViewLabels.join(" · ")}</span>
+              ) : null}
+            </div>
+          </nav>
+        </>
       ) : null}
 
-      <form action="/" className={`list-search-form${view === "marketing" ? " list-search-form--marketing" : ""}`}>
+      <form action="/" hidden id={pageSizeFormId}>
+        {[...pageSizeParams].map(([name, value]) => <input key={name} name={name} type="hidden" value={value} />)}
+      </form>
+      <form action="/" className="list-search-form product-search-form" key={listStateKey}>
         <input
           name="module"
           type="hidden"
@@ -295,8 +341,9 @@ export function ProductListOverview({
           }
         />
         <input name="product_page" type="hidden" value="1" />
+        <input name="product_page_size" type="hidden" value={pageSize} />
         {filters.view && filters.view !== "all" ? <input name="product_view" type="hidden" value={filters.view} /> : null}
-        {filters.metric ? <input name="product_metric" type="hidden" value={filters.metric} /> : null}
+        {filters.metric && (!showAdvanced || listMode === "discontinued") ? <input name="product_metric" type="hidden" value={filters.metric} /> : null}
         {!showAdvanced && filters.brandId ? (
           <input name="product_brand" type="hidden" value={filters.brandId} />
         ) : null}
@@ -336,8 +383,32 @@ export function ProductListOverview({
         {showAdvanced ? (
           <input name="advanced" type="hidden" value="1" />
         ) : null}
+        <label className="sr-only" htmlFor="product-search">Search products</label>
+        <div className="product-list-controls product-list-toolbar">
+          <RowsPerPage form={pageSizeFormId} name="product_page_size" options={[10, 25, 50, 100]} size={pageSize} />
+          <noscript><button form={pageSizeFormId} type="submit">Apply page size</button></noscript>
+          <div className="list-search-row">
+            <input
+              autoComplete="off"
+              defaultValue={query}
+              id="product-search"
+              name="q"
+              placeholder="SKU, product name, collection"
+              type="search"
+            />
+            <button type="submit">Search</button>
+          </div>
+          <Link className="secondary-action secondary-action--light product-advanced-toggle" href={advancedSearchHref} aria-expanded={showAdvanced} aria-controls={showAdvanced ? "product-advanced-search" : undefined}>
+            Advanced Search <span aria-hidden="true">{showAdvanced ? "▴" : "▾"}</span>
+          </Link>
+        </div>
+        {appliedSearchFilters.length > 0 ? (
+          <ul className="product-applied-filters" aria-label="Applied search filters">
+            {appliedSearchFilters.map((filter) => <li key={filter}>{filter}</li>)}
+          </ul>
+        ) : null}
         {showAdvanced ? (
-          <section className="advanced-filter-panel">
+          <section className="advanced-filter-panel" id="product-advanced-search">
             <div className="advanced-filter-title">
               <h3>Advanced Search</h3>
             </div>
@@ -373,20 +444,17 @@ export function ProductListOverview({
               <ProductCategorySubcategoryFilter
                 categories={categoryOptions}
                 subcategories={subcategoryOptions}
-                initialCategoryId={filters.categoryId}
+                initialCategoryId={filters.categoryId ?? currentSubcategory?.product_category_id}
                 initialSubcategoryId={filters.subcategoryId}
               />
               <label>
-                Eligibility
+                Customer eligibility
                 <select
                   defaultValue={filters.eligibility ?? ""}
                   name="product_eligibility"
                 >
-                  <option value="">All eligibility</option>
-                  <option value="all">All</option>
-                  <option value="ecommerce_only">Ecommerce Only</option>
-                  <option value="non_ecommerce_only">Non-ecommerce Only</option>
-                  <option value="exclusive">Exclusive</option>
+                  <option value="">Any eligibility</option>
+                  {eligibilityOptions.map((value) => <option key={value} value={value}>{productCustomerEligibilityLabel(value)}</option>)}
                 </select>
               </label>
               <label>
@@ -395,13 +463,20 @@ export function ProductListOverview({
                   defaultValue={filters.status ?? ""}
                   name="product_status"
                 >
-                  <option value="">All status</option>
-                  <option value="pending">Pending</option>
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                  <option value="discontinued">Discontinued</option>
+                  <option value="">All statuses</option>
+                  {statusOptions.map((value) => <option key={value} value={value}>{label(value)}</option>)}
                 </select>
               </label>
+              {listMode === "active" ? (
+                <label>
+                  Availability
+                  <select defaultValue={filters.metric ?? ""} name="product_metric">
+                    <option value="">Any availability</option>
+                    {availabilityOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                    {filters.metric === "active" || filters.metric === "nonactive" ? <option value={filters.metric}>{availabilityLabel(filters.metric)}</option> : null}
+                  </select>
+                </label>
+              ) : null}
               <label>
                 Finish
                 <select
@@ -433,44 +508,13 @@ export function ProductListOverview({
               </button>
               <Link
                 className="secondary-action secondary-action--light"
-                href={
-                  listMode === "discontinued"
-                    ? "/?module=discontinued-products"
-                    : "/?module=products"
-                }
+                href={`/?module=${listMode === "discontinued" ? "discontinued-products" : "products"}&product_page_size=${pageSize}`}
               >
                 Clear Filters
               </Link>
             </div>
           </section>
         ) : null}
-        <label className="sr-only" htmlFor="product-search">Search products</label>
-        <div className="product-list-controls">
-          <label className="inline-select-label">
-            Per Page
-            <select defaultValue={pageSize} name="product_page_size">
-              {[10, 25, 50, 100].map((size) => (
-                <option key={size} value={size}>
-                  {size}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="list-search-row">
-            <input
-              autoComplete="off"
-              defaultValue={query}
-              id="product-search"
-              name="q"
-              placeholder="SKU, product name, collection"
-              type="search"
-            />
-            <button type="submit">Search</button>
-            <Link className="advanced-search-link" href={advancedSearchHref}>
-              {showAdvanced ? "Hide Advanced Search" : "Advanced Search"}
-            </Link>
-          </div>
-        </div>
       </form>
 
       {notice ? (
@@ -482,7 +526,7 @@ export function ProductListOverview({
         <div className="form-alert">{decodeURIComponent(error)}</div>
       ) : null}
 
-      <form action={deleteAction} id="product-delete-form">
+      <ProductSelectionForm action={deleteAction} key={JSON.stringify([listStateKey, notice, error])}>
         <input name="q" type="hidden" value={query} />
         <input
           name="return_module"
@@ -532,12 +576,13 @@ export function ProductListOverview({
           type="hidden"
           value={filters.styleId ?? ""}
         />
-        <div className="table-wrap">
+        <div className="table-wrap product-list-table-wrap" role="region" aria-label="Product table" tabIndex={0}>
           <table className="product-list-table">
             <colgroup>
+              <col className="product-list-table__select" />
               <col className="product-list-table__parts" />
               <col className="product-list-table__sku" />
-              <col className="product-list-table__name" />
+              <col />
               <col className="product-list-table__brand" />
               <col className="product-list-table__category" />
               <col className="product-list-table__eligibility" />
@@ -548,101 +593,64 @@ export function ProductListOverview({
             </colgroup>
             <thead>
               <tr>
-                <th className="expand-column">Parts</th>
+                <th className="select-column" scope="col">Select</th>
+                <th className="expand-column" scope="col">Parts</th>
                 <th>SKU</th>
                 <th className="product-list-table__name-cell">Name</th>
                 <th>Brand</th>
                 <th>Category</th>
-                <th>Eligibility</th>
-                <th>Inventory</th>
-                <th>ETA</th>
-                <th>Price</th>
-                <th>Status</th>
+                <th>Customer Eligibility</th>
+                <th className="product-list-number" scope="col">Available Inventory</th>
+                <th>Incoming ETA</th>
+                <th className="product-list-number">Price</th>
+                <th scope="col">Product Status</th>
               </tr>
             </thead>
             <tbody>
-              <ProductListRows products={products} />
+              <ProductListRows listState={listStateKey.slice(2)} products={products} />
             </tbody>
-            <tfoot>
-              <tr>
-                <td colSpan={10}>
-                  <div className="pagination-footer">
-                    <span>
-                      Showing {numberFormatter.format(startRow)}-
-                      {numberFormatter.format(endRow)} of{" "}
-                      {numberFormatter.format(totalCount)} products
-                    </span>
-                    <nav
-                      className="pagination-nav"
-                      aria-label="Product list pages"
-                    >
-                      <Link
-                        aria-disabled={page <= 1}
-                        className="pagination-link"
-                        href={buildProductListParams({ product_page: 1 })}
-                      >
-                        First
-                      </Link>
-                      <Link
-                        aria-disabled={page <= 1}
-                        className="pagination-link"
-                        href={buildProductListParams({
-                          product_page: Math.max(1, page - 1),
-                        })}
-                      >
-                        Previous
-                      </Link>
-                      {visiblePageNumbers.map((pageNumber, index) => (
-                        <span className="pagination-page-wrap" key={pageNumber}>
-                          {index > 0 &&
-                          pageNumber - visiblePageNumbers[index - 1] > 1 ? (
-                            <span className="pagination-ellipsis">...</span>
-                          ) : null}
-                          {pageNumber === page ? (
-                            <span
-                              aria-current="page"
-                              className="pagination-current"
-                            >
-                              {pageNumber}
-                            </span>
-                          ) : (
-                            <Link
-                              className="pagination-link"
-                              href={buildProductListParams({
-                                product_page: pageNumber,
-                              })}
-                            >
-                              {pageNumber}
-                            </Link>
-                          )}
-                        </span>
-                      ))}
-                      <Link
-                        aria-disabled={page >= totalPages}
-                        className="pagination-link"
-                        href={buildProductListParams({
-                          product_page: Math.min(totalPages, page + 1),
-                        })}
-                      >
-                        Next
-                      </Link>
-                      <Link
-                        aria-disabled={page >= totalPages}
-                        className="pagination-link"
-                        href={buildProductListParams({
-                          product_page: totalPages,
-                        })}
-                      >
-                        Last
-                      </Link>
-                    </nav>
-                  </div>
-                </td>
-              </tr>
-            </tfoot>
           </table>
         </div>
-      </form>
+        <footer className="pagination-footer product-list-pagination">
+          <span role="status">
+            {totalCount === 0 ? "0 matching products" : `Showing ${numberFormatter.format(startRow)}–${numberFormatter.format(endRow)} of ${numberFormatter.format(totalCount)} ${totalCount === 1 ? "product" : "products"}`}
+          </span>
+          {totalCount > 0 ? <nav
+            className="pagination-nav"
+            aria-label="Product list pages"
+          >
+            {paginationLink("First", 1, page <= 1)}
+            {paginationLink("Previous", page - 1, page <= 1)}
+            {visiblePageNumbers.map((pageNumber, index) => (
+              <span className="pagination-page-wrap" key={pageNumber}>
+                {index > 0 &&
+                pageNumber - visiblePageNumbers[index - 1] > 1 ? (
+                  <span className="pagination-ellipsis">...</span>
+                ) : null}
+                {pageNumber === page ? (
+                  <span
+                    aria-current="page"
+                    className="pagination-current"
+                  >
+                    {pageNumber}
+                  </span>
+                ) : (
+                  <Link
+                    className="pagination-link"
+                    href={buildProductListParams({
+                      product_page: pageNumber,
+                    })}
+                  >
+                    {pageNumber}
+                  </Link>
+                )}
+              </span>
+            ))}
+            {paginationLink("Next", page + 1, page >= totalPages)}
+            {paginationLink("Last", totalPages, page >= totalPages)}
+          </nav> : null}
+        </footer>
+      </ProductSelectionForm>
     </section>
   );
 }

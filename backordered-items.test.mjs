@@ -32,6 +32,18 @@ test("fully covered orders and cancelled or shipped pieces do not appear", () =>
   assert.deepEqual(rows, []);
 });
 
+test("unreserved stock does not cover an order awaiting actual allocation", () => {
+  const rows = buildBackorderedItems([
+    line("released", "A", "2026-01-01", 10, {
+      quantityShipped: 2, quantityCancelled: 1, quantityCleared: 1, reservedOnHand: 3,
+    }),
+    line("other-order", "A", "2026-01-02", 2, { reservedOnHand: 2 }),
+  ], new Map([["A", { sellable: 8, eta: null }]]), { useUnreservedStock: false });
+
+  assert.equal(rows[0].totalBackordered, 3);
+  assert.deepEqual(rows[0].customerPos.map(({ orderId, quantity }) => [orderId, quantity]), [["released", 3]]);
+});
+
 test("backorder order rows retain customer, amount, date, and lifecycle details", () => {
   const rows = buildBackorderedItems([
     line("detail", "A", "2026-03-04", 5, {

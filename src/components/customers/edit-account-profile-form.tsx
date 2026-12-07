@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { ModulePlaceholder } from "@/components/ui";
+import { customerProfileBillingHref } from "./customer-breadcrumb";
 
 type CustomerAccount = {
   account_type_id: string;
@@ -10,7 +11,6 @@ type CustomerAccount = {
   legal_name: string | null;
   name: string;
   state_resale_certificate_number?: string | null;
-  status: string;
 };
 
 type SelectOption = {
@@ -29,7 +29,6 @@ export async function EditAccountProfileForm({
   error,
   loadCustomerDashboard,
   saveAction,
-  statusOptions,
 }: {
   accountTypeOptions: SelectOption[];
   businessTypeOptions: SelectOption[];
@@ -39,7 +38,6 @@ export async function EditAccountProfileForm({
     customerId: string,
   ) => Promise<CustomerDashboardForAccountProfile>;
   saveAction: (formData: FormData) => void | Promise<void>;
-  statusOptions: SelectOption[];
 }) {
   if (!customerId) {
     return (
@@ -51,30 +49,23 @@ export async function EditAccountProfileForm({
   const customer = dashboard.customer;
 
   return (
-    <section className="dashboard-panel">
-      <section className="form-header">
+    <section className="dashboard-panel customer-account-editor">
+      <header className="record-hero customer-account-editor-header">
         <div>
-          <span className="eyebrow">Customer Account</span>
-          <h2>Edit Account Profile</h2>
+          <h1>Edit Account Profile</h1>
           <p>{customer.name}</p>
         </div>
-        <Link
-          className="secondary-action secondary-action--light"
-          href={`/?customer=${customerId}`}
-        >
-          Back to Account
-        </Link>
-      </section>
+      </header>
 
       {error ? (
-        <div className="form-alert">
+        <div className="form-alert" role="alert">
           {error === "missing_required"
             ? "Customer name, account type, and business type are required."
             : decodeURIComponent(error)}
         </div>
       ) : null}
 
-      <form action={saveAction} className="customer-form">
+      <form action={saveAction} className="customer-form customer-account-editor-form">
         <input name="customer_id" type="hidden" value={customerId} />
         <fieldset>
           <legend>Account Profile</legend>
@@ -89,21 +80,6 @@ export async function EditAccountProfileForm({
                 defaultValue={customer.legal_name ?? ""}
                 name="legal_name"
               />
-            </label>
-            <label>
-              Account Status
-              <select
-                defaultValue={customer.status}
-                id="account-status"
-                name="status"
-                required
-              >
-                {statusOptions.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.name}
-                  </option>
-                ))}
-              </select>
             </label>
             <label>
               Account Type
@@ -150,7 +126,7 @@ export async function EditAccountProfileForm({
                 name="state_resale_certificate_number"
               />
             </label>
-            <label className="checkbox-label">
+            <label className="checkbox-label account-profile-tax-exempt">
               <input
                 defaultChecked={customer.is_sales_tax_exempt}
                 name="is_sales_tax_exempt"
@@ -166,7 +142,7 @@ export async function EditAccountProfileForm({
           </button>
           <Link
             className="secondary-action secondary-action--light"
-            href={`/?customer=${customerId}`}
+            href={customerProfileBillingHref(customerId)}
           >
             Cancel
           </Link>

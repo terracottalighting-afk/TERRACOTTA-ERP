@@ -49,6 +49,7 @@ export function buildBackorderedItems(
       sellable: number;
     }
   >,
+  { useUnreservedStock = true }: { useUnreservedStock?: boolean } = {},
 ): BackorderProduct[] {
   const groups = new Map<string, BackorderLine[]>();
   for (const line of lines) {
@@ -61,7 +62,7 @@ export function buildBackorderedItems(
   for (const [productId, group] of groups) {
     group.sort((a, b) => a.orderDate.localeCompare(b.orderDate) || a.salesOrderNumber.localeCompare(b.salesOrderNumber) || a.id.localeCompare(b.id));
     const stock = stockByProduct.get(productId);
-    let available = Math.max(0, stock?.sellable ?? 0);
+    let available = useUnreservedStock ? Math.max(0, stock?.sellable ?? 0) : 0;
     const byOrder = new Map<string, BackorderProduct["customerPos"][number]>();
     let totalBackordered = 0;
     let oldestOrderDate = "";

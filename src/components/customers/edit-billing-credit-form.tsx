@@ -4,6 +4,7 @@ import { BillingPaymentTermsFields } from "@/components/customers/billing-paymen
 import { LocationRegionFields } from "@/components/customers/location-region-fields";
 import { ModulePlaceholder } from "@/components/ui";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { customerProfileBillingHref } from "./customer-breadcrumb";
 
 type CustomerAccount = {
   billing_email: string | null;
@@ -76,30 +77,23 @@ export async function EditBillingCreditForm({
   const address = billingAddress as BillingAddress | null;
 
   return (
-    <section className="dashboard-panel">
-      <section className="form-header">
+    <section className="dashboard-panel customer-account-editor">
+      <header className="record-hero customer-account-editor-header">
         <div>
-          <span className="eyebrow">Customer Account</span>
-          <h2>Edit Billing / Credit</h2>
+          <h1>Edit Billing / Credit</h1>
           <p>{customer.name}</p>
         </div>
-        <Link
-          className="secondary-action secondary-action--light"
-          href={`/?customer=${customerId}`}
-        >
-          Back to Account
-        </Link>
-      </section>
+      </header>
 
       {error ? (
-        <div className="form-alert">
+        <div className="form-alert" role="alert">
           {error === "missing_required"
             ? "Customer is required."
             : decodeURIComponent(error)}
         </div>
       ) : null}
 
-      <form action={saveAction} className="customer-form">
+      <form action={saveAction} className="customer-form customer-account-editor-form">
         <input name="customer_id" type="hidden" value={customerId} />
         <input
           name="billing_profile_id"
@@ -196,7 +190,7 @@ export async function EditBillingCreditForm({
           </button>
           <Link
             className="secondary-action secondary-action--light"
-            href={`/?customer=${customerId}`}
+            href={customerProfileBillingHref(customerId)}
           >
             Cancel
           </Link>

@@ -2,6 +2,10 @@ import Link from "next/link";
 
 import { EmptyState, ModulePlaceholder, StatusBadge } from "@/components/ui";
 import { dateLabel } from "@/lib/formatters";
+import { PrimaryShowroomBreadcrumb } from "@/components/customers/primary-showroom-breadcrumb";
+import { primaryShowroomDashboardUrl } from "@/lib/primary-showroom-navigation";
+import { AddPrimaryShowroomDisplayFields } from "@/components/customers/add-primary-showroom-display-fields";
+import type { AddShowroomDisplayState, ShowroomDisplayOrder } from "@/lib/primary-showroom-display-types";
 
 type ShowroomContext = {
   location: {
@@ -36,54 +40,39 @@ type ImportPoOption = {
 };
 
 function DashboardLink({ customerId, enrollmentId }: { customerId: string; enrollmentId: string }) {
-  return <Link className="secondary-action secondary-action--light" href={`/?module=primary-showroom&customer=${customerId}&primary_showroom=${enrollmentId}`}>Back to Primary Showroom</Link>;
+  return <Link className="secondary-action secondary-action--light" href={primaryShowroomDashboardUrl(customerId, enrollmentId, "displays")}>Back to Displays</Link>;
 }
 
 export async function AddPrimaryShowroomDisplayForm({
   customerId,
   enrollmentId,
   error,
+  loadCustomer,
   loadShowroom,
+  getOrders,
   saveAction,
 }: {
   customerId?: string;
   enrollmentId?: string;
   error?: string;
+  loadCustomer: (customerId: string) => Promise<{ name: string }>;
   loadShowroom: (customerId: string, enrollmentId: string) => Promise<ShowroomContext>;
-  saveAction: (formData: FormData) => void | Promise<void>;
+  getOrders: (customerId: string, enrollmentId: string, productId: string) => Promise<ShowroomDisplayOrder[]>;
+  saveAction: (customerId: string, enrollmentId: string, previous: AddShowroomDisplayState, formData: FormData) => Promise<AddShowroomDisplayState>;
 }) {
   if (!customerId || !enrollmentId) return <ModulePlaceholder moduleName="Adding a display requires a selected primary showroom" />;
-  const showroom = await loadShowroom(customerId, enrollmentId);
+  const [customer, showroom] = await Promise.all([loadCustomer(customerId), loadShowroom(customerId, enrollmentId)]);
+  const dashboardHref = primaryShowroomDashboardUrl(customerId, enrollmentId, "displays");
 
-  return <section className="dashboard-panel">
-    <section className="form-header">
-      <div><span className="eyebrow">Primary Showroom</span><h2>Add a Display</h2><p>{showroom.location.location_name} · {showroom.location.address}</p></div>
-      <DashboardLink customerId={customerId} enrollmentId={enrollmentId} />
-    </section>
+  return <>
+    <PrimaryShowroomBreadcrumb customerId={customerId} customerName={customer.name} showroomName={showroom.location.location_name} editor={{ title: "Add Display", returnHref: dashboardHref }} />
+    <section className="dashboard-panel customer-account-editor">
+    <header className="record-hero customer-account-editor-header">
+      <div><h1>Add Display</h1><p>{[showroom.location.location_name, showroom.location.address].filter(Boolean).join(" · ")}</p></div>
+    </header>
     {error ? <div className="form-alert">{decodeURIComponent(error)}</div> : null}
-    <form action={saveAction} className="customer-form">
-      <input name="customer_id" type="hidden" value={customerId} />
-      <input name="enrollment_id" type="hidden" value={enrollmentId} />
-      <fieldset>
-        <legend>Display Item</legend>
-        <div className="form-grid">
-          <label>SKU<input name="sku" required /></label>
-          <label>Name<input name="name" required /></label>
-          <label>Original PO #<input name="customer_po_number" /></label>
-          <label>Discount (%)<input min="0" name="discount_percent" step="0.01" type="number" /></label>
-          <label>Shipped Date<input name="shipped_date" type="date" /></label>
-          <label>Mature Date<input name="mature_date" type="date" /></label>
-          <label>Status<select defaultValue="active" name="status"><option value="active">On floor</option><option value="sold">Sold</option><option value="swapped">Swapped</option><option value="removed">Removed</option><option value="needs_refresh">Needs refresh</option><option value="expired">Expired</option></select></label>
-          <label>Sold / Off Date<input name="off_floor_date" type="date" /></label>
-        </div>
-        <div className="checkbox-grid">
-          <label><input defaultChecked name="counts_toward_primary_showroom" type="checkbox" /> Count toward Primary Showroom</label>
-          <label><input name="replacement_required" type="checkbox" /> Replacement Required</label>
-        </div>
-      </fieldset>
-      <div className="form-actions"><button className="primary-action" type="submit">Add Display</button><DashboardLink customerId={customerId} enrollmentId={enrollmentId} /></div>
-    </form>
-  </section>;
+    <AddPrimaryShowroomDisplayFields cancelHref={dashboardHref} getOrders={getOrders.bind(null, customerId, enrollmentId)} saveAction={saveAction.bind(null, customerId, enrollmentId)} />
+  </section></>;
 }
 
 export async function ImportPrimaryShowroomDisplaysForm({

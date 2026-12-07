@@ -1,14 +1,17 @@
-import { getInspectionReport } from "@/lib/inspection-report";
-import { generateInspectionReportPdf } from "@/lib/inspection-report-pdf";
+import { getInspectionReport, inspectionReportRevision } from "@/lib/inspection-report";
+import { generateInspectionReportPdf, InspectionReportRevisionError } from "@/lib/inspection-report-pdf";
 
 export const runtime = "nodejs";
 
-export async function GET(_request: Request, { params }: { params: Promise<{ purchaseOrderId: string; lineId: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ purchaseOrderId: string; lineId: string }> }) {
   const { purchaseOrderId, lineId } = await params;
   const report = await getInspectionReport(purchaseOrderId, lineId);
   if (!report) return new Response("Inspection report not found.", { status: 404 });
   try {
-    const pdf = await generateInspectionReportPdf(report);
+    const previewRevision = new URL(request.url).searchParams.get("revision");
+    const revision = inspectionReportRevision(report);
+    if (previewRevision !== null && previewRevision !== revision) throw new InspectionReportRevisionError();
+    const pdf = await generateInspectionReportPdf(report, revision);
     const filename = `${report.poNumber}-${report.sku}-inspection.pdf`.replace(/[^a-zA-Z0-9._-]/g, "_");
     return new Response(Buffer.from(pdf), {
       headers: {
@@ -17,7 +20,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pur
         "Content-Type": "application/pdf",
       },
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof InspectionReportRevisionError) {
+      return new Response(error.message, { status: 409, headers: { "Cache-Control": "private, no-store" } });
+    }
     return new Response("PDF generation is unavailable. Check that Chrome is installed or set ERP_CHROME_EXECUTABLE.", { status: 500 });
   }
 }

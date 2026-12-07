@@ -30,20 +30,31 @@ export type VendorCreditDemand = {
   }[];
 };
 
-export function VendorCreditDemands({ demands, issueAction, statusAction, candidates = [], vendorEmailById = {} }: {
+export function VendorCreditDemands({ demands, issueAction, statusAction, filing, candidates = [], vendorEmailById = {} }: {
   demands: VendorCreditDemand[];
   issueAction?: FormAction;
   statusAction: FormAction;
+  filing?: { receivingComplete: boolean; deliveryReportHref: string };
   candidates?: { containerId: string; containerNumber: string; vendorId: string; vendorName: string; shortageCount: number; hasInvoice: boolean }[];
   vendorEmailById?: Record<string, string | null>;
 }) {
+  const filingNote = !filing?.receivingComplete ? "Complete warehouse receiving before filing."
+    : candidates.length ? "Choose the responsible vendor below."
+    : "No unclaimed delivery shortages are available for this container.";
+
   return <section className="stacked-sections">
-    {candidates.length ? <article className="data-section">
-      <div className="section-title"><h3>Unclaimed Delivery Shortages</h3><span>{candidates.length}</span></div>
-      <div className="table-wrap"><table><thead><tr><th>Container</th><th>Responsible Vendor</th><th>Shortage Lines</th><th>Issue Credit Demand</th></tr></thead><tbody>
+    {filing && issueAction ? <details className="data-section credit-demand-filing" open={candidates.length > 0}>
+      <summary className="credit-demand-filing-summary">
+        <strong>File Credit Demand</strong>
+        <small>{filingNote}</small>
+      </summary>
+      {candidates.length ? <div className="table-wrap"><table><thead><tr><th>Container</th><th>Responsible Vendor</th><th>Shortage Lines</th><th>Action</th></tr></thead><tbody>
         {candidates.map((candidate) => <tr key={`${candidate.containerId}:${candidate.vendorId}`}><td>{candidate.containerNumber}</td><td>{candidate.vendorName}</td><td>{candidate.shortageCount}</td><td>{candidate.hasInvoice ? <form action={issueAction}><input name="container_id" type="hidden" value={candidate.containerId} /><input name="vendor_id" type="hidden" value={candidate.vendorId} /><button className="small-action" type="submit">Issue Credit Demand</button></form> : <a className="text-action" href={`/?module=container-detail&container=${candidate.containerId}&container_tab=vendor_invoices&container_invoice_vendor=${candidate.vendorId}`}>Create Vendor Invoice First</a>}</td></tr>)}
-      </tbody></table></div>
-    </article> : null}
+      </tbody></table></div> : <div className="credit-demand-filing-help">
+        <p>Credit demands use recorded delivery shortages. Damaged units are recorded in Warehouse Receiving, and damage alone is currently ineligible here.</p>
+        <a className="table-link" href={filing.deliveryReportHref}>Review Delivery Report</a>
+      </div>}
+    </details> : null}
     <article className="data-section"><div className="section-title"><div><h3>Credit Demands</h3><p className="invoice-section-description">Claims against the responsible vendor for shortages found at delivery. Paid invoices remain unchanged.</p></div><span>{demands.length}</span></div>
       {demands.length ? demands.map((demand) => <CreditDemandRecord demand={demand} key={demand.id} statusAction={statusAction} vendorEmail={vendorEmailById[demand.vendor_id] ?? null} />) : <p className="fieldset-note">No credit demands have been issued.</p>}
     </article>

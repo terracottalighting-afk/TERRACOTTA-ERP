@@ -1,54 +1,73 @@
+import { AddProductStatusFields } from "./add-product-status-fields";
+import { AddProductFormFields, AddProductIdentityFields } from "./add-product-form-fields";
+import type { AddProductErrors } from "@/lib/add-product-validation";
+import { ProductSetupGuide, type ProductSetupStep } from "./product-setup-guide";
+import { productSetupAfterContent } from "@/lib/product-setup-category";
+import { inventoryEditorReturn, linkedPartHref, partEditorReturn, PRODUCT_DETAIL_TABS, productDetailHref, productEditHref, productEditorReturn, productInventoryReviewHref, productStockAndPartsHref, type PartProfileReturn, type ProductEditReturn } from "@/lib/product-navigation";
+import { partAvailabilityReasons, type PartAvailabilityBreakdown } from "@/lib/product-part-summary";
+import { isRelatedProductPart } from "@/lib/product-related-products";
+import { ProductEditHeader, ProductEditReturnFields } from "./product-edit-header";
+import { PartEditBreadcrumb, ProductBreadcrumb } from "./product-breadcrumb";
+import { StatusBadge } from "@/components/ui";
 import Link from "next/link";
 import { Fragment } from "react";
-import { dateLabel, fileSizeLabel, label, numberFormatter } from "@/lib/formatters";
-import { isDemolishedBalance, isUnassignedInventoryBalance } from "@/lib/inventory-quantity";
+import { dateLabel, fileSizeLabel, label, money, numberFormatter } from "@/lib/formatters";
+import { isDemolishedBalance, isDemolishedZone, isUnassignedInventoryBalance } from "@/lib/inventory-quantity";
+import { UNSPECIFIED_PICK_LOCATION_CODE } from "@/lib/inventory-location-reconciliation";
 import { unassignedInventoryOnHold } from "@/lib/unassigned-inventory-policy";
 import { createSupabaseAdminClient, createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
-import { PartParentProductPicker } from "./part-parent-product-picker";
+import { PartParentProductPicker, type ParentProductOption } from "./part-parent-product-picker";
 import { ProductLedSpecFields } from "./product-led-spec-fields";
 import { ProductPartsEditRows } from "./product-parts-edit-rows";
 import { InventoryLocationPicker } from "./inventory-location-picker";
 import { InventoryLocationDrafts } from "./inventory-location-drafts";
+import { InventoryStockMove } from "./inventory-stock-move";
+import { InventorySaveForm, type InventorySaveResult } from "./inventory-save-form";
 import { InventoryReconciliationGuard } from "./inventory-reconciliation-guard";
 import { ProductClassificationFields } from "./product-classification-fields";
 import type { ProductRelationshipOption } from "./product-relationship-fields";
 import { ProductPricingFields } from "./product-pricing-fields";
+import { ProductEditorDraftGuard } from "./product-editor-draft-guard";
+import { ProductImageUploadForm } from "./product-image-upload-form";
+import type { ProductImageUploadAction } from "@/lib/product-image-upload";
 import { ProductFinishFields } from "./product-finish-fields";
 import { ProductHangingFields } from "./product-hanging-fields";
-import { ProductSpecSaveButton } from "./product-spec-save-button";
-import { ProductSpecEditTabs } from "./product-spec-edit-tabs";
+import { ProductSaveButton } from "./product-save-button";
+import { PartCustomerPriceField } from "./part-customer-price-field";
+import { ProductVendorSelector, ProductVendorTermsFields } from "./product-vendor-fields";
+import { ProductVendorRows } from "./product-vendor-rows";
+import { ProductSpecEditTabs, ProductSpecSectionActions } from "./product-spec-edit-tabs";
+import { PRODUCT_NET_WEIGHT_SPEC_NAMES, PRODUCT_SPEC_SECTIONS, productSpecStep, type ProductSpecSectionKey } from "@/lib/product-spec-workflow";
+import { productSpecStatuses } from "@/lib/product-spec-status";
 import type { HangingRod } from "@/lib/product-hanging-rods";
 import { normalizeInchLength } from "@/lib/product-hanging-length";
 import { canopyParts } from "@/lib/product-canopy-dimensions";
 import { BoxMeasurementFields } from "./box-measurement-fields";
+import { ProductSetupBoxList } from "./product-setup-box-list";
+import { ProductBoxEntryForm } from "./product-box-entry-form";
+import { ProductStepNotice } from "./product-step-notice";
+import type { ProductBoxSaveResult } from "@/lib/product-box-entry";
+import { nextProductBoxNumber } from "@/lib/product-box-number";
 import { DEFAULT_PRICING_MULTIPLIERS } from "@/lib/product-pricing";
 import type { DesignStyleOption, StyleSuiteOption } from "@/lib/product-design-style";
 import { BODY_DIMENSION_UNITS, formatBodyDimensions, type BodyDimensionUnit } from "@/lib/product-body-dimensions";
 import { BULB_CATEGORIES } from "@/lib/product-bulb-category";
 import { BULB_BASE_OPTIONS } from "@/lib/product-bulb-base";
+import { PRODUCT_LIFECYCLE_CHOICES, PRODUCT_SELLABILITY_CHOICES } from "@/lib/product-lifecycle";
 
 type FormAction = (formData: FormData) => Promise<void>;
 type ProductImageCategory = "stock" | "detail" | "lifestyle" | "drawing" | "other";
 type ImageEditFilter = ProductImageCategory | "all";
-export const PRODUCT_DETAIL_TABS = [
-  { key: "profile", label: "Profile" },
-  { key: "specs", label: "Specs" },
-  { key: "packing", label: "Packing / Boxes" },
-  { key: "images", label: "Images" },
-  { key: "inventory", label: "Inventory / Locations" },
-  { key: "demolished", label: "Demolished" },
-  { key: "parts", label: "Parts" },
-  { key: "documents", label: "Documents" },
-  { key: "channel", label: "Channel Data" },
-  { key: "vendors", label: "Vendors" },
-];
 type SelectOption = { id: string; name: string };
-type SubcategoryOption = SelectOption & { product_category_id: string };
+type SubcategoryOption = SelectOption & { product_category_id: string; subcategory_code?: string };
 type ProductTypeOption = SelectOption & { product_subcategory_id: string };
 type WarehouseLocationOption = SelectOption & {
   warehouse_id: string;
   warehouse_name: string;
+  location_code: string;
   is_pickable: boolean;
+  is_receiving: boolean;
+  is_damaged_location: boolean;
   zone_id: string | null;
   zone_code: string | null;
   aisle_id: string | null;
@@ -63,7 +82,9 @@ type ProductEditProduct = {
   category_id: string | null;
   category_name: string | null;
   subcategory_id: string | null;
+  subcategory_name?: string | null;
   type_id: string | null;
+  type_name?: string | null;
   collection: string | null;
   counts_toward_primary_showroom_default: boolean | null;
   customer_eligibility_tag: string;
@@ -106,6 +127,7 @@ type ProductEditProduct = {
     box_sequence: number | null;
     id: string;
     inventory_condition: string;
+    product_packing_box_id: string | null;
     zone_code: string | null;
     aisle_code: string | null;
     location_code: string;
@@ -117,9 +139,11 @@ type ProductEditProduct = {
     warehouse_name: string;
   }[];
   material_ids: string[];
+  materials: string[];
   name: string;
   no_box_needed: boolean;
-  allocated_quantity: number;
+  order_reserved_quantity: number | null;
+  warehouse_reservations: { warehouseId: string; reserved: number }[] | null;
   on_hand_quantity: number;
   sellable_on_hand_quantity: number;
   pieces_per_carton: number;
@@ -130,6 +154,8 @@ type ProductEditProduct = {
     box_sequence: number;
     box_width: number | null;
     cbm: number | null;
+    display_dimension_unit: "in" | "cm" | "mm";
+    display_weight_unit: "lb" | "kg";
     default_warehouse_id: string | null;
     default_warehouse_location_code: string | null;
     default_warehouse_location_id: string | null;
@@ -139,7 +165,6 @@ type ProductEditProduct = {
     id: string;
     inch_volume: number | null;
     is_required_for_sale: boolean;
-    net_weight: number | null;
     notes: string | null;
     pallet_quantity: number | null;
   }[];
@@ -150,9 +175,11 @@ type ProductEditProduct = {
     component_sku: string;
     component_status: string;
     id: string;
+    inventory_availability?: PartAvailabilityBreakdown;
     is_required: boolean;
     next_incoming_eta: string | null;
     notes: string | null;
+    on_hand_quantity: number | null;
     part_name: string | null;
     product_type_name: string | null;
     sellable_quantity: number | null;
@@ -176,169 +203,38 @@ type ProductEditProduct = {
     id: string;
     lead_time_days: number | null;
     minimum_order_quantity: number | null;
-    unit_cost: number;
-    currency: string;
+    unit_cost: number | null;
+    currency: string | null;
     vendor_id: string;
-    vendor_item_number: string;
+    vendor_item_number: string | null;
+    vendor_item_name: string | null;
     vendor_name: string;
   }[];
 };
 type LoadProduct = (productId: string) => Promise<ProductEditProduct | null>;
-
-type ProductSetupStep =
-  | "profile"
-  | "pricing"
-  | "specs"
-  | "images"
-  | "packing"
-  | "inventory"
-  | "parts"
-  | "documents"
-  | "channel"
-  | "related"
-  | "vendors"
-  | "done";
-
-export function ProductSetupGuide({
-  currentStep,
-  productId,
-}: {
-  currentStep: ProductSetupStep;
-  productId?: string;
-}) {
-  const setupSuffix = "&setup=product";
-  const steps: { key: ProductSetupStep; href?: string; label: string }[] = [
-    {
-      key: "profile",
-      href: productId
-        ? `/?module=edit-product-profile&product=${productId}${setupSuffix}`
-        : undefined,
-      label: "Profile",
-    },
-    {
-      key: "pricing",
-      href: productId
-        ? `/?module=edit-product-pricing-finishes&product=${productId}${setupSuffix}`
-        : undefined,
-      label: "Pricing / Finish",
-    },
-    {
-      key: "specs",
-      href: productId
-        ? `/?module=edit-product-specs&product=${productId}&spec_section=dimensions${setupSuffix}`
-        : undefined,
-      label: "Specs",
-    },
-    {
-      key: "packing",
-      href: productId
-        ? `/?module=add-product-box&product=${productId}${setupSuffix}`
-        : undefined,
-      label: "Packing / Boxes",
-    },
-    {
-      key: "images",
-      href: productId
-        ? `/?module=edit-product-images&product=${productId}${setupSuffix}`
-        : undefined,
-      label: "Images",
-    },
-    {
-      key: "inventory",
-      href: productId
-        ? `/?module=edit-product-inventory&product=${productId}${setupSuffix}`
-        : undefined,
-      label: "Inventory",
-    },
-    {
-      key: "parts",
-      href: productId
-        ? `/?module=edit-product-parts&product=${productId}&part_action=add${setupSuffix}`
-        : undefined,
-      label: "Parts",
-    },
-    {
-      key: "documents",
-      href: productId
-        ? `/?module=edit-product-documents&product=${productId}${setupSuffix}`
-        : undefined,
-      label: "Documents",
-    },
-    {
-      key: "channel",
-      href: productId
-        ? `/?module=edit-product-channel-data&product=${productId}&channel_section=catalog${setupSuffix}`
-        : undefined,
-      label: "Channel Data",
-    },
-    {
-      key: "vendors",
-      href: productId
-        ? `/?module=edit-product-vendors&product=${productId}&vendor_action=add${setupSuffix}`
-        : undefined,
-      label: "Vendors",
-    },
-    {
-      key: "done",
-      href: productId ? `/?module=products&product=${productId}` : undefined,
-      label: "Review",
-    },
-  ];
-
-  return (
-    <section className="info-card">
-      <div className="card-heading">
-        <h3>Product Setup</h3>
-        {productId ? (
-          <Link className="text-action" href={`/?module=products&product=${productId}`}>
-            Product Detail
-          </Link>
-        ) : null}
-      </div>
-      <nav className="tab-nav" aria-label="Product setup steps">
-        {steps.map((step) =>
-          step.href ? (
-            <Link
-              aria-current={currentStep === step.key ? "page" : undefined}
-              href={step.href}
-              key={step.key}
-            >
-              {step.label}
-            </Link>
-          ) : (
-            <span
-              aria-current={currentStep === step.key ? "page" : undefined}
-              className="disabled-tab"
-              key={step.key}
-            >
-              {step.label}
-            </span>
-          ),
-        )}
-      </nav>
-    </section>
-  );
-}
+type LoadPartEditorRecord = (partId: string) => Promise<Pick<ProductEditProduct, "id" | "sku" | "name" | "currency" | "default_price"> | null>;
 
 export function ProductEditNavigation({
   activeTab,
   currentStep,
   productId,
+  returnContext = {},
   setupFlow = false,
 }: {
   activeTab: string;
   currentStep: ProductSetupStep;
   productId: string;
+  returnContext?: ProductEditReturn;
   setupFlow?: boolean;
 }) {
   return setupFlow ? (
-    <ProductSetupGuide currentStep={currentStep} productId={productId} />
+    <ProductSetupGuide currentStep={currentStep} productId={productId} returnContext={returnContext} />
   ) : (
     <nav className="tab-nav" aria-label="Product detail tabs">
       {PRODUCT_DETAIL_TABS.map((tab) => (
         <Link
           aria-current={tab.key === activeTab ? "page" : undefined}
-          href={`/?module=products&product=${productId}&product_tab=${tab.key}`}
+          href={productDetailHref(productId, returnContext.listState, tab.key, returnContext.warehouseReturn)}
           key={tab.key}
         >
           {tab.label}
@@ -364,7 +260,7 @@ export function AddProductForm({
   categoryOptions: SelectOption[];
   subcategoryOptions: SubcategoryOption[];
   productTypeOptions: ProductTypeOption[];
-  createProductAction: FormAction;
+  createProductAction: (data: FormData) => Promise<{ href: string } | AddProductErrors>;
   designStyleOptions: DesignStyleOption[];
   error?: string;
   materialOptions: SelectOption[];
@@ -374,117 +270,49 @@ export function AddProductForm({
   const defaultCategoryId = categoryOptions.find((category) => category.name.trim().toLowerCase().startsWith("all indoor fixtures"))?.id ?? "";
 
   return (
-    <section className="dashboard-panel">
-      <section className="record-hero">
+    <section className="dashboard-panel product-editor-panel add-product-panel">
+      <header className="record-hero product-editor-header">
         <div>
           <Link className="subtle-link" href="/?module=products">
             Product Dashboard
           </Link>
           <div className="record-title-row">
-            <h2>Add Product</h2>
+            <h1>Add Product</h1>
           </div>
-          <p>Create the product profile first, then add specs, images, boxes, and inventory from the detail page.</p>
+          <p>Save the product identity and classification first. Fixture setup opens Pricing / Finish next. Marketing Materials go directly to Product Content.</p>
         </div>
-      </section>
+      </header>
 
       {error ? <div className="form-alert">{decodeURIComponent(error)}</div> : null}
 
       <ProductSetupGuide currentStep="profile" />
 
-      <form action={createProductAction} className="customer-form">
-        <input name="setup_flow" type="hidden" value="product" />
+      <AddProductFormFields action={createProductAction}>
         <fieldset>
-          <legend>Core Product</legend>
+          <legend>Product Identity and Classification</legend>
+          <p className="fieldset-note">Fields marked * are required.</p>
           <div className="form-grid">
-            <label>
-              SKU
-              <input name="sku" required />
-            </label>
-            <label>
-              Product Name
-              <input name="name" required />
-            </label>
-            <ProductClassificationFields brands={brandOptions} categories={categoryOptions} subcategories={subcategoryOptions} productTypes={productTypeOptions} designStyles={designStyleOptions} initialCategoryId={defaultCategoryId} relationshipOptions={relationshipOptions} suites={styleOptions} />
-            <label>
-              Collection / Family
-              <input name="collection" />
-            </label>
-            <div className="full-width-field">
-              <span className="field-label">Main Materials</span>
-              <div className="checkbox-option-list product-material-options">
-                {materialOptions.map((material) => <label className="checkbox-label" key={material.id}><input name="material_id" type="checkbox" value={material.id} />{material.name}</label>)}
-                {materialOptions.length === 0 ? <span className="fieldset-note">No active materials have been configured.</span> : null}
-              </div>
-            </div>
+            <AddProductIdentityFields />
+            <ProductClassificationFields brands={brandOptions} categories={categoryOptions} subcategories={subcategoryOptions} productTypes={productTypeOptions} designStyles={designStyleOptions} initialCategoryId={defaultCategoryId} relationshipOptions={relationshipOptions} suites={styleOptions}
+              fixtureFields={<>
+                <label>
+                  Collection / Family
+                  <input name="collection" />
+                </label>
+                <div className="full-width-field">
+                  <span className="field-label">Main Materials</span>
+                  <div className="checkbox-option-list product-material-options">
+                    {materialOptions.map((material) => <label className="checkbox-label" key={material.id}><input name="material_id" type="checkbox" value={material.id} />{material.name}</label>)}
+                    {materialOptions.length === 0 ? <span className="fieldset-note">No active materials have been configured.</span> : null}
+                  </div>
+                </div>
+              </>}
+            />
           </div>
         </fieldset>
 
-        <fieldset>
-          <legend>Status / Eligibility</legend>
-          <div className="form-grid">
-            <label>
-              Lifecycle Status
-              <select defaultValue="pending" name="status">
-                <option value="pending">Pending</option>
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
-                <option value="discontinued">Discontinued</option>
-                <option value="deleted">Deleted</option>
-              </select>
-            </label>
-            <label>
-              Sellability
-              <select defaultValue="hidden" name="sellability_status">
-                <option value="hidden">Hidden</option>
-                <option value="sellable">Sellable</option>
-                <option value="blocked">Blocked</option>
-                <option value="override_required">Override Required</option>
-              </select>
-            </label>
-            <label>
-              Customer Eligibility
-              <select defaultValue="all" name="customer_eligibility_tag">
-                <option value="all">All</option>
-                <option value="ecommerce_only">Ecommerce Only</option>
-                <option value="non_ecommerce_only">Non-ecommerce Only</option>
-                <option value="exclusive">Exclusive</option>
-              </select>
-            </label>
-            <label>
-              Primary Showroom Count
-              <select defaultValue="yes" name="counts_toward_primary_showroom_default">
-                <option value="yes">Included</option>
-                <option value="no">Excluded</option>
-              </select>
-            </label>
-            <label className="full-width-field">
-              Exclusion Reason
-              <input name="primary_showroom_exclusion_reason" />
-            </label>
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend>DN Base Price / Description</legend>
-          <div className="form-grid">
-            <label>
-              DN Base Price
-              <input min="0" name="default_price" step="0.01" type="number" />
-            </label>
-            <label className="full-width-field">
-              Product Description
-              <textarea maxLength={3500} name="description" rows={7} />
-            </label>
-          </div>
-        </fieldset>
-
-        <div className="form-actions">
-          <button type="submit">Create Product and Continue to Pricing / Finish</button>
-          <Link className="secondary-action secondary-action--light" href="/?module=products">
-            Cancel
-          </Link>
-        </div>
-      </form>
+        <AddProductStatusFields />
+      </AddProductFormFields>
     </section>
   );
 }
@@ -509,7 +337,7 @@ export async function EditProductImagesForm({
   returnModule?: string;
   setupFlow?: boolean;
   loadProduct: LoadProduct;
-  uploadProductImageAction: FormAction;
+  uploadProductImageAction: ProductImageUploadAction;
   updateProductImagesAction: FormAction;
 }) {
   const product = productId ? await loadProduct(productId) : null;
@@ -566,26 +394,28 @@ export async function EditProductImagesForm({
     : `/?module=products&product=${product.id}&product_tab=${tabKey}`;
 
   return (
-    <section className="dashboard-panel">
-      <section className="record-hero">
+    <section className="dashboard-panel product-image-editor">
+      {returnToPart ? (
+        <ProductEditHeader partHref={mainTabHref("images")} product={product} title="Edit Part Images" />
+      ) : <section className="record-hero product-editor-header">
         <div>
           <Link className="subtle-link" href={mainTabHref("profile")}>
-            {returnToPart ? "Part Detail" : "Product Detail"}
+            Product Detail
           </Link>
           <div className="record-title-row">
-            <h2>{returnToPart ? "Edit Part Images" : "Edit Product Images"}</h2>
+            <h2>Edit Product Images</h2>
           </div>
           <p>
             {product.sku} / {product.name}
           </p>
         </div>
-      </section>
+      </section>}
 
       {error ? (
         <div className="form-alert">{decodeURIComponent(error)}</div>
       ) : null}
       {notice ? (
-        <div className="form-notice">{decodeURIComponent(notice)}</div>
+        <div className="product-editor-notice" role="status">{decodeURIComponent(notice)}</div>
       ) : null}
       {setupFlow ? (
         <ProductSetupGuide currentStep="images" productId={product.id} />
@@ -621,59 +451,12 @@ export async function EditProductImagesForm({
         ))}
       </nav>
 
-      <form action={uploadProductImageAction} className="customer-form">
-        <input name="product_id" type="hidden" value={product.id} />
-        {setupFlow ? (
-          <input name="setup_flow" type="hidden" value="product" />
-        ) : null}
-        {returnToPart ? (
-          <input name="return_module" type="hidden" value="product-parts" />
-        ) : null}
-        <fieldset>
-          <legend>Upload Image</legend>
-          <div className="form-grid">
-            <label>
-              Image File
-              <input
-                accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/tiff"
-                name="image_file"
-                required
-                type="file"
-              />
-            </label>
-            <label>
-              Image Category
-              <select
-                defaultValue={selectedUploadCategory}
-                key={`upload-image-category-${activeCategory}`}
-                name="image_category"
-              >
-                {imageCategories.map((category) => (
-                  <option key={category.key} value={category.key}>
-                    {category.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="checkbox-label">
-              <input
-                disabled={activeCategory !== "stock" && activeCategory !== "all"}
-                name="is_default_thumbnail"
-                type="checkbox"
-              />
-              Set as default thumbnail (stock images only)
-            </label>
-          </div>
-          <p className="fieldset-note">
-            Upload Image saves the file immediately. Save Image Changes applies only to category, order, thumbnail, or deletion edits below. Supported formats: JPG, PNG, WEBP, GIF, BMP, and TIFF.
-          </p>
-        </fieldset>
-        <div className="form-actions">
-          <button type="submit">Upload Image</button>
-        </div>
-      </form>
-
-      <form action={updateProductImagesAction} className="customer-form">
+      <form
+        action={updateProductImagesAction}
+        aria-label="Saved image gallery"
+        className="customer-form"
+        key={JSON.stringify([activeCategory, visibleImages.map((image) => [image.id, image.image_category, image.sort_order, image.is_default_thumbnail])])}
+      >
         <input name="product_id" type="hidden" value={product.id} />
         <input
           name="return_image_category"
@@ -687,7 +470,20 @@ export async function EditProductImagesForm({
           <input name="return_module" type="hidden" value="product-parts" />
         ) : null}
         <fieldset>
-          <legend>Existing Images ({visibleImages.length}{activeCategory === "all" ? " total" : ` in ${imageCategories.find((category) => category.key === activeCategory)?.label ?? "this category"}`})</legend>
+          <legend>Saved Images ({visibleImages.length})</legend>
+          <div className="form-actions image-edit-actions">
+            <ProductEditorDraftGuard
+              continueToStockHref={returnToPart ? undefined : productStockAndPartsHref(product.id, setupFlow)}
+              galleryControls
+              section="Edit Images"
+            />
+            {!setupFlow && !returnToPart ? (
+              <Link className="text-action" href={productDetailHref(product.id)}>Review Product</Link>
+            ) : null}
+            <Link className="secondary-action secondary-action--light" href={imagesHref}>
+              Cancel
+            </Link>
+          </div>
           {visibleImages.length === 0 ? (
             <p className="fieldset-note">
               No images uploaded in this category yet.
@@ -695,16 +491,19 @@ export async function EditProductImagesForm({
           ) : null}
           <div className="image-edit-list">
             {visibleImages.map((image) => (
-              <section className="image-edit-panel" key={image.id}>
+              <section className="image-edit-panel" id={`product-image-${image.id}`} key={image.id}>
                 <input name="image_ids" type="hidden" value={image.id} />
                 <div className="image-edit-preview">
                   <img
-                    alt={image.display_name ?? image.original_file_name}
+                    alt={image.original_file_name}
                     src={image.public_url}
                   />
                 </div>
                 <div className="form-grid image-edit-grid">
-                  <div className="image-edit-meta"><strong>{image.display_name ?? image.original_file_name}</strong></div>
+                  <div className="image-edit-title full-width-field">
+                    <strong>{image.original_file_name}</strong>
+                    {image.is_default_thumbnail ? <StatusBadge tone="good" value="Default thumbnail" /> : null}
+                  </div>
                   <label>
                     Category
                     <select
@@ -736,7 +535,7 @@ export async function EditProductImagesForm({
                       type="radio"
                       value={image.id}
                     />
-                    Default thumbnail
+                    Set as default thumbnail
                   </label>
                   <label className="checkbox-label">
                     <input
@@ -746,8 +545,8 @@ export async function EditProductImagesForm({
                     />
                     Delete image
                   </label>
-                  <div className="image-edit-meta">
-                    <span>{image.original_file_name}</span>
+                  <div className="image-edit-meta full-width-field">
+                    {image.display_name && image.display_name !== image.original_file_name ? <span>{image.display_name}</span> : null}
                     <span>{fileSizeLabel(image.file_size)}</span>
                     <span>{dateLabel(image.uploaded_at.slice(0, 10))}</span>
                     <a
@@ -764,25 +563,32 @@ export async function EditProductImagesForm({
             ))}
           </div>
         </fieldset>
-        <div className="form-actions">
-          <button type="submit">Save Image Changes</button>
-          <Link
-            className="secondary-action secondary-action--light"
-            href={imagesHref}
-          >
-            Cancel
-          </Link>
-          {setupFlow ? (
-            <Link
-              className="primary-action"
-              href={`/?module=edit-product-inventory&product=${product.id}&setup=product`}
-            >
-              Continue to Inventory
-            </Link>
-          ) : null}
-        </div>
       </form>
+
+      <ProductImageUploadForm
+        action={uploadProductImageAction}
+        activeCategory={activeCategory}
+        categories={imageCategories}
+        initialCategory={selectedUploadCategory}
+        key={JSON.stringify([product.id, activeCategory, product.images.map(({ id }) => id)])}
+        productId={product.id}
+        returnToPart={returnToPart}
+        setupFlow={setupFlow}
+      />
     </section>
+  );
+}
+
+function RequiredPartCheckbox({ name }: { name: string }) {
+  const helpId = `${name}-help`;
+  return (
+    <div className="part-requirement-field">
+      <label className="checkbox-label">
+        <input aria-describedby={helpId} defaultChecked name={name} type="checkbox" />
+        Required part
+      </label>
+      <small id={helpId}>Marks the part as required on the parent’s parts list. Complete SKU sets use required packing boxes.</small>
+    </div>
   );
 }
 
@@ -791,6 +597,7 @@ export async function EditProductPartsForm({
   notice,
   partAction,
   productId,
+  returnContext = {},
   selectedParts,
   setupFlow,
   loadProduct,
@@ -801,6 +608,7 @@ export async function EditProductPartsForm({
   notice?: string;
   partAction?: string;
   productId?: string;
+  returnContext?: ProductEditReturn;
   selectedParts?: string;
   setupFlow?: boolean;
   loadProduct: LoadProduct;
@@ -872,9 +680,8 @@ export async function EditProductPartsForm({
     .split(",")
     .map((partId) => partId.trim())
     .filter(Boolean);
-  const cancelHref = product
-    ? `/?module=products&product=${product.id}&product_tab=parts`
-    : "/?module=product-parts";
+  const destination = product ? productEditorReturn(product.id, returnContext, "parts") : undefined;
+  const cancelHref = destination?.href ?? "/?module=product-parts";
   const pageTitle =
     activeAction === "add"
       ? "Create a Part"
@@ -899,54 +706,59 @@ export async function EditProductPartsForm({
   };
 
   return (
-    <section className="dashboard-panel">
-      <section className="record-hero">
-        <div>
-          <Link className="subtle-link" href={cancelHref}>
-            {product ? "Product Parts" : "Parts List"}
-          </Link>
-          <div className="record-title-row">
-            <h2>{pageTitle}</h2>
+    <section className="dashboard-panel product-editor-panel product-editor-panel--wide">
+      {product ? (
+        <ProductEditHeader
+          breadcrumb={{ section: "parts", listState: returnContext.listState, warehouseReturn: returnContext.warehouseReturn }}
+          destination={destination}
+          product={product}
+          title={pageTitle}
+        />
+      ) : (
+        <header className="record-hero product-editor-header">
+          <div>
+            <Link className="subtle-link" href={cancelHref}>Back to Parts List</Link>
+            <div className="record-title-row"><h2>{pageTitle}</h2></div>
+            <p>Select the parent product, then enter the new part.</p>
           </div>
-          <p>
-            {product
-              ? `${product.sku} / ${product.name}`
-              : "Select the parent product, then enter the new part."}
-          </p>
-        </div>
-      </section>
+        </header>
+      )}
 
       {error ? (
-        <div className="form-alert">{decodeURIComponent(error)}</div>
+        <div className="form-alert">{error}</div>
       ) : null}
       {notice ? (
-        <div className="form-notice" role="status">{decodeURIComponent(notice)}</div>
+        <div className="product-editor-notice" role="status">{notice}</div>
       ) : null}
       {product ? (
         <ProductEditNavigation
           activeTab="parts"
           currentStep="parts"
           productId={product.id}
+          returnContext={returnContext}
           setupFlow={setupFlow}
         />
       ) : null}
 
-      <form action={updateProductPartsAction} className="customer-form">
+      {setupFlow && product ? (
+        <div className="form-actions product-step-actions">
+          <Link className="primary-action" href={productEditHref("edit-product-documents", product.id, returnContext, { setup: "product", setup_completed: "parts" })}>
+            Continue to Documents
+          </Link>
+        </div>
+      ) : null}
+
+      <form action={updateProductPartsAction} className="customer-form product-editor-form">
         <input name="product_id" type="hidden" value={product?.id ?? ""} />
         <input name="part_form_action" type="hidden" value={activeAction} />
+        <ProductEditReturnFields context={returnContext} />
         {setupFlow ? (
           <input name="setup_flow" type="hidden" value="product" />
         ) : null}
 
-        <fieldset>
-          <legend>Parent Product</legend>
-          {product ? (
-            <div className="readonly-summary">
-              <strong>{product.sku}</strong>
-              <span>{product.name}</span>
-              <span>Parent product is set from the current product page.</span>
-            </div>
-          ) : (
+        {!product ? (
+          <fieldset>
+            <legend>Parent Product</legend>
             <div className="form-grid">
               <label className="full-width-field">
                 Parent Product
@@ -960,8 +772,8 @@ export async function EditProductPartsForm({
                 </select>
               </label>
             </div>
-          )}
-        </fieldset>
+          </fieldset>
+        ) : null}
 
         {product && (activeAction === "add" || activeAction === "associate") ? (
           <fieldset>
@@ -975,25 +787,35 @@ export async function EditProductPartsForm({
                       <th>Part Name</th>
                       <th>Product Type</th>
                       <th>Required</th>
-                      <th>Sellable Inventory</th>
+                      <th>On Hand</th>
+                      <th>Available</th>
                       <th>Status</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {product.parts.map((part) => (
-                      <tr key={part.id}>
-                        <td><strong>{part.component_sku}</strong></td>
-                        <td>{part.part_name ?? part.component_name}</td>
-                        <td>{part.product_type_name ?? "Not set"}</td>
-                        <td>{part.is_required ? "Yes" : "No"}</td>
-                        <td>
-                          {numberFormatter.format(
-                            Number(part.sellable_quantity ?? 0),
-                          )}
-                        </td>
-                        <td>{label(part.component_status)}</td>
-                      </tr>
-                    ))}
+                    {product.parts.map((part) => {
+                      const onHand = Number(part.on_hand_quantity ?? 0);
+                      const available = Number(part.sellable_quantity ?? 0);
+                      const reasons = partAvailabilityReasons(onHand, available, part.inventory_availability);
+                      return (
+                        <tr key={part.id}>
+                          <td><Link className="table-link" href={linkedPartHref(part.component_product_id, { productId: product.id, listState: returnContext.listState }, "inventory")}>{part.component_sku}</Link></td>
+                          <td>{part.part_name ?? part.component_name}</td>
+                          <td>{part.product_type_name ?? "Not set"}</td>
+                          <td>{part.is_required ? "Yes" : "No"}</td>
+                          <td>{numberFormatter.format(onHand)}</td>
+                          <td>
+                            <strong>{numberFormatter.format(available)}</strong>
+                            {reasons.length ? (
+                              <p className="fieldset-note part-availability-note">
+                                {reasons.map(({ quantity, description }) => `${numberFormatter.format(quantity)} ${description}`).join(" · ")}.
+                              </p>
+                            ) : null}
+                          </td>
+                          <td>{label(part.component_status)}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1042,10 +864,7 @@ export async function EditProductPartsForm({
             <fieldset>
               <legend>Part Link Details</legend>
               <div className="form-grid">
-                <label className="checkbox-label">
-                  <input defaultChecked name="existing_is_required" type="checkbox" />
-                  Required part
-                </label>
+                <RequiredPartCheckbox name="existing_is_required" />
                 <label className="full-width-field">
                   Notes
                   <textarea
@@ -1125,7 +944,7 @@ export async function EditProductPartsForm({
                   </table>
                 </div>
                 <div className="form-actions">
-                  <button formAction={updatePartInventoryAction} type="submit">
+                  <button className="primary-action" formAction={updatePartInventoryAction} type="submit">
                     Save Inventory Updates
                   </button>
                 </div>
@@ -1154,6 +973,7 @@ export async function EditProductPartsForm({
                   step={1}
                   type="number"
                 />
+                <small>Initial stock goes to Location Unassigned. Stock on hold is counted in On Hand and excluded from Available.</small>
               </label>
               <label>
                 Customer Price (USD)
@@ -1175,10 +995,7 @@ export async function EditProductPartsForm({
                   ))}
                 </select>
               </label>
-              <label className="checkbox-label">
-                <input defaultChecked name="new_is_required" type="checkbox" />
-                Required part
-              </label>
+              <RequiredPartCheckbox name="new_is_required" />
               <label className="full-width-field">
                 Notes
                 <textarea
@@ -1208,17 +1025,15 @@ export async function EditProductPartsForm({
 
         <div className="form-actions">
           {activeAction === "add" ? (
-            <button type="submit">{submitLabel}</button>
+            <ProductSaveButton label={submitLabel} pendingLabel="Creating part…" />
           ) : null}
           {activeAction === "associate" ? (
-            <button
+            <ProductSaveButton
               disabled={existingPartCandidates.length === 0}
+              label="Add Selected Parts"
               name="part_save_action"
-              type="submit"
               value="associate"
-            >
-              Add Selected Parts
-            </button>
+            />
           ) : null}
           <Link
             className="secondary-action secondary-action--light"
@@ -1226,14 +1041,6 @@ export async function EditProductPartsForm({
           >
             Cancel
           </Link>
-          {setupFlow && product ? (
-            <Link
-              className="primary-action"
-              href={`/?module=edit-product-documents&product=${product.id}&setup=product`}
-            >
-              Continue to Documents
-            </Link>
-          ) : null}
         </div>
       </form>
     </section>
@@ -1242,28 +1049,22 @@ export async function EditProductPartsForm({
 
 export async function AddPartParentProductsForm({
   error,
+  originatingParentId,
   partId,
-  loadProduct,
+  returnContext,
+  loadPart,
   addPartParentProductsAction,
+  searchPartParentsAction,
 }: {
   error?: string;
+  originatingParentId?: string;
   partId?: string;
-  loadProduct: LoadProduct;
+  returnContext: ProductEditReturn;
+  loadPart: LoadPartEditorRecord;
   addPartParentProductsAction: FormAction;
+  searchPartParentsAction: (partId: string, query: string) => Promise<ParentProductOption[]>;
 }) {
-  const part = partId ? await loadProduct(partId) : null;
-  const supabase = createSupabaseAdminClient();
-  const { data: candidates, error: candidatesError } = await supabase
-    .from("product")
-    .select("id, sku, name, brand(name), product_subcategory(name, subcategory_code)")
-    .neq("status", "deleted")
-    .order("sku", { ascending: true })
-    .limit(500);
-
-  if (candidatesError) {
-    throw new Error(candidatesError.message);
-  }
-
+  const part = partId ? await loadPart(partId) : null;
   if (!part) {
     return (
       <section className="dashboard-panel">
@@ -1278,72 +1079,26 @@ export async function AddPartParentProductsForm({
     );
   }
 
-  const existingParentIds = new Set(
-    part.usedInParents.map((parent) => parent.parent_product_id),
-  );
-  const parentCandidates = (candidates ?? []).filter((candidate) => {
-    const subcategory = Array.isArray(candidate.product_subcategory)
-      ? candidate.product_subcategory[0]
-      : candidate.product_subcategory;
-    const isPart =
-      ["fixture part", "parts"].includes(subcategory?.name?.toLowerCase() ?? "") ||
-      ["fixture-part", "parts"].includes(subcategory?.subcategory_code?.toLowerCase() ?? "");
-
-    return (
-      candidate.id !== part.id &&
-      !isPart &&
-      !existingParentIds.has(candidate.id)
-    );
-  });
+  const destination = partEditorReturn(part.id, returnContext, { tab: "parents", parentId: originatingParentId });
 
   return (
-    <section className="dashboard-panel">
-      <section className="record-hero">
-        <div>
-          <Link
-            className="subtle-link"
-            href={`/?module=product-parts&part=${part.id}&product_tab=parents`}
-          >
-            Parent Products
-          </Link>
-          <div className="record-title-row">
-            <h2>Add Parent Products</h2>
-          </div>
-          <p>
-            {part.sku} / {part.name}
-          </p>
-        </div>
-      </section>
+    <section className="dashboard-panel product-editor-panel part-parent-editor">
+      <ProductEditHeader partHref={destination.href} product={part} title="Add Parent Products" />
 
       {error ? (
-        <div className="form-alert">{decodeURIComponent(error)}</div>
+        <div className="form-alert" role="alert">{error}</div>
       ) : null}
 
-      <form action={addPartParentProductsAction} className="customer-form">
+      <form action={addPartParentProductsAction} className="customer-form product-editor-form">
         <input name="part_id" type="hidden" value={part.id} />
+        <ProductEditReturnFields context={returnContext} />
+        {originatingParentId ? <input name="product_parent" type="hidden" value={originatingParentId} /> : null}
         <fieldset>
           <legend>Products to Link</legend>
           <p className="fieldset-note">
-            Select one or more regular products that can use this part.
+            Select products that can use this part. Already linked products are excluded.
           </p>
-          {parentCandidates.length === 0 ? (
-            <p className="fieldset-note">
-              All available regular products are already linked, or no regular
-              products are available.
-            </p>
-          ) : (
-            <PartParentProductPicker
-              products={parentCandidates.map((candidate) => ({
-                brandName:
-                  (Array.isArray(candidate.brand)
-                    ? candidate.brand[0]?.name
-                    : candidate.brand?.name) ?? "No brand",
-                id: candidate.id,
-                name: candidate.name,
-                sku: candidate.sku,
-              }))}
-            />
-          )}
+          <PartParentProductPicker searchProducts={searchPartParentsAction.bind(null, part.id)} />
         </fieldset>
 
         <fieldset>
@@ -1353,10 +1108,7 @@ export async function AddPartParentProductsForm({
               Part classification comes from this part&apos;s Product Type and
               applies consistently to every parent product.
             </p>
-            <label className="checkbox-label">
-              <input defaultChecked name="is_required" type="checkbox" />
-              Required part
-            </label>
+            <RequiredPartCheckbox name="is_required" />
             <label className="full-width-field">
               Notes
               <textarea
@@ -1369,12 +1121,10 @@ export async function AddPartParentProductsForm({
         </fieldset>
 
         <div className="form-actions">
-          <button disabled={parentCandidates.length === 0} type="submit">
-            Add Parent Products
-          </button>
+          <ProductSaveButton label="Add Parent Products" pendingLabel="Linking products…" />
           <Link
             className="secondary-action secondary-action--light"
-            href={`/?module=product-parts&part=${part.id}&product_tab=parents`}
+            href={destination.href}
           >
             Cancel
           </Link>
@@ -1386,7 +1136,10 @@ export async function AddPartParentProductsForm({
 
 export async function EditProductVendorsForm({
   error,
+  notice,
   productId,
+  returnContext = {},
+  selectedVendorId,
   selectedVendorProducts,
   vendorAction,
   setupFlow,
@@ -1394,7 +1147,10 @@ export async function EditProductVendorsForm({
   updateProductVendorsAction,
 }: {
   error?: string;
+  notice?: string;
   productId?: string;
+  returnContext?: ProductEditReturn;
+  selectedVendorId?: string;
   selectedVendorProducts?: string;
   vendorAction?: string;
   setupFlow?: boolean;
@@ -1402,15 +1158,6 @@ export async function EditProductVendorsForm({
   updateProductVendorsAction: FormAction;
 }) {
   const product = productId ? await loadProduct(productId) : null;
-  const supabase = createSupabaseAdminClient();
-  const { data: vendors, error: vendorsError } = await supabase
-    .from("vendor")
-    .select("id, name")
-    .eq("status", "active")
-    .order("name", { ascending: true });
-
-  if (vendorsError) throw new Error(vendorsError.message);
-
   if (!product) {
     return (
       <section className="dashboard-panel">
@@ -1424,11 +1171,100 @@ export async function EditProductVendorsForm({
     .map((id) => id.trim())
     .filter(Boolean);
   const action =
-    vendorAction === "add" || vendorAction === "delete" ? vendorAction : "edit";
+    vendorAction === "add" || vendorAction === "summary" || vendorAction === "delete" ? vendorAction : "edit";
   const selectedVendors = product.vendors.filter((vendor) =>
     selectedIds.includes(vendor.id),
   );
-  const cancelHref = `/?module=products&product=${product.id}&product_tab=vendors`;
+  const context = { ...returnContext, tab: "vendors" } as const;
+  const productVendorsHref = productEditorReturn(product.id, context, "vendors").href;
+  const hasVendorLinks = product.vendors.length > 0;
+  const reviewIsPrimary = setupFlow && hasVendorLinks;
+  const reviewHref = hasVendorLinks
+    ? productVendorsHref
+    : productDetailHref(product.id, context.listState, undefined, context.warehouseReturn);
+  const vendorHref = (mode: "add" | "summary") => productEditHref("edit-product-vendors", product.id, context, {
+    vendor_action: mode, ...(setupFlow ? { setup: "product" } : {}),
+  });
+  const cancelHref = (action === "add" && product.vendors.length > 0) || (setupFlow && action !== "add")
+    ? vendorHref("summary")
+    : productVendorsHref;
+
+  if (action === "summary") {
+    return <>
+      <header><ProductBreadcrumb product={product} section="vendors" current="Vendor Links" listState={context.listState} warehouseReturn={context.warehouseReturn} /></header>
+      <section className="dashboard-panel product-editor-panel product-add-vendor-editor">
+        <ProductEditHeader product={product} title="Vendor Links" />
+        {setupFlow ? <ProductSetupGuide currentStep="vendors" productId={product.id} returnContext={context} /> : null}
+        {notice ? <p className="product-editor-notice" role="status">{notice}</p> : null}
+        {hasVendorLinks ? (
+          <ProductVendorRows compact productId={product.id} returnContext={context} setupFlow={setupFlow} vendors={product.vendors} />
+        ) : <p className="fieldset-note">No vendors are linked to this product yet.</p>}
+        <div className="form-actions product-step-actions">
+          {setupFlow ? (
+            <Link className={reviewIsPrimary ? "primary-action" : "secondary-action secondary-action--light"} href={reviewHref}>
+              Finish Setup and Review Product
+            </Link>
+          ) : null}
+          <Link className={reviewIsPrimary ? "secondary-action secondary-action--light" : "primary-action"} href={vendorHref("add")}>
+            {hasVendorLinks ? "Add Another Vendor" : "Add Vendor"}
+          </Link>
+          {!setupFlow ? <Link className="secondary-action secondary-action--light" href={productVendorsHref}>Back to Product Vendors</Link> : null}
+        </div>
+      </section>
+    </>;
+  }
+
+  if (action === "add") {
+    const supabase = createSupabaseAdminClient();
+    const [vendorResult, linksResult] = await Promise.all([
+      supabase.from("vendor").select("id, name").eq("status", "active").order("name"),
+      supabase.from("vendor_product").select("id, vendor_id, is_active").eq("product_id", product.id),
+    ]);
+    if (vendorResult.error || linksResult.error) throw new Error((vendorResult.error ?? linksResult.error)?.message);
+    const links = new Map((linksResult.data ?? []).map((row) => [row.vendor_id, row]));
+    const vendors = (vendorResult.data ?? []).map((vendor) => {
+      const linked = links.get(vendor.id);
+      const editHref = linked?.is_active
+        ? productEditHref("edit-product-vendors", product.id, context, { vendor_action: "edit", selected_vendor_products: linked.id, ...(setupFlow ? { setup: "product" } : {}) })
+        : linked ? `/?module=vendor-product-edit&vendor=${vendor.id}&vendor_product=${linked.id}` : undefined;
+      return { ...vendor, editHref, inactiveLink: linked?.is_active === false };
+    });
+    const canAddVendor = vendors.some((vendor) => !vendor.editHref);
+    return <>
+      <header><ProductBreadcrumb product={product} section="vendors" current="Add Vendor" listState={context.listState} warehouseReturn={context.warehouseReturn} /></header>
+      <section className="dashboard-panel product-editor-panel product-add-vendor-editor">
+        <ProductEditHeader product={product} title="Add Vendor" />
+        {error ? <div className="form-alert" role="alert">{error}</div> : null}
+        {setupFlow ? <ProductSetupGuide currentStep="vendors" productId={product.id} returnContext={context} /> : null}
+        {notice ? <p className="product-editor-notice" role="status">{notice}</p> : null}
+        <form action={updateProductVendorsAction} className="customer-form product-editor-form" key={JSON.stringify(product.vendors.map((vendor) => vendor.id))}>
+          <ProductEditorDraftGuard section="Add Vendor" />
+          <input name="product_id" type="hidden" value={product.id} />
+          <input name="vendor_action" type="hidden" value="add" />
+          <ProductEditReturnFields context={context} />
+          {setupFlow ? <input name="setup_flow" type="hidden" value="product" /> : null}
+          <fieldset>
+            <legend>Vendor Product Details</legend>
+            <p className="fieldset-note">Link an existing vendor. Enter the vendor’s item details and purchasing terms when known.</p>
+            {!canAddVendor ? <p className="fieldset-note">No active, unlinked vendors are available.</p> : null}
+            <div className="form-grid">
+              <ProductVendorSelector key={selectedVendorId ?? ""} initialVendorId={selectedVendorId} summaryHref={vendorHref("summary")} vendors={vendors} />
+              <ProductVendorTermsFields />
+            </div>
+          </fieldset>
+          <div className="form-actions">
+            <ProductSaveButton disabled={!canAddVendor} label="Save Vendor Link" />
+            <Link className="secondary-action secondary-action--light" href={cancelHref}>Cancel</Link>
+            {setupFlow ? (
+              <Link className="secondary-action secondary-action--light" href={reviewHref}>
+                Finish Setup and Review Product
+              </Link>
+            ) : null}
+          </div>
+        </form>
+      </section>
+    </>;
+  }
 
   return (
     <section className="dashboard-panel">
@@ -1439,11 +1275,7 @@ export async function EditProductVendorsForm({
           </Link>
           <div className="record-title-row">
             <h2>
-              {action === "add"
-                ? "Add Vendor"
-                : action === "delete"
-                  ? "Delete Product Vendors"
-                  : "Edit Product Vendors"}
+              {action === "delete" ? "Delete Product Vendors" : "Edit Product Vendors"}
             </h2>
           </div>
           <p>
@@ -1463,6 +1295,7 @@ export async function EditProductVendorsForm({
       <form action={updateProductVendorsAction} className="customer-form">
         <input name="product_id" type="hidden" value={product.id} />
         <input name="vendor_action" type="hidden" value={action} />
+        <ProductEditReturnFields context={context} />
         {setupFlow ? (
           <input name="setup_flow" type="hidden" value="product" />
         ) : null}
@@ -1474,62 +1307,7 @@ export async function EditProductVendorsForm({
             value={id}
           />
         ))}
-        {action === "add" ? (
-          <fieldset>
-            <legend>Vendor Product Details</legend>
-            <div className="form-grid">
-              <label>
-                Vendor
-                <select name="vendor_id" required>
-                  <option value="">Select vendor</option>
-                  {(vendors ?? []).map((vendor) => (
-                    <option key={vendor.id} value={vendor.id}>
-                      {vendor.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Vendor Item No.
-                <input name="vendor_item_number" required />
-              </label>
-              <label>
-                Vendor Item Name
-                <input name="vendor_item_name" />
-              </label>
-              <label>
-                Vendor Price
-                <input
-                  min={0}
-                  name="unit_cost"
-                  required
-                  step="0.0001"
-                  type="number"
-                />
-              </label>
-              <label>
-                Price Currency
-                <select name="currency" defaultValue="USD" required>
-                  <option value="USD">USD — US Dollar</option>
-                  <option value="CNY">CNY — Chinese Yuan</option>
-                </select>
-              </label>
-              <label>
-                MOQ
-                <input
-                  min={0.001}
-                  name="minimum_order_quantity"
-                  step="0.001"
-                  type="number"
-                />
-              </label>
-              <label>
-                Lead Time (days)
-                <input min={0} name="lead_time_days" step={1} type="number" />
-              </label>
-            </div>
-          </fieldset>
-        ) : action === "delete" ? (
+        {action === "delete" ? (
           <fieldset>
             <legend>Confirm Deletion</legend>
             <p className="fieldset-note">
@@ -1552,52 +1330,7 @@ export async function EditProductVendorsForm({
                 <section className="info-card" key={vendor.id}>
                   <h3>{vendor.vendor_name}</h3>
                   <div className="form-grid">
-                    <label>
-                      Vendor Item No.
-                      <input
-                        defaultValue={vendor.vendor_item_number}
-                        name={`vendor_item_number_${vendor.id}`}
-                        required
-                      />
-                    </label>
-                    <label>
-                      Vendor Price
-                      <input
-                        defaultValue={vendor.unit_cost}
-                        min={0}
-                        name={`unit_cost_${vendor.id}`}
-                        required
-                        step="0.0001"
-                        type="number"
-                      />
-                    </label>
-                    <label>
-                      Price Currency
-                      <select defaultValue={vendor.currency} name={`currency_${vendor.id}`} required>
-                        <option value="USD">USD — US Dollar</option>
-                        <option value="CNY">CNY — Chinese Yuan</option>
-                      </select>
-                    </label>
-                    <label>
-                      MOQ
-                      <input
-                        defaultValue={vendor.minimum_order_quantity ?? ""}
-                        min={0.001}
-                        name={`minimum_order_quantity_${vendor.id}`}
-                        step="0.001"
-                        type="number"
-                      />
-                    </label>
-                    <label>
-                      Lead Time (days)
-                      <input
-                        defaultValue={vendor.lead_time_days ?? ""}
-                        min={0}
-                        name={`lead_time_days_${vendor.id}`}
-                        step={1}
-                        type="number"
-                      />
-                    </label>
+                    <ProductVendorTermsFields suffix={`_${vendor.id}`} terms={vendor} />
                   </div>
                 </section>
               ))
@@ -1607,14 +1340,10 @@ export async function EditProductVendorsForm({
         <div className="form-actions">
           <button
             className={action === "delete" ? "danger-action" : undefined}
-            disabled={action !== "add" && selectedVendors.length === 0}
+            disabled={selectedVendors.length === 0}
             type="submit"
           >
-            {action === "add"
-              ? "Add Vendor"
-              : action === "delete"
-                ? "Delete Selected"
-                : "Save Vendor Changes"}
+            {action === "delete" ? "Delete Selected" : "Save Vendor Changes"}
           </button>
           <Link
             className="secondary-action secondary-action--light"
@@ -1625,9 +1354,9 @@ export async function EditProductVendorsForm({
           {setupFlow ? (
             <Link
               className="primary-action"
-              href={`/?module=products&product=${product.id}`}
+              href={reviewHref}
             >
-              Finish Setup
+              Finish Setup and Review Product
             </Link>
           ) : null}
         </div>
@@ -1639,32 +1368,42 @@ export async function EditProductVendorsForm({
 export async function EditProductDescriptionForm({
   error,
   loadProduct,
+  marketingMaterials = false,
   productId,
   saveAction,
+  setupFlow = false,
 }: {
   error?: string;
   loadProduct: LoadProduct;
+  marketingMaterials?: boolean;
   productId?: string;
   saveAction: FormAction;
+  setupFlow?: boolean;
 }) {
   const product = productId ? await loadProduct(productId) : null;
   if (!product) {
     return <section className="dashboard-panel"><div className="form-alert">Product was not found.</div></section>;
   }
   const returnHref = `/?module=products&product=${product.id}&product_tab=profile`;
+  const nextLabel = marketingMaterials ? "Images" : "Specs";
+  const nextHref = productEditHref(productSetupAfterContent(marketingMaterials), product.id, {}, {
+    ...(marketingMaterials ? {} : { spec_section: "dimensions" }), setup: "product", setup_completed: "content",
+  });
 
   return (
     <section className="dashboard-panel">
       <section className="record-hero">
         <div>
           <Link className="subtle-link" href={returnHref}>Product Detail</Link>
-          <div className="record-title-row"><h2>Edit Product Description</h2></div>
+          <div className="record-title-row"><h2>{setupFlow ? "Product Content" : "Edit Product Description"}</h2></div>
           <p>{product.sku} / {product.name}</p>
         </div>
       </section>
       {error ? <div className="form-alert" role="alert">{decodeURIComponent(error)}</div> : null}
+      {setupFlow ? <ProductSetupGuide currentStep="content" productId={product.id} /> : null}
       <form action={saveAction} className="customer-form">
         <input name="product_id" type="hidden" value={product.id} />
+        {setupFlow ? <input name="setup_flow" type="hidden" value="product" /> : null}
         <fieldset>
           <legend>Description</legend>
           <div className="form-grid">
@@ -1675,7 +1414,10 @@ export async function EditProductDescriptionForm({
           </div>
         </fieldset>
         <div className="form-actions">
-          <button type="submit">Save Description</button>
+          <ProductSaveButton label={setupFlow ? `Save Description and Continue to ${nextLabel}` : "Save Description"} />
+          {setupFlow ? (
+            <Link className="secondary-action secondary-action--light" href={nextHref}>Skip to {nextLabel}</Link>
+          ) : null}
           <Link className="secondary-action secondary-action--light" href={returnHref}>Cancel</Link>
         </div>
       </form>
@@ -1685,44 +1427,45 @@ export async function EditProductDescriptionForm({
 
 export async function EditPartPriceForm({
   error,
-  loadProduct,
+  loadPart,
   partId,
+  partOrigin,
+  returnContext,
   saveAction,
 }: {
   error?: string;
-  loadProduct: LoadProduct;
+  loadPart: LoadPartEditorRecord;
   partId?: string;
+  partOrigin: PartProfileReturn;
+  returnContext: ProductEditReturn;
   saveAction: FormAction;
 }) {
-  const part = partId ? await loadProduct(partId) : null;
+  const part = partId ? await loadPart(partId) : null;
   if (!part) return <section className="dashboard-panel"><div className="form-alert">Part was not found.</div></section>;
-  const returnHref = `/?module=product-parts&part=${part.id}&product_tab=profile`;
+  const destination = partEditorReturn(part.id, returnContext, partOrigin);
+  const currentPrice = part.default_price === null ? "Not set"
+    : part.currency === "USD" ? money(part.default_price) : `${part.currency} ${part.default_price.toFixed(2)}`;
 
   return (
-    <section className="dashboard-panel">
-      <section className="record-hero">
-        <div>
-          <Link className="subtle-link" href={returnHref}>Part Detail</Link>
-          <div className="record-title-row"><h2>Edit Part Customer Price</h2></div>
-          <p>{part.sku} / {part.name}</p>
-        </div>
-      </section>
-      {error ? <div className="form-alert" role="alert">{decodeURIComponent(error)}</div> : null}
-      <form action={saveAction} className="customer-form">
+    <section className="part-price-page">
+      <header className="part-price-heading">
+        <PartEditBreadcrumb partHref={destination.href} sku={part.sku} current="Edit Part Customer Price" />
+        <h1>Edit Part Customer Price</h1>
+        <p>{part.sku} · {part.name}</p>
+      </header>
+      <form action={saveAction} className="dashboard-panel customer-form part-price-form">
         <input name="part_id" type="hidden" value={part.id} />
-        <fieldset>
-          <legend>Customer Pricing</legend>
-          <div className="form-grid">
-            <label>
-              Customer Price ({part.currency})
-              <input defaultValue={part.default_price ?? ""} min={0} name="customer_price" step="0.01" type="number" />
-            </label>
-            <p className="fieldset-note full-width-field">Leave the price blank when this part has no set selling price. Enter 0 for a free part.</p>
-          </div>
-        </fieldset>
+        <ProductEditReturnFields context={returnContext} />
+        <input name="product_tab" type="hidden" value={partOrigin.tab ?? "profile"} />
+        {partOrigin.parentId ? <input name="product_parent" type="hidden" value={partOrigin.parentId} /> : null}
+        <dl className="part-price-current">
+          <div><dt>Current price</dt><dd>{currentPrice}</dd></div>
+        </dl>
+        {error ? <p className="form-alert" role="alert">{error}</p> : null}
+        <PartCustomerPriceField currency={part.currency} key={part.id} price={part.default_price} />
         <div className="form-actions">
-          <button type="submit">Save Part Price</button>
-          <Link className="secondary-action secondary-action--light" href={returnHref}>Cancel</Link>
+          <ProductSaveButton label="Save Price" />
+          <Link className="secondary-action secondary-action--light" href={destination.href}>Cancel</Link>
         </div>
       </form>
     </section>
@@ -1730,6 +1473,7 @@ export async function EditPartPriceForm({
 }
 
 export async function EditProductProfileForm({
+  returnContext = {},
   brandOptions,
   categoryOptions,
   subcategoryOptions,
@@ -1737,6 +1481,7 @@ export async function EditProductProfileForm({
   designStyleOptions,
   error,
   materialOptions,
+  partOrigin,
   productId,
   profileOnly = false,
   setupFlow,
@@ -1744,6 +1489,7 @@ export async function EditProductProfileForm({
   loadProduct,
   updateProductProfileAction,
 }: {
+  returnContext?: ProductEditReturn;
   brandOptions: SelectOption[];
   categoryOptions: SelectOption[];
   subcategoryOptions: SubcategoryOption[];
@@ -1751,6 +1497,7 @@ export async function EditProductProfileForm({
   designStyleOptions: DesignStyleOption[];
   error?: string;
   materialOptions: SelectOption[];
+  partOrigin?: PartProfileReturn;
   productId?: string;
   profileOnly?: boolean;
   setupFlow?: boolean;
@@ -1774,58 +1521,64 @@ export async function EditProductProfileForm({
     );
   }
 
-  return (
-    <section className="dashboard-panel">
-      <section className="record-hero">
-        <div>
-          <Link
-            className="subtle-link"
-            href="/?module=products"
-          >
-            Product Dashboard
-          </Link>
-          <div className="record-title-row">
-            <h2>Edit Product Profile</h2>
-          </div>
-          <p>
-            <Link className="subtle-link" href={`/?module=products&product=${product.id}`}>
-              {product.sku} / {product.name}
-            </Link>
-          </p>
-        </div>
-      </section>
+  const profileContext = { ...returnContext, tab: "profile" } as const;
+  const partProfile = !setupFlow && (Boolean(partOrigin) || isRelatedProductPart({
+    sku: product.sku,
+    product_subcategory: subcategoryOptions.find(({ id }) => id === product.subcategory_id) ?? { name: product.subcategory_name },
+  }));
+  const destination = partProfile
+    ? partEditorReturn(product.id, profileContext, partOrigin ?? {})
+    : productEditorReturn(product.id, profileContext, "profile");
+  const saveLabel = partProfile ? "Save Part Profile" : setupFlow ? "Save Profile and Continue to Pricing / Finish" : "Save Product Profile";
+  const editableMaterialIds = new Set(materialOptions.map((material) => material.id));
+  const unavailableMaterials = product.materials.filter((_, index) => !editableMaterialIds.has(product.material_ids[index]));
 
-      {error ? (
-        <div className="form-alert">{decodeURIComponent(error)}</div>
-      ) : null}
-      <ProductEditNavigation
-        activeTab="profile"
-        currentStep="profile"
-        productId={product.id}
-        setupFlow={setupFlow}
+  return (
+    <section className="dashboard-panel product-editor-panel product-profile-editor">
+      <ProductEditHeader
+        breadcrumb={partProfile ? undefined : { section: "profile", listState: profileContext.listState }}
+        partHref={partProfile ? destination.href : undefined}
+        product={product}
+        title={partProfile ? "Edit Part Profile" : "Edit Product Profile"}
       />
 
-      <form action={updateProductProfileAction} className="customer-form">
+      {error ? (
+        <div className="form-alert" role="alert">{decodeURIComponent(error)}</div>
+      ) : null}
+      {setupFlow ? <ProductSetupGuide currentStep="profile" productId={product.id} /> : null}
+
+      <form action={updateProductProfileAction} className="customer-form product-editor-form">
+        <ProductEditorDraftGuard section={partProfile ? "Part Profile" : "Product Profile"} />
         <input name="product_id" type="hidden" value={product.id} />
+        <ProductEditReturnFields context={profileContext} />
+        {partProfile ? <>
+          <input name="return_module" type="hidden" value="product-parts" />
+          <input name="product_tab" type="hidden" value={partOrigin?.tab ?? "profile"} />
+          {partOrigin?.parentId ? <input name="product_parent" type="hidden" value={partOrigin.parentId} /> : null}
+        </> : null}
         <input name="original_sku" type="hidden" value={product.sku} />
-        {profileOnly ? <input name="profile_section" type="hidden" value="profile" /> : null}
+        {profileOnly || partProfile ? <input name="profile_section" type="hidden" value="profile" /> : null}
         {setupFlow ? (
           <input name="setup_flow" type="hidden" value="product" />
         ) : null}
 
         <fieldset>
-          <legend>Core Product</legend>
+          <legend>{partProfile ? "Part Details" : "Core Product"}</legend>
           <div className="form-grid">
+            <div>
+              <label>
+                Current SKU
+                <input aria-describedby="current-product-sku-help" className="current-product-sku" readOnly value={product.sku} />
+              </label>
+              <p className="field-help product-profile-field-help" id="current-product-sku-help">Use Correct SKU to change this value.</p>
+            </div>
             <label>
-              SKU
-              <input readOnly value={product.sku} />
-            </label>
-            <label>
-              Product Name
+              {partProfile ? "Part Name" : "Product Name"}
               <input defaultValue={product.name} name="name" required />
             </label>
             <details className="sku-correction full-width-field">
               <summary>Correct SKU</summary>
+              <p className="fieldset-note">Enter the corrected SKU and a reason, then select {saveLabel}.</p>
               <div className="form-grid">
                 <label>
                   Corrected SKU
@@ -1848,53 +1601,56 @@ export async function EditProductProfileForm({
               initialCategoryId={product.category_id ?? ""}
               initialCategoryName={product.category_name ?? ""}
               initialSubcategoryId={product.subcategory_id ?? ""}
+              initialSubcategoryName={product.subcategory_name ?? ""}
               initialProductTypeId={product.type_id ?? ""}
+              initialProductTypeName={product.type_name ?? ""}
               initialDesignStyleId={product.design_style_id ?? ""}
               initialSuiteId={product.signature_suite_id ?? ""}
+              partProfile={partProfile}
               suites={styleOptions}
+              fixtureFields={<>
+                {!partProfile ? <label>
+                  Collection / Family
+                  <input defaultValue={product.collection ?? ""} name="collection" />
+                </label> : null}
+                <div className="full-width-field">
+                  <span className="field-label">Main Materials</span>
+                  <div className="checkbox-option-list product-material-options">
+                    {materialOptions.map((material) => (
+                      <Fragment key={material.id}>
+                        <input name="material_option_id" type="hidden" value={material.id} />
+                        <label className="checkbox-label"><input defaultChecked={product.material_ids.includes(material.id)} name="material_id" type="checkbox" value={material.id} />{material.name}</label>
+                      </Fragment>
+                    ))}
+                    {materialOptions.length === 0 ? <span className="fieldset-note">No material options available.</span> : null}
+                  </div>
+                  {unavailableMaterials.length > 0 ? <p className="field-help">Already assigned and unavailable for selection: {unavailableMaterials.join(", ")}.</p> : null}
+                </div>
+              </>}
             />
-            <label>
-              Collection / Family
-              <input
-                defaultValue={product.collection ?? ""}
-                name="collection"
-              />
-            </label>
-            <div className="full-width-field">
-              <span className="field-label">Main Materials</span>
-              <div className="checkbox-option-list product-material-options">
-                {materialOptions.map((material) => <label className="checkbox-label" key={material.id}><input defaultChecked={product.material_ids.includes(material.id)} name="material_id" type="checkbox" value={material.id} />{material.name}</label>)}
-                {materialOptions.length === 0 ? <span className="fieldset-note">No active materials have been configured.</span> : null}
-              </div>
-            </div>
           </div>
         </fieldset>
 
-        <fieldset>
-          <legend>{profileOnly ? "Profile Settings" : "Status / Eligibility"}</legend>
+        <fieldset data-product-status-eligibility>
+          <legend>{partProfile ? "Part Status" : profileOnly ? "Profile Settings" : "Status / Eligibility"}</legend>
           <div className="form-grid">
             <label id="product-lifecycle-status">
               Lifecycle Status
               <select defaultValue={product.status} name="status">
-                <option value="pending">Pending</option>
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
-                <option value="discontinued">Discontinued</option>
-                {!profileOnly || product.status === "deleted" ? <option value="deleted">Deleted</option> : null}
+                {PRODUCT_LIFECYCLE_CHOICES.map((status) => <option key={status} value={status}>{label(status)}</option>)}
+                {(!partProfile && !profileOnly) || product.status === "deleted" ? <option value="deleted">Deleted</option> : null}
               </select>
             </label>
-            {!profileOnly ? <label>
+            <label>
               Sellability
               <select
                 defaultValue={product.sellability_status}
                 name="sellability_status"
               >
-                <option value="hidden">Hidden</option>
-                <option value="sellable">Sellable</option>
-                <option value="blocked">Blocked</option>
-                <option value="override_required">Override Required</option>
+                {PRODUCT_SELLABILITY_CHOICES.map((choice) => <option key={choice} value={choice}>{label(choice)}</option>)}
               </select>
-            </label> : null}
+            </label>
+            {!partProfile ? <>
             <label>
               Customer Eligibility
               <select
@@ -1908,7 +1664,7 @@ export async function EditProductProfileForm({
               </select>
             </label>
             <label>
-              Primary Showroom Count
+              Count Toward Primary Showroom
               <select
                 defaultValue={
                   product.counts_toward_primary_showroom_default === false
@@ -1928,10 +1684,11 @@ export async function EditProductProfileForm({
                 name="primary_showroom_exclusion_reason"
               />
             </label>
+            </> : null}
           </div>
         </fieldset>
 
-        {!profileOnly ? <fieldset>
+        {!partProfile && !profileOnly && !setupFlow ? <fieldset>
           <legend>Description</legend>
           <div className="form-grid">
             <label className="full-width-field">
@@ -1947,12 +1704,13 @@ export async function EditProductProfileForm({
         </fieldset> : null}
 
         <div className="form-actions">
-          <button type="submit">
-            {setupFlow ? "Save Profile and Continue to Pricing / Finish" : "Save Product Profile"}
-          </button>
+          <ProductSaveButton label={setupFlow ? <>
+            <span className="product-profile-fixture-continue">{saveLabel}</span>
+            <span className="product-profile-marketing-continue">Save Profile and Continue to Product Content</span>
+          </> : saveLabel} />
           <Link
             className="secondary-action secondary-action--light"
-            href={`/?module=products&product=${product.id}`}
+            href={destination.href}
           >
             Cancel
           </Link>
@@ -1962,7 +1720,10 @@ export async function EditProductProfileForm({
   );
 }
 
-export async function EditProductPricingForm({ error, finishOptions, loadProduct, productId, saveAction, setupFlow = false }: {
+export async function EditProductPricingForm({
+  error, finishOptions, loadProduct, productId, returnContext = {}, saveAction, setupFlow = false,
+}: {
+  returnContext?: ProductEditReturn;
   error?: string;
   finishOptions: SelectOption[];
   loadProduct: LoadProduct;
@@ -1993,26 +1754,33 @@ export async function EditProductPricingForm({ error, finishOptions, loadProduct
   };
   const mainFinishId = finishOptions.find((finish) => product.finishes.includes(finish.name))?.id ?? "";
 
-  return <section className="dashboard-panel">
-    <section className="record-hero"><div><Link className="subtle-link" href={`/?module=products&product=${product.id}&product_tab=profile`}>Product Profile</Link><div className="record-title-row"><h2>Edit Pricing / Finish</h2></div><p>{product.sku} / {product.name}</p></div></section>
-    {error ? <div className="form-alert">{decodeURIComponent(error)}</div> : null}
-    <ProductEditNavigation
-      activeTab="profile"
-      currentStep="pricing"
-      productId={product.id}
-      setupFlow={setupFlow}
+  const destination = productEditorReturn(product.id, returnContext, "profile");
+
+  return <section className="dashboard-panel product-editor-panel product-pricing-editor">
+    <ProductEditHeader
+      breadcrumb={{ current: "Pricing / Finish", listState: returnContext.listState, warehouseReturn: returnContext.warehouseReturn }}
+      product={product}
+      title="Edit Pricing / Finish"
     />
-    <form action={saveAction} className="customer-form">
+    <ProductSetupGuide currentStep="pricing" productId={product.id} returnContext={returnContext} />
+    {error ? <div className="form-alert">{decodeURIComponent(error)}</div> : null}
+    <form action={saveAction} className="customer-form product-editor-form">
       <input name="product_id" type="hidden" value={product.id} />
+      <ProductEditReturnFields context={returnContext} />
       {setupFlow ? <input name="setup_flow" type="hidden" value="product" /> : null}
       <fieldset><legend>Product Pricing</legend><ProductPricingFields basePrice={product.default_price} currency={product.currency} defaults={defaults} /></fieldset>
       <fieldset><legend>Main Finish</legend><ProductFinishFields categories={finishCategories.data ?? []} finishes={finishOptions} initialFinishId={mainFinishId} processes={surfaceProcesses.data ?? []} subcategories={finishSubcategories.data ?? []} /></fieldset>
-      <div className="form-actions"><button type="submit">{setupFlow ? "Save Pricing / Finish and Continue to Specs" : "Save Pricing / Finish"}</button><Link className="secondary-action secondary-action--light" href={`/?module=products&product=${product.id}&product_tab=profile`}>Cancel</Link>{setupFlow ? <Link className="secondary-action secondary-action--light" href={`/?module=edit-product-specs&product=${product.id}&spec_section=dimensions&setup=product`}>Skip to Specs</Link> : null}</div>
+      <div className="form-actions">
+        <ProductSaveButton label={setupFlow ? "Save Pricing / Finish and Continue to Product Content" : "Save Pricing / Finish"} />
+        <Link className="secondary-action secondary-action--light" href={destination.href}>Cancel</Link>
+        {setupFlow ? <Link className="secondary-action secondary-action--light" href={`/?module=edit-product-description&product=${product.id}&setup=product&setup_completed=pricing`}>Skip to Product Content</Link> : null}
+      </div>
     </form>
   </section>;
 }
 
 export async function EditProductSpecsForm({
+  returnContext = {},
   error,
   productId,
   setupFlow,
@@ -2020,6 +1788,7 @@ export async function EditProductSpecsForm({
   loadProduct,
   updateProductSpecsAction,
 }: {
+  returnContext?: ProductEditReturn;
   error?: string;
   productId?: string;
   setupFlow?: boolean;
@@ -2054,9 +1823,8 @@ export async function EditProductSpecsForm({
     );
   };
   const fieldGroups: Record<
-    string,
+    Exclude<ProductSpecSectionKey, "other">,
     {
-      label: string;
       fields: {
         key: string;
         label: string;
@@ -2069,7 +1837,6 @@ export async function EditProductSpecsForm({
     }
   > = {
     dimensions: {
-      label: "Dimensions and Weight",
       fields: [
         {
           key: "body_dimension",
@@ -2086,13 +1853,12 @@ export async function EditProductSpecsForm({
         {
           key: "net_weight",
           label: "Net Weight",
-          names: ["net weight", "product net weight"],
+          names: PRODUCT_NET_WEIGHT_SPEC_NAMES,
           unit: "lb",
         },
       ],
     },
     electrical: {
-      label: "Electrical / Bulbs",
       fields: [
         {
           key: "max_wattage",
@@ -2148,7 +1914,6 @@ export async function EditProductSpecsForm({
       ],
     },
     hanging: {
-      label: "Hanging / Suspension",
       fields: [
         {
           key: "canopy_dimensions",
@@ -2165,7 +1930,6 @@ export async function EditProductSpecsForm({
       ],
     },
     led: {
-      label: "Integrated LED",
       fields: [
         {
           key: "integrated_led",
@@ -2202,7 +1966,6 @@ export async function EditProductSpecsForm({
       ],
     },
     safety: {
-      label: "Safety / Identifiers",
       fields: [
         {
           key: "dry_rated",
@@ -2232,7 +1995,6 @@ export async function EditProductSpecsForm({
       ],
     },
     packing: {
-      label: "Packing Specification",
       fields: [
         {
           key: "cardboard_spec",
@@ -2249,9 +2011,9 @@ export async function EditProductSpecsForm({
       ],
     },
   };
-  const sectionKey = Object.keys(fieldGroups).includes(specSection)
-    ? specSection
-    : "dimensions";
+  const { current, previous, next } = productSpecStep(specSection);
+  const currentSection = current.key;
+  const sectionKey = currentSection === "other" ? "dimensions" : currentSection;
   const section = fieldGroups[sectionKey];
   const canopySpec = findSpec(["canopy dimensions", "canopy shape / size", "canopy shape and size", "canopy size"]);
   const legacyCanopy = canopySpec ? canopyParts(canopySpec.attribute_name, canopySpec.attribute_value) : null;
@@ -2263,70 +2025,69 @@ export async function EditProductSpecsForm({
   const otherSpecs = product.specAttributes.filter(
     (spec) => !knownSpecNames.has(normalizeSpecName(spec.attribute_name)),
   );
+  const savedValues = (key: Exclude<ProductSpecSectionKey, "other">) =>
+    Object.fromEntries(fieldGroups[key].fields.map((field) => [field.key, findSpec(field.names)?.attribute_value ?? ""]));
+  const hanging = product.hangingConfig;
+  const statuses = productSpecStatuses({
+    fields: {
+      dimensions: savedValues("dimensions"),
+      electrical: savedValues("electrical"),
+      hanging: savedValues("hanging"),
+      led: savedValues("led"),
+      safety: savedValues("safety"),
+      packing: savedValues("packing"),
+    },
+    body: {
+      width: product.body_width, depth: product.body_depth, height: product.body_height, unit: product.body_dimension_unit,
+    },
+    hanging: {
+      mountingType: hanging?.mounting_type,
+      chainLength: hanging?.chain_length,
+      wireLength: hanging?.wire_length,
+      minHeight: product.minHeightIn,
+      maxHeight: product.maxHeightIn,
+      hasOtherDetails: product.slopedCeilingCompatible !== null || Boolean(hanging && (
+        hanging.downrod_included !== null || hanging.rod_length?.trim() || hanging.rods.length
+        || hanging.canopy_detail?.trim() || hanging.notes?.trim()
+      )),
+    },
+    otherValues: otherSpecs.map((spec) => spec.attribute_value),
+  });
+
+  const destination = productEditorReturn(product.id, returnContext, "specs");
+  const specNavigation = { currentSection, productId: product.id, returnContext, setupFlow: Boolean(setupFlow) };
 
   return (
-    <section className="dashboard-panel">
-      <section className="record-hero">
-        <div>
-          <Link
-            className="subtle-link"
-            href={`/?module=products&product=${product.id}&product_tab=specs`}
-          >
-            Product Specs
-          </Link>
-          <div className="record-title-row">
-            <h2>Edit Product Specs</h2>
-          </div>
-          <p>
-            {product.sku} / {product.name}
-          </p>
-        </div>
-      </section>
+    <section className="dashboard-panel product-editor-panel product-spec-editor">
+      <ProductEditHeader breadcrumb={{ section: "specs", listState: returnContext.listState, warehouseReturn: returnContext.warehouseReturn }} product={product} title={`Edit ${current.label}`} />
 
       {error ? (
         <div className="form-alert" role="alert">{decodeURIComponent(error)}</div>
       ) : null}
-      {setupFlow ? (
-        <ProductSetupGuide currentStep="specs" productId={product.id} />
-      ) : (
-        <nav className="tab-nav" aria-label="Product detail tabs">
-          {PRODUCT_DETAIL_TABS.map((tab) => (
-            <Link
-              aria-current={tab.key === "specs" ? "page" : undefined}
-              href={`/?module=products&product=${product.id}&product_tab=${tab.key}`}
-              key={tab.key}
-            >
-              {tab.label}
-            </Link>
-          ))}
-        </nav>
-      )}
+      <ProductStepNotice queryKey="spec_notice" />
+      {setupFlow ? <ProductSetupGuide currentStep="specs" productId={product.id} returnContext={returnContext} /> : null}
 
       <ProductSpecEditTabs
-        currentSection={specSection === "other" ? "other" : sectionKey}
-        productId={product.id}
-        setupFlow={Boolean(setupFlow)}
-        tabs={[
-          ...Object.entries(fieldGroups).map(([key, group]) => ({
-            key,
-            label: group.label,
-          })),
-          { key: "other", label: "Other Specs" },
-        ]}
+        {...specNavigation}
+        statuses={statuses}
+        tabs={PRODUCT_SPEC_SECTIONS}
       />
+      <p className="product-spec-progress-note">Status reflects saved specs. Optional sections can be left blank.</p>
 
-      <form action={updateProductSpecsAction} className="customer-form" id="product-spec-edit-form">
+      <form action={updateProductSpecsAction} className="customer-form product-editor-form" id="product-spec-edit-form" key={`${product.id}:${currentSection}`}>
+        <ProductEditorDraftGuard section={current.label} />
         <input name="product_id" type="hidden" value={product.id} />
+        <ProductEditReturnFields context={returnContext} />
         <input
           name="spec_section"
           type="hidden"
-          value={specSection === "other" ? "other" : sectionKey}
+          value={currentSection}
         />
         {setupFlow ? (
           <input name="setup_flow" type="hidden" value="product" />
         ) : null}
 
-        {specSection === "other" ? (
+        {currentSection === "other" ? (
           <fieldset>
             <legend>Other Saved Specs</legend>
             {otherSpecs.length === 0 ? (
@@ -2366,9 +2127,9 @@ export async function EditProductSpecsForm({
             </div>
             <div className="form-subsection">
               <h3>Add Custom Specs</h3>
-              <div className="form-grid">
+              <div className="product-custom-specs">
                 {[1, 2, 3].map((rowNumber) => (
-                  <Fragment key={rowNumber}>
+                  <div className="form-grid product-custom-spec-row" key={rowNumber}>
                     <label>
                       Spec Name
                       <input
@@ -2390,14 +2151,14 @@ export async function EditProductSpecsForm({
                         placeholder="Optional"
                       />
                     </label>
-                  </Fragment>
+                  </div>
                 ))}
               </div>
             </div>
           </fieldset>
         ) : section.fields.length > 0 ? (
           <fieldset>
-            <legend>{section.label}</legend>
+            <legend>{current.label}</legend>
             {sectionKey === "dimensions" ? (
               <div className="body-dimension-edit">
                 <div className="body-dimension-fields">
@@ -2454,6 +2215,10 @@ export async function EditProductSpecsForm({
               <div className={sectionKey === "electrical" ? "form-grid electrical-spec-grid" : "form-grid"}>
                 {section.fields.filter((field) => sectionKey !== "dimensions" || field.key !== "body_dimension").map((field) => {
                   const existingSpec = findSpec(field.names);
+                  const unit = existingSpec?.unit ?? field.unit ?? "";
+                  const hasFixedUnit = field.unit !== undefined;
+                  const isShadeDimension = field.key === "shade_dimension";
+                  const isFixtureNetWeight = field.key === "net_weight";
                   const isChecked = ["yes", "true", "included", "1"].includes(
                     (existingSpec?.attribute_value ?? "").toLowerCase(),
                   );
@@ -2481,22 +2246,28 @@ export async function EditProductSpecsForm({
                           </select>
                         </label>
                       ) : field.showUnit !== false ? (
-                        <label className="full-width-field">
-                          {field.label}
-                          <span className="spec-input-row">
-                            <input
-                              defaultValue={field.key === "canopy_dimensions" ? legacyCanopy?.dimensions ?? "" : existingSpec?.attribute_value ?? ""}
-                              name={`spec_value_${field.key}`}
-                            />
-                            <input
-                              aria-label={`${field.label} unit`}
-                              defaultValue={
-                                existingSpec?.unit ?? field.unit ?? ""
-                              }
-                              name={`spec_unit_${field.key}`}
-                            />
-                          </span>
-                        </label>
+                        <div className="full-width-field">
+                          <label>
+                            {field.label}
+                            <span className={hasFixedUnit ? "spec-fixed-unit-field" : "spec-input-row"}>
+                              <input
+                                aria-describedby={isShadeDimension ? "shade-dimension-hint" : isFixtureNetWeight ? "fixture-net-weight-hint" : undefined}
+                                defaultValue={field.key === "canopy_dimensions" ? legacyCanopy?.dimensions ?? "" : existingSpec?.attribute_value ?? ""}
+                                name={`spec_value_${field.key}`}
+                              />
+                              {hasFixedUnit ? (
+                                <>
+                                  {unit ? <span className="spec-unit-suffix">{unit}</span> : null}
+                                  <input name={`spec_unit_${field.key}`} type="hidden" value={unit} />
+                                </>
+                              ) : (
+                                <input aria-label={`${field.label} unit`} defaultValue={unit} name={`spec_unit_${field.key}`} />
+                              )}
+                            </span>
+                          </label>
+                          {isShadeDimension ? <p className="spec-field-hint" id="shade-dimension-hint">Enter dimensions as text, for example 6 W × 8 H.</p> : null}
+                          {isFixtureNetWeight ? <p className="spec-field-hint" id="fixture-net-weight-hint">Enter the weight of one complete fixture without packaging.</p> : null}
+                        </div>
                       ) : field.key === "bulb_base" ? (
                         <label>
                           {field.label}
@@ -2553,7 +2324,7 @@ export async function EditProductSpecsForm({
           </fieldset>
         ) : null}
 
-        {sectionKey === "hanging" && specSection !== "other" ? (
+        {currentSection === "hanging" ? (
           <fieldset>
             <legend>Hanging Configuration</legend>
             <input name="include_hanging_config" type="hidden" value="yes" />
@@ -2576,12 +2347,15 @@ export async function EditProductSpecsForm({
                 </select>
               </label>
               <label>
-                Wire Length (in)
-                <input
-                  defaultValue={normalizeInchLength(product.hangingConfig?.wire_length) ?? product.hangingConfig?.wire_length ?? ""}
-                  inputMode="decimal"
-                  name="hanging_wire_length"
-                />
+                Wire Length
+                <span className="spec-fixed-unit-field">
+                  <input
+                    defaultValue={normalizeInchLength(product.hangingConfig?.wire_length) ?? product.hangingConfig?.wire_length ?? ""}
+                    inputMode="decimal"
+                    name="hanging_wire_length"
+                  />
+                  <span className="spec-unit-suffix">in</span>
+                </span>
               </label>
               <label>
                 Canopy Shape
@@ -2602,25 +2376,30 @@ export async function EditProductSpecsForm({
           </fieldset>
         ) : null}
 
-        {error && sectionKey === "hanging" ? (
-          <div className="form-alert" role="alert">{decodeURIComponent(error)}</div>
-        ) : null}
         <div className="form-actions">
-          <ProductSpecSaveButton label={setupFlow ? "Save Specs and Continue to Packing" : sectionKey === "hanging" ? "Save Hanging / Suspension Specs" : "Save Product Specs"} />
+          {setupFlow && !previous ? (
+            <Link
+              aria-label="Previous: Product Content"
+              className="secondary-action secondary-action--light"
+              href={productEditHref("edit-product-description", product.id, returnContext, { setup: "product" })}
+            >
+              Previous
+            </Link>
+          ) : null}
+          <ProductSpecSectionActions {...specNavigation} previous={previous} skipTo={"optional" in current ? next : undefined} />
+          {next ? <ProductSaveButton label={`Save & Next: ${next.label}`} /> : (
+            <>
+              <ProductSaveButton label="Finish Specs" name="spec_finish_action" value="detail" secondary={setupFlow} />
+              <ProductSaveButton label="Save & Continue to Packing / Boxes" name="spec_finish_action" value="packing" secondary={!setupFlow} />
+            </>
+          )}
+          <button hidden name="spec_next_section" type="submit" />
           <Link
             className="secondary-action secondary-action--light"
-            href={`/?module=products&product=${product.id}&product_tab=specs`}
+            href={destination.href}
           >
             Cancel
           </Link>
-          {setupFlow ? (
-            <Link
-              className="secondary-action secondary-action--light"
-              href={`/?module=add-product-box&product=${product.id}&setup=product`}
-            >
-              Skip to Packing
-            </Link>
-          ) : null}
         </div>
       </form>
     </section>
@@ -2628,6 +2407,7 @@ export async function EditProductSpecsForm({
 }
 
 export async function EditProductBoxesForm({
+  returnContext = {},
   boxId,
   error,
   packingOnly = false,
@@ -2636,6 +2416,7 @@ export async function EditProductBoxesForm({
   loadProduct,
   updateProductBoxesAction,
 }: {
+  returnContext?: ProductEditReturn;
   boxId?: string;
   error?: string;
   packingOnly?: boolean;
@@ -2674,37 +2455,23 @@ export async function EditProductBoxesForm({
     return spec?.attribute_value ?? "";
   };
 
+  const destination = setupFlow
+    ? { href: productEditHref("add-product-box", product.id, returnContext, { setup: "product", box_view: "list" }), label: "Packing / Boxes" }
+    : productEditorReturn(product.id, returnContext, "packing");
+
   return (
-    <section className="dashboard-panel">
-      <section className="record-hero">
-        <div>
-          <Link
-            className="subtle-link"
-            href={`/?module=products&product=${product.id}&product_tab=packing`}
-          >
-            Packing / Boxes
-          </Link>
-          <div className="record-title-row">
-            <h2>{selectedBox ? `Edit Box ${selectedBox.box_sequence}` : packingOnly ? "Edit Packing Specification" : "Edit Product Boxes"}</h2>
-          </div>
-          <p>
-            {product.sku} / {product.name}
-          </p>
-        </div>
-      </section>
+    <section className={packingOnly ? "dashboard-panel product-editor-panel product-editor-panel--short" : "dashboard-panel product-editor-panel"}>
+      <ProductEditHeader breadcrumb={{ section: "packing", listState: returnContext.listState }} destination={destination} product={product} title={selectedBox ? `Edit Box ${selectedBox.box_sequence}` : packingOnly ? "Edit Packing Specification" : "Edit Product Boxes"} />
 
       {error ? (
         <div className="form-alert">{decodeURIComponent(error)}</div>
       ) : null}
-      <ProductEditNavigation
-        activeTab="packing"
-        currentStep="packing"
-        productId={product.id}
-        setupFlow={setupFlow}
-      />
+      {setupFlow ? <ProductSetupGuide currentStep="packing" productId={product.id} /> : null}
 
-      <form action={updateProductBoxesAction} className="customer-form">
+      <form action={updateProductBoxesAction} className="customer-form product-editor-form">
+        {setupFlow ? <ProductEditorDraftGuard section={selectedBox ? `Box ${selectedBox.box_sequence}` : "Packing Settings"} /> : null}
         <input name="product_id" type="hidden" value={product.id} />
+        <ProductEditReturnFields context={returnContext} />
         {selectedBox ? <input name="target_box_id" type="hidden" value={selectedBox.id} /> : null}
         {packingOnly ? <input name="packing_only" type="hidden" value="1" /> : null}
         {setupFlow ? (
@@ -2715,8 +2482,11 @@ export async function EditProductBoxesForm({
           <legend>Packing Specification</legend>
           <div className="form-grid">
             <label>
-              Pieces Per Carton (Pcs/Ctn)
-              <input defaultValue={product.pieces_per_carton} min="0.001" name="pieces_per_carton" required step="0.001" type="number" />
+              Pieces per carton
+              <span className="product-fixed-unit">
+                <input defaultValue={product.pieces_per_carton} min="0.001" name="pieces_per_carton" required step="0.001" type="number" />
+                <span>pcs/ctn</span>
+              </span>
             </label>
             <label className="checkbox-label">
               <input defaultChecked={product.no_box_needed} name="no_box_needed" type="checkbox" />
@@ -2761,35 +2531,45 @@ export async function EditProductBoxesForm({
                   <div className="box-edit-header">
                     <div className="box-edit-title-row">
                       <strong>Box {box.box_sequence}</strong>
-                      <label className="checkbox-label checkbox-label--box-header">
-                        <input
-                          defaultChecked={box.is_required_for_sale}
-                          name={`is_required_for_sale_${box.id}`}
-                          type="checkbox"
-                        />
-                        Required Box
-                      </label>
+                      <div>
+                        <label className="checkbox-label checkbox-label--box-header">
+                          <input
+                            aria-describedby={`required-box-help-${box.id}`}
+                            defaultChecked={box.is_required_for_sale}
+                            name={`is_required_for_sale_${box.id}`}
+                            type="checkbox"
+                          />
+                          Required Box
+                        </label>
+                        <small className="field-help" id={`required-box-help-${box.id}`}>Check if every complete product set needs this box.</small>
+                      </div>
                     </div>
-                    <label className="checkbox-label checkbox-label--compact">
+                    {!setupFlow || !selectedBox ? <label className="checkbox-label checkbox-label--compact">
                       <input
                         name="delete_box_ids"
                         type="checkbox"
                         value={box.id}
                       />
                       Delete
-                    </label>
+                    </label> : null}
                     <input name="box_ids" type="hidden" value={box.id} />
                   </div>
-                  <div className="form-grid box-edit-grid">
-                    <label className="box-field--label">
+                  <div className="form-grid">
+                    <label>
                       Label
                       <input
+                          autoComplete="off"
                         defaultValue={box.box_label ?? ""}
                         name={`box_label_${box.id}`}
                       />
                     </label>
-                    <BoxMeasurementFields compact suffix={`_${box.id}`} values={{ width: box.box_width, depth: box.box_length, height: box.box_height, netWeight: box.net_weight, grossWeight: box.gross_weight }} />
-                    <label className="box-field--notes">
+                    <BoxMeasurementFields
+                      initialDimensionUnit={box.display_dimension_unit}
+                      initialWeightUnit={box.display_weight_unit}
+                      suffix={`_${box.id}`}
+                      values={{ width: box.box_width, depth: box.box_length, height: box.box_height, grossWeight: box.gross_weight }}
+                    />
+                    <label className="full-width-field">
                       Notes
                       <input
                         defaultValue={box.notes ?? ""}
@@ -2804,12 +2584,10 @@ export async function EditProductBoxesForm({
         </fieldset> : null}
 
         <div className="form-actions">
-          <button type="submit">
-            {setupFlow ? "Save Packing and Continue to Images" : selectedBox ? "Save Box" : packingOnly ? "Save Packing Specification" : "Save Product Boxes"}
-          </button>
+          <ProductSaveButton label={selectedBox ? "Save Box" : packingOnly ? "Save Packing Specification" : "Save Product Boxes"} />
           <Link
             className="secondary-action secondary-action--light"
-            href={`/?module=products&product=${product.id}&product_tab=packing`}
+            href={destination.href}
           >
             Cancel
           </Link>
@@ -2820,17 +2598,25 @@ export async function EditProductBoxesForm({
 }
 
 export async function AddProductBoxForm({
+  returnContext = {},
+  listOnly = false,
   error,
+  notice,
   productId,
   setupFlow,
   loadProduct,
   addProductBoxAction,
+  deleteProductBoxAction,
 }: {
+  returnContext?: ProductEditReturn;
+  listOnly?: boolean;
   error?: string;
+  notice?: string;
   productId?: string;
   setupFlow?: boolean;
   loadProduct: LoadProduct;
-  addProductBoxAction: FormAction;
+  addProductBoxAction: (data: FormData) => Promise<ProductBoxSaveResult>;
+  deleteProductBoxAction: FormAction;
 }) {
   const product = productId ? await loadProduct(productId) : null;
 
@@ -2848,102 +2634,48 @@ export async function AddProductBoxForm({
     );
   }
 
-  const nextBoxSequence =
-    product.packingBoxes.reduce(
-      (max, box) => Math.max(max, box.box_sequence),
-      0,
-    ) + 1;
+  const nextBoxSequence = nextProductBoxNumber(product.packingBoxes);
+  const showListOnly = setupFlow && listOnly;
+  const setupListHref = productEditHref("add-product-box", product.id, returnContext, { setup: "product", box_view: "list" });
+  const destination = setupFlow && !showListOnly
+    ? { href: setupListHref, label: "Saved Boxes" }
+    : productEditorReturn(product.id, returnContext, "packing");
 
   return (
-    <section className="dashboard-panel">
-      <section className="record-hero">
-        <div>
-          <Link
-            className="subtle-link"
-            href={`/?module=products&product=${product.id}&product_tab=packing`}
-          >
-            Packing / Boxes
-          </Link>
-          <div className="record-title-row">
-            <h2>Add Product Box</h2>
-          </div>
-          <p>
-            {product.sku} / {product.name}
-          </p>
-        </div>
-      </section>
+    <section className={`dashboard-panel product-editor-panel product-box-editor${setupFlow ? " product-packing-setup" : ""}`}>
+      <ProductEditHeader breadcrumb={{ section: "packing", listState: returnContext.listState }} destination={destination} product={product} title={showListOnly ? "Packing / Boxes" : "Add Product Box"} />
 
       {error ? (
         <div className="form-alert">{decodeURIComponent(error)}</div>
       ) : null}
-      <ProductEditNavigation
-        activeTab="packing"
-        currentStep="packing"
-        productId={product.id}
-        setupFlow={setupFlow}
-      />
+      <ProductStepNotice queryKey="box_notice" />
+      {setupFlow ? <ProductSetupGuide currentStep="packing" productId={product.id} /> : null}
+      {showListOnly ? <ProductSetupBoxList boxes={product.packingBoxes} context={returnContext} deleteBoxAction={deleteProductBoxAction} noBoxNeeded={product.no_box_needed} productId={product.id} /> : null}
 
-      <form action={addProductBoxAction} className="customer-form">
-        <input name="product_id" type="hidden" value={product.id} />
-        {setupFlow ? (
-          <input name="setup_flow" type="hidden" value="product" />
-        ) : null}
-
-        <fieldset>
-          <legend>Box Information</legend>
-          <div className="form-grid">
-            <label>
-              Box No.
-              <input
-                readOnly
-                value={`Box ${nextBoxSequence} - generated by system`}
-              />
-            </label>
-            <label>
-              Label
-              <input name="new_box_label" placeholder="Optional box label" />
-            </label>
-            <BoxMeasurementFields prefix="new_" />
-            <label className="checkbox-label">
-              <input
-                defaultChecked
-                name="new_is_required_for_sale"
-                type="checkbox"
-              />
-              Required Box
-            </label>
-            <label className="full-width-field">
-              Notes
-              <textarea name="new_notes" rows={3} />
-            </label>
-          </div>
-        </fieldset>
-
+      {showListOnly ? (
         <div className="form-actions">
-          <button className="primary-action product-box-form-action" type="submit">Save Box</button>
-          <Link
-            className="secondary-action secondary-action--light product-box-form-action"
-            href={`/?module=products&product=${product.id}&product_tab=packing`}
-          >
-            Cancel
+          <Link className="primary-action" href={productEditHref("add-product-box", product.id, returnContext, { setup: "product" })}>Add Box</Link>
+          <Link className="secondary-action secondary-action--light" href={productEditHref("edit-product-images", product.id, returnContext, { setup: "product", setup_completed: "packing" })}>
+            {product.packingBoxes.length ? "Go to Images" : "Skip Box Entry and Go to Images"}
           </Link>
-          {setupFlow ? (
-            <Link
-              className="primary-action"
-              href={`/?module=edit-product-inventory&product=${product.id}&setup=product`}
-            >
-              Continue to Inventory
-            </Link>
-          ) : null}
         </div>
-      </form>
+      ) : (
+        <ProductBoxEntryForm action={addProductBoxAction} cancelHref={destination.href} key={`${product.id}:${nextBoxSequence}:${notice ?? ""}`} sequence={nextBoxSequence} setupFlow={setupFlow}>
+          <input name="product_id" type="hidden" value={product.id} />
+          <ProductEditReturnFields context={returnContext} />
+          {setupFlow ? <input name="setup_flow" type="hidden" value="product" /> : null}
+        </ProductBoxEntryForm>
+      )}
     </section>
   );
 }
 
 export async function EditProductInventoryForm({
   error,
+  moveOnly = false,
+  moveProductInventoryAction,
   productId,
+  returnContext = {},
   returnModule,
   setupFlow,
   warehouseLocationOptions,
@@ -2952,20 +2684,26 @@ export async function EditProductInventoryForm({
   updateProductInventoryAction,
 }: {
   error?: string;
+  moveOnly?: boolean;
+  moveProductInventoryAction: FormAction;
   productId?: string;
+  returnContext?: ProductEditReturn;
   returnModule?: string;
   setupFlow?: boolean;
   warehouseLocationOptions: WarehouseLocationOption[];
   warehouseOptions: SelectOption[];
   loadProduct: LoadProduct;
-  updateProductInventoryAction: FormAction;
+  updateProductInventoryAction: (data: FormData) => Promise<InventorySaveResult>;
 }) {
-  const product = productId ? await loadProduct(productId) : null;
-  const holdUnassigned = await unassignedInventoryOnHold();
   const returnToPart = returnModule === "product-parts";
-  const inventoryHref = returnToPart
-    ? `/?module=product-parts&part=${productId}&product_tab=inventory`
-    : `/?module=products&product=${productId}&product_tab=inventory`;
+  const showStockMove = moveOnly || returnToPart;
+  const [product, holdUnassigned, reservations] = await Promise.all([
+    productId ? loadProduct(productId) : null,
+    moveOnly ? false : unassignedInventoryOnHold(),
+    productId && showStockMove ? createSupabaseAdminClient().from("inventory_allocation")
+      .select("inventory_balance_id, warehouse_location_id, quantity_allocated")
+      .eq("product_id", productId).eq("allocation_type", "on_hand").in("allocation_status", ["active", "picked"]) : null,
+  ]);
 
   if (!productId || !product) {
     return (
@@ -2981,49 +2719,96 @@ export async function EditProductInventoryForm({
     );
   }
 
+  const destination = !returnToPart && (moveOnly || setupFlow)
+    ? { href: productInventoryReviewHref(product.id, returnContext, setupFlow), label: "Inventory / Locations" }
+    : inventoryEditorReturn(product.id, returnContext, returnToPart);
+  const countBoxes = !product.no_box_needed && product.packingBoxes.filter((box) => box.is_required_for_sale).length > 1;
   const editableBalances = product.inventoryBalances.filter(
     (balance) => balance.quantity_on_hand > 0 && !isDemolishedBalance(balance),
   );
+  const inventoryFormId = "product-inventory-balances";
+  const inventoryRevision = JSON.stringify([product.id, product.on_hand_quantity, product.inventoryBalances.map((balance) => [
+    balance.id, balance.warehouse_location_id, balance.inventory_condition, balance.quantity_on_hand, balance.quantity_allocated,
+  ])]);
   const unassignedBalances = editableBalances.filter(isUnassignedInventoryBalance);
-
+  const locationReservations = reservations?.data?.filter((reservation) =>
+    product.order_reserved_quantity === null || reservation.inventory_balance_id || reservation.warehouse_location_id);
+  const reservedByBalance = new Map<string, number>();
+  for (const reservation of locationReservations ?? []) {
+    if (reservation.inventory_balance_id) {
+      const id = reservation.inventory_balance_id;
+      reservedByBalance.set(id, (reservedByBalance.get(id) ?? 0) + Number(reservation.quantity_allocated));
+    }
+  }
+  const activeWarehouses = new Set(warehouseOptions.map((warehouse) => warehouse.id));
   return (
-    <section className="dashboard-panel">
-      <section className="record-hero">
-        <div>
-          <Link className="subtle-link" href={returnToPart ? "/?module=product-parts" : "/?module=products"}>
-            {returnToPart ? "Parts Dashboard" : "Product Dashboard"}
-          </Link>
-          <div className="record-title-row">
-            <h2>Edit Inventory / Locations</h2>
-          </div>
-          <p>
-            <Link className="subtle-link" href={inventoryHref}>
-              {product.sku} / {product.name}
-            </Link>
-          </p>
-        </div>
-      </section>
+    <section className="dashboard-panel product-editor-panel product-editor-panel--wide product-inventory-editor">
+      <ProductEditHeader
+        breadcrumb={returnToPart ? undefined : { section: "inventory", listState: returnContext.listState, warehouseReturn: returnContext.warehouseReturn }}
+        destination={destination}
+        partHref={returnToPart ? destination.href : undefined}
+        product={product}
+        title={moveOnly ? "Move Stock" : "Edit Inventory / Locations"}
+      />
 
       {error ? (
         <div className="form-alert">{decodeURIComponent(error)}</div>
       ) : null}
-      {!returnToPart ? (
-        <ProductEditNavigation
-          activeTab="inventory"
-          currentStep="inventory"
-          productId={product.id}
-          setupFlow={setupFlow}
-        />
-      ) : null}
+      {setupFlow && !returnToPart ? <ProductSetupGuide currentStep="inventory" productId={product.id} /> : null}
 
       {unassignedBalances.length > 0 ? (
         <div className="inventory-unassigned-warning" role="status">
           <strong>Location Unassigned:</strong> {unassignedBalances.map((balance) => `${balance.box_sequence ? `Box ${balance.box_sequence}: ` : ""}${numberFormatter.format(balance.quantity_on_hand)}`).join(", ")} units are at a temporary location. {unassignedBalances.some((balance) => balance.inventory_condition === "regular") ? "Regular units are available for sales and allocations." : "These units are on hold."} Move this balance to its real section when known. If you add a separate location row, reduce this balance by the same quantity.
         </div>
       ) : null}
+      {!moveOnly && !product.no_box_needed && editableBalances.some((balance) => !balance.product_packing_box_id) ? (
+        <p className="fieldset-note">After verifying the box type, select <strong>Add a location</strong> and enter the quantity with the correct box, section, and condition. Reduce the “Unassigned to box” row by the same quantity.</p>
+      ) : null}
 
-      <form action={updateProductInventoryAction} className="customer-form">
+      {showStockMove ? <InventoryStockMove
+        action={moveProductInventoryAction}
+        contextFields={<>
+          <input name="product_id" type="hidden" value={product.id} />
+          <ProductEditReturnFields context={returnContext} />
+          {setupFlow ? <input name="setup_flow" type="hidden" value="product" /> : null}
+          {returnToPart ? <input name="return_module" type="hidden" value="product-parts" /> : null}
+        </>}
+        balances={product.inventoryBalances.filter((balance) => !isDemolishedBalance(balance)).map((balance) => ({
+          id: balance.id,
+          warehouseId: balance.warehouse_id,
+          locationId: balance.warehouse_location_id,
+          locationLabel: isUnassignedInventoryBalance(balance) ? "Location Unassigned" :
+            [balance.zone_code, balance.aisle_code, balance.location_code].filter(Boolean).join(" / "),
+          boxId: balance.product_packing_box_id,
+          boxLabel: product.no_box_needed ? "" : balance.box_sequence ? `Box ${balance.box_sequence}${balance.box_label ? ` / ${balance.box_label}` : ""}`
+            : "Box assignment needed",
+          condition: balance.inventory_condition,
+          onHand: balance.quantity_on_hand,
+          reserved: Math.max(balance.quantity_allocated, reservedByBalance.get(balance.id) ?? 0),
+        }))}
+        inventoryFormId={moveOnly ? undefined : inventoryFormId}
+        noBoxNeeded={product.no_box_needed}
+        key={`stock-move:${inventoryRevision}`}
+        locations={warehouseLocationOptions.filter((location) =>
+          activeWarehouses.has(location.warehouse_id) && !location.is_receiving &&
+          location.location_code !== UNSPECIFIED_PICK_LOCATION_CODE && !isDemolishedZone(location.zone_code)
+        ).map((location) => ({
+          id: location.id, warehouseId: location.warehouse_id,
+          label: [location.zone_code, location.aisle_code, location.name].filter(Boolean).join(" / "),
+          pickable: location.is_pickable, damaged: location.is_damaged_location,
+        }))}
+        warehouses={warehouseOptions}
+        reservationsReadable={Boolean(locationReservations?.every((reservation) => reservation.inventory_balance_id))}
+      /> : null}
+
+      {!moveOnly ? <InventorySaveForm
+        action={updateProductInventoryAction}
+        formId={inventoryFormId}
+        key={inventoryRevision}
+        returnHref={destination.href}
+      >
         <input name="product_id" type="hidden" value={product.id} />
+        <ProductEditReturnFields context={returnContext} />
         {setupFlow ? (
           <input name="setup_flow" type="hidden" value="product" />
         ) : null}
@@ -3031,14 +2816,14 @@ export async function EditProductInventoryForm({
           <input name="return_module" type="hidden" value="product-parts" />
         ) : null}
 
-        <fieldset>
+        {!countBoxes ? <fieldset>
           <legend>Inventory Totals</legend>
           <p className="fieldset-note">
-            Enter the new physical total below. Stock without a known location will be saved as Location Unassigned and treated as {holdUnassigned ? "on hold" : "regular inventory"} under Admin Product Settings. Current totals are calculated after saving.
+            Enter the proposed physical total and review the location balances before saving.
           </p>
           <div className="form-grid">
             <label>
-              {product.no_box_needed ? "Expected Physical Total" : "Expected Physical Complete SKU Sets"}
+              {product.no_box_needed ? "Expected Physical Units" : "Expected Physical Complete SKU Sets"}
               <input
                 defaultValue={product.on_hand_quantity}
                 min={0}
@@ -3048,51 +2833,29 @@ export async function EditProductInventoryForm({
                 type="number"
               />
             </label>
-            <label>
-              {product.no_box_needed ? "Allocated" : "Allocated Complete SKU Sets"}
-              <input
-                defaultValue={product.allocated_quantity}
-                min={0}
-                name="allocated_quantity"
-                required
-                step={1}
-                type="number"
-              />
-            </label>
           </div>
-          <InventoryReconciliationGuard
-            holdUnassigned={holdUnassigned}
-            existingBalances={editableBalances.map((balance) => ({
-              id: balance.id,
-              boxId: product.packingBoxes.find((box) => box.box_sequence === balance.box_sequence)?.id ?? null,
-            }))}
-            locations={warehouseLocationOptions.map((location) => ({ id: location.id, zoneCode: location.zone_code, isPickable: location.is_pickable }))}
-            noBoxNeeded={product.no_box_needed}
-            requiredBoxIds={product.packingBoxes.length === 0 && !product.no_box_needed
-              ? ["__create_default_box_1__"]
-              : product.packingBoxes.filter((box) => box.is_required_for_sale).map((box) => box.id)}
-          />
-        </fieldset>
+        </fieldset> : null}
 
         <InventoryLocationDrafts
           boxes={product.packingBoxes}
+          countBoxes={countBoxes}
           existingCount={editableBalances.length}
           locations={warehouseLocationOptions}
           noBoxNeeded={product.no_box_needed}
+          partInventory={returnToPart}
           warehouses={warehouseOptions}
           existingRows={editableBalances.map((balance) => (
                 <div className={`inventory-balance-entry${isUnassignedInventoryBalance(balance) ? " inventory-balance-entry--unassigned" : ""}`} key={balance.id}>
                   <input name="balance_ids" type="hidden" value={balance.id} />
                   <strong className="inventory-balance-box-name">
-                    {balance.box_sequence
+                    {product.no_box_needed ? (returnToPart ? "Part quantity" : "Item quantity") : balance.box_sequence
                       ? `Box ${balance.box_sequence}${balance.box_label ? ` / ${balance.box_label}` : ""}`
                       : "Unassigned to box"}
                     {isUnassignedInventoryBalance(balance) ? <span className="inventory-unassigned-badge">Location Unassigned</span> : null}
                   </strong>
                   <label className="inventory-balance-field inventory-balance-field--on-hand">
-                    <span>On Hand</span>
+                    <span>{product.no_box_needed ? "Units on hand" : "On Hand"}</span>
                     <input
-                      aria-label="On Hand"
                       defaultValue={Math.trunc(balance.quantity_on_hand)}
                       min={0}
                       name={`quantity_on_hand_${balance.id}`}
@@ -3126,18 +2889,29 @@ export async function EditProductInventoryForm({
           ))}
         />
 
-        <div className="form-actions">
-          <button type="submit">
-            {setupFlow ? "Save Inventory and Continue to Parts" : "Save Inventory / Locations"}
-          </button>
-          <Link
-            className="secondary-action secondary-action--light"
-            href={inventoryHref}
-          >
-            Cancel
-          </Link>
-        </div>
-      </form>
+        <InventoryReconciliationGuard
+          boxes={product.packingBoxes.map(({ id, box_sequence, box_label, is_required_for_sale }) => ({ id, box_sequence, box_label, is_required_for_sale }))}
+          existingBalances={product.inventoryBalances.map((balance) => ({
+            id: balance.id, boxId: balance.product_packing_box_id, locationId: balance.warehouse_location_id,
+            condition: balance.inventory_condition, zoneCode: balance.zone_code, onHand: balance.quantity_on_hand,
+            currentAllocated: balance.quantity_allocated,
+            warehouseName: activeWarehouses.has(balance.warehouse_id) ? balance.warehouse_name : `${balance.warehouse_name} (inactive)`,
+            binName: isUnassignedInventoryBalance(balance) ? "Location Unassigned" : [balance.zone_code, balance.aisle_code, balance.location_code].filter(Boolean).join(" / "),
+          })).sort((a, b) => a.id.localeCompare(b.id))}
+          holdUnassigned={holdUnassigned}
+          locations={warehouseLocationOptions.map((location) => ({
+            id: location.id, warehouseId: location.warehouse_id,
+            warehouseName: warehouseOptions.some((warehouse) => warehouse.id === location.warehouse_id)
+              ? location.warehouse_name : `${location.warehouse_name} (inactive)`,
+            binName: [location.zone_code, location.aisle_code, location.name].filter(Boolean).join(" / "),
+            code: location.location_code, zoneCode: location.zone_code, isPickable: location.is_pickable,
+            warehouseActive: warehouseOptions.some((warehouse) => warehouse.id === location.warehouse_id),
+          }))}
+          noBoxNeeded={product.no_box_needed}
+          reviewPartChanges={returnToPart}
+          warehouseReservations={product.warehouse_reservations}
+        />
+      </InventorySaveForm> : null}
     </section>
   );
 }

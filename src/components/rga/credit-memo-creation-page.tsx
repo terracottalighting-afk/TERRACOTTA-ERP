@@ -1,25 +1,30 @@
+import { RgaWorkflowFields, RgaWorkflowPage } from "@/components/rga/rga-workflow-header";
+import { CreditMemoAmounts } from "@/components/rga/credit-memo-amounts";
+import { rgaWorkflowHref, type RgaWorkflowContext } from "@/lib/rga-workflow-navigation";
 import Link from "next/link";
 
-import { ModulePlaceholder } from "@/components/ui";
-import { money, numberFormatter } from "@/lib/formatters";
+import { dateLabel } from "@/lib/formatters";
+import { canIssueRgaCredit } from "@/lib/rga-dashboard";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export async function CreditMemoCreationPage({
   createAction,
+  context,
   error,
   rgaId,
 }: {
+  context: RgaWorkflowContext;
   createAction: (formData: FormData) => Promise<void>;
   error?: string;
   rgaId?: string;
 }) {
-  if (!rgaId) return <ModulePlaceholder moduleName="Select an authorized RGA" />;
+  if (!rgaId) return <RgaWorkflowPage context={context} title="Credit Memo Creation"><p className="empty-state">Select an authorized RGA</p></RgaWorkflowPage>;
 
   const supabase = createSupabaseAdminClient();
   const [rgaResult, linesResult, existingMemosResult] = await Promise.all([
     supabase
       .from("rga")
-      .select("id, rga_number, customer_name_snapshot, customer_account_id, status, approved_resolution_type")
+      .select("id, rga_number, customer_name_snapshot, customer_account_id, sales_order_id, original_customer_po_number_snapshot, status, approved_resolution_type")
       .eq("id", rgaId)
       .maybeSingle(),
     supabase
@@ -38,7 +43,7 @@ export async function CreditMemoCreationPage({
   if (rgaResult.error) throw new Error(rgaResult.error.message);
   if (linesResult.error) throw new Error(linesResult.error.message);
   if (existingMemosResult.error) throw new Error(existingMemosResult.error.message);
-  if (!rgaResult.data) return <ModulePlaceholder moduleName="RGA not found" />;
+  if (!rgaResult.data) return <RgaWorkflowPage context={context} title="Credit Memo Creation"><p className="empty-state">RGA not found</p></RgaWorkflowPage>;
 
   const rga = rgaResult.data;
   const lines = linesResult.data ?? [];
@@ -73,66 +78,31 @@ export async function CreditMemoCreationPage({
     })
     .filter((line) => line.quantity > 0);
   const defaultTotal = creditLines.reduce((total, line) => total + line.amount, 0);
-  const canCreate =
-    rga.approved_resolution_type === "credit" &&
-    ["authorized", "awaiting_credit_memo"].includes(rga.status) &&
-    !existingMemosResult.data?.length &&
-    creditLines.length > 0;
+  const canCreate = canIssueRgaCredit(rga.status, rga.approved_resolution_type, Boolean(existingMemosResult.data?.length), creditLines.length > 0);
 
+  const detailsHref = rgaWorkflowHref("rga-detail", rga.id, context);
   return (
-    <section className="dashboard-panel">
-      <section className="record-hero">
-        <div>
-          <Link className="context-parent-link" href={`/?module=rga-solution&rga=${rga.id}`}>
-            Back to RGA Solution
-          </Link>
-          <h2>Credit Memo Creation</h2>
-          <p>
-            {rga.rga_number} | {rga.customer_name_snapshot}
-          </p>
-        </div>
-      </section>
+    <RgaWorkflowPage context={context} rga={rga} title="Credit Memo Creation" actions={
+      <Link className="secondary-action secondary-action--light" href={detailsHref}>{canCreate ? "Cancel" : "Back to RGA Details"}</Link>
+    }>
       {error ? <p className="form-alert">{error}</p> : null}
       {!canCreate ? (
         <p className="empty-state">This RGA is not available for credit memo creation.</p>
       ) : (
         <form action={createAction} className="detail-section">
           <input name="rga_id" type="hidden" value={rga.id} />
+          <RgaWorkflowFields context={context} />
           <article className="info-panel">
             <h3>Credit Memo Details</h3>
-            <dl className="detail-list">
+            <dl className="rga-fact-grid">
               <div><dt>Customer</dt><dd>{rga.customer_name_snapshot}</dd></div>
-              <div><dt>Issue Date</dt><dd>{new Date().toISOString().slice(0, 10)}</dd></div>
-              <div><dt>Reason</dt><dd>Defect</dd></div>
-              <div><dt>Default Credit Total</dt><dd>{money(defaultTotal)}</dd></div>
+              <div><dt>Issue Date</dt><dd>{dateLabel(new Date().toISOString().slice(0, 10))}</dd></div>
+              <div><dt>Reason</dt><dd>Product Defect</dd></div>
             </dl>
           </article>
-          <article className="data-section">
-            <div className="section-title"><h3>Credit Amounts</h3><span className="section-count">{creditLines.length}</span></div>
-            <p className="fieldset-note">Adjust a line amount only when the authorized credit differs from the calculated order value.</p>
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead><tr><th>SKU</th><th>Item</th><th>Brand</th><th>Authorized Qty</th><th>Credit Amount</th></tr></thead>
-                <tbody>
-                  {creditLines.map((line) => (
-                    <tr key={line.id}>
-                      <td>{line.product_sku_snapshot}</td>
-                      <td>{line.product_name_snapshot}</td>
-                      <td>{line.brand_name_snapshot}</td>
-                      <td>{numberFormatter.format(line.quantity)}</td>
-                      <td><input aria-label={`Credit amount for ${line.product_sku_snapshot}`} min="0" name={`credit_amount_${line.id}`} step="0.01" type="number" defaultValue={line.amount.toFixed(2)} /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </article>
-          <div className="form-actions">
-            <button className="primary-action" type="submit">Create Credit Memo</button>
-            <Link className="secondary-action" href={`/?module=rga-solution&rga=${rga.id}`}>Cancel</Link>
-          </div>
+          <CreditMemoAmounts key={rga.id} defaultTotal={defaultTotal} lines={creditLines} />
         </form>
       )}
-    </section>
+    </RgaWorkflowPage>
   );
 }

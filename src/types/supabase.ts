@@ -2613,6 +2613,7 @@ export type Database = {
       }
       customer_payment: {
         Row: {
+          invoice_entry_request_id: string | null
           amount_applied: number
           amount_received: number
           amount_unapplied: number | null
@@ -4472,6 +4473,8 @@ export type Database = {
           master_tracking_number: string | null
           notes: string | null
           pallet_count: number | null
+          physical_picks_confirmed_at: string | null
+          pick_plan_revision: string
           pickup_date: string | null
           pro_number: string | null
           ship_date: string | null
@@ -4508,6 +4511,8 @@ export type Database = {
           master_tracking_number?: string | null
           notes?: string | null
           pallet_count?: number | null
+          physical_picks_confirmed_at?: string | null
+          pick_plan_revision?: string
           pickup_date?: string | null
           pro_number?: string | null
           ship_date?: string | null
@@ -4544,6 +4549,8 @@ export type Database = {
           master_tracking_number?: string | null
           notes?: string | null
           pallet_count?: number | null
+          physical_picks_confirmed_at?: string | null
+          pick_plan_revision?: string
           pickup_date?: string | null
           pro_number?: string | null
           ship_date?: string | null
@@ -7669,6 +7676,8 @@ export type Database = {
           created_by_user_id: string | null
           default_warehouse_id: string | null
           default_warehouse_location_id: string | null
+          display_dimension_unit: string
+          display_weight_unit: string
           gross_weight: number | null
           id: string
           inch_volume: number | null
@@ -7692,6 +7701,8 @@ export type Database = {
           created_by_user_id?: string | null
           default_warehouse_id?: string | null
           default_warehouse_location_id?: string | null
+          display_dimension_unit?: string
+          display_weight_unit?: string
           gross_weight?: number | null
           id?: string
           inch_volume?: number | null
@@ -7715,6 +7726,8 @@ export type Database = {
           created_by_user_id?: string | null
           default_warehouse_id?: string | null
           default_warehouse_location_id?: string | null
+          display_dimension_unit?: string
+          display_weight_unit?: string
           gross_weight?: number | null
           id?: string
           inch_volume?: number | null
@@ -12368,7 +12381,7 @@ export type Database = {
         Row: {
           created_at: string
           created_by_user_id: string | null
-          currency: string
+          currency: string | null
           id: string
           is_active: boolean
           is_primary_vendor: boolean
@@ -12376,17 +12389,17 @@ export type Database = {
           minimum_order_quantity: number | null
           notes: string | null
           product_id: string
-          unit_cost: number
+          unit_cost: number | null
           updated_at: string
           updated_by_user_id: string | null
           vendor_id: string
           vendor_item_name: string | null
-          vendor_item_number: string
+          vendor_item_number: string | null
         }
         Insert: {
           created_at?: string
           created_by_user_id?: string | null
-          currency?: string
+          currency?: string | null
           id?: string
           is_active?: boolean
           is_primary_vendor?: boolean
@@ -12394,17 +12407,17 @@ export type Database = {
           minimum_order_quantity?: number | null
           notes?: string | null
           product_id: string
-          unit_cost?: number
+          unit_cost?: number | null
           updated_at?: string
           updated_by_user_id?: string | null
           vendor_id: string
           vendor_item_name?: string | null
-          vendor_item_number: string
+          vendor_item_number?: string | null
         }
         Update: {
           created_at?: string
           created_by_user_id?: string | null
-          currency?: string
+          currency?: string | null
           id?: string
           is_active?: boolean
           is_primary_vendor?: boolean
@@ -12412,12 +12425,12 @@ export type Database = {
           minimum_order_quantity?: number | null
           notes?: string | null
           product_id?: string
-          unit_cost?: number
+          unit_cost?: number | null
           updated_at?: string
           updated_by_user_id?: string | null
           vendor_id?: string
           vendor_item_name?: string | null
-          vendor_item_number?: string
+          vendor_item_number?: string | null
         }
         Relationships: [
           {
@@ -13730,11 +13743,29 @@ export type Database = {
         }
         Returns: string
       }
+      cancel_pending_freight_shipment: {
+        Args: {
+          p_sales_order_id: string
+          p_shipment_id: string
+        }
+        Returns: {
+          storage_bucket: string
+          storage_path: string
+        }[]
+      }
       confirm_freight_shipment: {
         Args: {
           p_freight_shipment_id: string
           p_released_by_user_id?: string
           p_ship_date?: string
+        }
+        Returns: undefined
+      }
+      confirm_freight_shipment_physical_picks: {
+        Args: {
+          p_pick_plan_revision: string
+          p_sales_order_id: string
+          p_shipment_id: string
         }
         Returns: undefined
       }
@@ -13761,6 +13792,41 @@ export type Database = {
           p_packing_list_id: string
           p_payment_days: number
           p_payment_terms: string
+        }
+        Returns: string[]
+      }
+      create_invoices_with_freight_audit: {
+        Args: {
+          p_brand_dropship_allocations: Json
+          p_brand_freight_allocations: Json
+          p_brand_tax_allocations: Json
+          p_commission_override_reasons: Json
+          p_commission_overrides: Json
+          p_customer_freight_charge: number
+          p_freight_override_reason: string
+          p_invoice_date: string
+          p_packing_list_id: string
+          p_payment_days: number
+          p_payment_terms: string
+          p_staff_user_id?: string
+        }
+        Returns: string[]
+      }
+      post_brand_invoices: {
+        Args: {
+          p_brand_dropship_allocations: Json
+          p_brand_freight_allocations: Json
+          p_brand_tax_allocations: Json
+          p_commission_override_reasons: Json
+          p_commission_overrides: Json
+          p_customer_freight_charge: number
+          p_freight_override_reason: string
+          p_invoice_date: string
+          p_packing_list_id: string
+          p_payment_days: number
+          p_payment_terms: string
+          p_review: Json
+          p_staff_user_id?: string
         }
         Returns: string[]
       }
@@ -13805,6 +13871,14 @@ export type Database = {
       }
       post_shipment_adjustment: {
         Args: { p_shipment_adjustment_id: string }
+        Returns: undefined
+      }
+      post_invoice_payment_receipt: {
+        Args: { p_request_id: string; p_invoice_id: string; p_payment_date: string; p_method: Database["public"]["Enums"]["customer_payment_method"]; p_amount: number; p_reference: string; p_note: string; p_actor: string }
+        Returns: string
+      }
+      reverse_invoice_payment_receipt: {
+        Args: { p_invoice_id: string; p_payment_id: string; p_reason: string; p_actor: string }
         Returns: undefined
       }
       record_customer_payment_for_invoice: {

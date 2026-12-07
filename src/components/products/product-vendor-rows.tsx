@@ -1,26 +1,37 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatVendorPrice } from "@/lib/vendor-price-currency";
+import { productEditHref, type ProductEditReturn } from "@/lib/product-navigation";
 
 type ProductVendor = {
   id: string;
   lead_time_days: number | null;
   minimum_order_quantity: number | null;
-  unit_cost: number;
-  currency: string;
-  updated_at: string;
+  unit_cost: number | null;
+  currency: string | null;
+  updated_at?: string;
   vendor_id: string;
-  vendor_item_number: string;
+  vendor_item_number: string | null;
+  vendor_item_name: string | null;
   vendor_name: string;
 };
 
-export function ProductVendorRows({ productId, vendors }: { productId: string; vendors: ProductVendor[] }) {
+export function ProductVendorRows({ compact = false, listState, productId, returnContext, setupFlow = false, vendors }: {
+  compact?: boolean;
+  listState?: string;
+  productId: string;
+  returnContext?: ProductEditReturn;
+  setupFlow?: boolean;
+  vendors: ProductVendor[];
+}) {
   const router = useRouter();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const selectedParam = useMemo(() => [...selectedIds].join(","), [selectedIds]);
+  const selection = vendors.filter((vendor) => selectedIds.has(vendor.id));
+  const context = { listState, ...returnContext, tab: "vendors" } as const;
+  const addVendor = <Link className="small-action" href={productEditHref("edit-product-vendors", productId, context, { vendor_action: "add" })}>Add Vendor</Link>;
 
   const toggle = (id: string) => {
     setSelectedIds((current) => {
@@ -31,50 +42,82 @@ export function ProductVendorRows({ productId, vendors }: { productId: string; v
   };
 
   const openAction = (action: "edit" | "delete") => {
-    if (!selectedParam) return;
-    router.push(`/?module=edit-product-vendors&product=${productId}&vendor_action=${action}&selected_vendor_products=${selectedParam}`);
+    if (!selection.length) return;
+    router.push(productEditHref("edit-product-vendors", productId, context, {
+      vendor_action: action,
+      selected_vendor_products: selection.map((vendor) => vendor.id).join(","),
+    }));
   };
 
+  if (!vendors.length) {
+    if (compact) return null;
+    return (
+      <section aria-label="Vendors" className="info-card product-vendors-toolbar">
+        <p className="empty-state">No vendors are linked to this product yet.</p>
+        {addVendor}
+      </section>
+    );
+  }
+
   return (
-    <section className="detail-section">
-      <section className="list-header-panel list-header-panel--compact">
-        <span>{vendors.length} vendor{vendors.length === 1 ? "" : "s"}</span>
+    <section aria-label={compact ? "Saved vendor links" : "Vendors"} className="detail-section">
+      {compact ? <h3 className="saved-vendor-links-heading">Saved Vendor Links</h3> : <div className="product-vendors-toolbar">
+        <div className="product-vendors-counts">
+          <span>{vendors.length} vendor{vendors.length === 1 ? "" : "s"}</span>
+          <span role="status">{selection.length} selected</span>
+        </div>
         <div className="list-actions">
-          <Link className="text-action" href={`/?module=edit-product-vendors&product=${productId}&vendor_action=add`}>
-            Add Vendor
-          </Link>
-          <button className="text-action text-action--button" disabled={!selectedParam} onClick={() => openAction("edit")} type="button">
+          <button className="text-action text-action--button" disabled={!selection.length} onClick={() => openAction("edit")} type="button">
             Edit Selected
           </button>
-          <button className="text-action text-action--button text-action--danger" disabled={!selectedParam} onClick={() => openAction("delete")} type="button">
+          <button className="text-action text-action--button text-action--danger" disabled={!selection.length} onClick={() => openAction("delete")} type="button">
             Delete Selected
           </button>
+          {addVendor}
         </div>
-      </section>
-      <p className="fieldset-note">Single-click a vendor line to select it for editing or deleting.</p>
-      <div className="table-wrap">
-        <table>
+      </div>}
+      <div aria-label="Linked vendors" className={`table-wrap product-vendors-table${compact ? " product-vendors-table--compact" : ""}`} role="region" tabIndex={0}>
+        <table className="data-table">
           <thead>
             <tr>
-              <th>Vendor</th>
-              <th>Vendor Item No.</th>
-              <th>Vendor Price</th>
-              <th>MOQ</th>
-              <th>Lead Time</th>
-              <th>Last Updated</th>
+              {!compact ? <th className="select-column" scope="col">Select</th> : null}
+              <th scope="col">Vendor</th>
+              <th scope="col">Vendor Item No.</th>
+              <th scope="col">Vendor Item Name</th>
+              <th scope="col">Price &amp; Currency</th>
+              <th scope="col">MOQ</th>
+              <th scope="col">Lead Time</th>
+              {!compact ? <th scope="col">Last Updated</th> : null}
+              <th scope="col">Actions</th>
             </tr>
           </thead>
           <tbody>
-            {vendors.length === 0 ? (
-              <tr><td colSpan={6}>No vendors are linked to this product yet.</td></tr>
-            ) : vendors.map((vendor) => (
-              <tr className={selectedIds.has(vendor.id) ? "selectable-table-row selectable-table-row--selected" : "selectable-table-row"} key={vendor.id} onClick={() => toggle(vendor.id)}>
+            {vendors.map((vendor) => (
+              <tr key={vendor.id}>
+                {!compact ? <td className="select-column">
+                  <input
+                    aria-label={`Select ${vendor.vendor_name}${vendor.vendor_item_number ? `, item ${vendor.vendor_item_number}` : ""}`}
+                    checked={selectedIds.has(vendor.id)}
+                    onChange={() => toggle(vendor.id)}
+                    type="checkbox"
+                  />
+                </td> : null}
                 <td><Link className="table-link" href={`/?module=purchasing&vendor=${vendor.vendor_id}`}>{vendor.vendor_name}</Link></td>
-                <td>{vendor.vendor_item_number}</td>
+                <td>{vendor.vendor_item_number ?? "Not set"}</td>
+                <td>{vendor.vendor_item_name ?? "Not set"}</td>
                 <td>{formatVendorPrice(vendor.unit_cost, vendor.currency)}</td>
                 <td>{vendor.minimum_order_quantity ?? "Not set"}</td>
                 <td>{vendor.lead_time_days === null ? "Not set" : `${vendor.lead_time_days} days`}</td>
-                <td>{new Intl.DateTimeFormat("en-US", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(vendor.updated_at))}</td>
+                {!compact ? <td>{vendor.updated_at ? new Intl.DateTimeFormat("en-US", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(vendor.updated_at)) : "Not set"}</td> : null}
+                <td>
+                  <Link
+                    aria-label={`Edit ${vendor.vendor_name} vendor link`}
+                    className="table-link"
+                    href={productEditHref("edit-product-vendors", productId, context, {
+                      vendor_action: "edit", selected_vendor_products: vendor.id, ...(setupFlow ? { setup: "product" } : {}),
+                    })}
+                  >Edit</Link>
+                </td>
               </tr>
             ))}
           </tbody>

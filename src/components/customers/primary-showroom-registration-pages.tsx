@@ -1,17 +1,38 @@
 import Link from "next/link";
 
-import { EmptyState, ModulePlaceholder } from "@/components/ui";
+import { EmptyState, ModulePlaceholder, StatusBadge } from "@/components/ui";
 import { PrimaryShowroomRegistrationUploadFields } from "@/components/customers/primary-showroom-registration-upload-fields";
 import { PrimaryShowroomRegistrationTable } from "@/components/customers/primary-showroom-registration-table";
 import { ConfirmRemoveButton } from "@/components/ui/confirm-remove-button";
-import { dateLabel } from "@/lib/formatters";
+import { dateLabel, label } from "@/lib/formatters";
 
 type Registration = { created_at: string; documentCount: number; id: string; imageCount: number; purpose: string; registration_name: string; };
 type FileLink = { id: string; original_file_name: string; signed_url: string | null; };
 const purposeLabel: Record<string, string> = { initial_participating: "Initial Participating", program_renewal: "Program Renewal", program_audit: "Program Audit", other: "Other" };
 
-export function PrimaryShowroomRegistrationTab({ addHref, customerId, enrollmentId, registrations }: { addHref: string; customerId: string; enrollmentId: string; registrations: Registration[] }) {
-  return <article className="data-section"><div className="section-title"><div><h3>Registration / Renewal</h3><p>Participation agreements, renewal materials, audit reports, and floor-display images.</p></div><Link className="small-action" href={addHref}>Add Documents</Link></div>{registrations.length === 0 ? <EmptyState text="No registration, renewal, or audit packages have been added." /> : <PrimaryShowroomRegistrationTable customerId={customerId} enrollmentId={enrollmentId} registrations={registrations} />}</article>;
+export function PrimaryShowroomRegistrationTab({ addHref, customerId, enrollment, enrollmentId, registrations }: {
+  addHref: string;
+  customerId: string;
+  enrollment: { enrollmentDate: string; expirationDate: string | null; nextReviewDate: string | null; pendingRenewDate: string | null; programStatus: string };
+  enrollmentId: string;
+  registrations: Registration[];
+}) {
+  const renewalState = enrollment.programStatus === "pending_renew" ? "Pending renewal" : label(enrollment.programStatus);
+  return <>
+    <section className="info-panel showroom-renewal-summary">
+      <h3>Enrollment and Renewal</h3>
+      <dl>
+        <div><dt>Enrollment period</dt><dd>{dateLabel(enrollment.enrollmentDate)}{enrollment.expirationDate ? ` – ${dateLabel(enrollment.expirationDate)}` : " · No expiration set"}</dd></div>
+        <div><dt>Next review</dt><dd>{enrollment.nextReviewDate ? dateLabel(enrollment.nextReviewDate) : "Not scheduled"}</dd></div>
+        <div><dt>Program / renewal state</dt><dd><StatusBadge tone={enrollment.programStatus === "active" ? "good" : "warn"} value={renewalState} /></dd></div>
+        {enrollment.pendingRenewDate ? <div><dt>Pending renewal date</dt><dd>{dateLabel(enrollment.pendingRenewDate)}</dd></div> : null}
+      </dl>
+    </section>
+    <article className="data-section">
+      <div className="section-title"><div><h3>Supporting Documents</h3><p>Participation agreements, renewal materials, audit reports, and floor-display images.</p></div><Link className="secondary-action secondary-action--light" href={addHref}>Add Documents</Link></div>
+      {registrations.length === 0 ? <EmptyState text="No registration, renewal, or audit packages have been added." /> : <PrimaryShowroomRegistrationTable customerId={customerId} enrollmentId={enrollmentId} registrations={registrations} />}
+    </article>
+  </>;
 }
 
 export function PrimaryShowroomRegistrationAddPage({ customerId, enrollmentId, error, saveAction }: { customerId?: string; enrollmentId?: string; error?: string; saveAction: (formData: FormData) => void | Promise<void> }) {

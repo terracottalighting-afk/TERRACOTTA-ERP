@@ -1,6 +1,6 @@
 import { EmptyState, StatusBadge } from "@/components/ui";
 
-type ContactRoleFlags = {
+export type ContactRoleFlags = {
   is_billing_contact: boolean;
   is_primary: boolean;
   is_purchasing_contact: boolean;
@@ -10,36 +10,28 @@ type ContactRoleFlags = {
   is_warehouse_receiver?: boolean;
 };
 
-export function ContactRoleBadges({ contact }: { contact: ContactRoleFlags }) {
-  const hasRoles =
-    contact.is_primary ||
-    contact.is_billing_contact ||
-    contact.is_purchasing_contact ||
-    contact.is_warehouse_receiver ||
-    contact.is_showroom_floor_sales ||
-    contact.is_showroom_manager ||
-    contact.is_primary_showroom_contact;
+const contactRoleDefinitions = [
+  { flag: "is_primary", label: "Primary", tone: "good" },
+  { flag: "is_purchasing_contact", label: "Purchasing", tone: "neutral" },
+  { flag: "is_billing_contact", label: "Billing", tone: "neutral" },
+  { flag: "is_warehouse_receiver", label: "Warehouse Receiver", tone: "neutral" },
+  { flag: "is_showroom_floor_sales", label: "Showroom Floor Sales", tone: "neutral" },
+  { flag: "is_showroom_manager", label: "Showroom Manager", tone: "neutral" },
+  { flag: "is_primary_showroom_contact", label: "Primary Showroom Contact", tone: "primary" },
+] as const;
+
+export function getContactRoles(contact: ContactRoleFlags) {
+  return contactRoleDefinitions.filter(({ flag }) => contact[flag]);
+}
+
+export function ContactRoleBadges({ contact, showEmpty = true }: { contact: ContactRoleFlags; showEmpty?: boolean }) {
+  const roles = getContactRoles(contact);
+  if (roles.length === 0 && !showEmpty) return null;
 
   return (
     <div className="badge-row badge-row--left">
-      {contact.is_primary ? <StatusBadge tone="good" value="Primary" /> : null}
-      {contact.is_purchasing_contact ? (
-        <StatusBadge value="Purchasing" />
-      ) : null}
-      {contact.is_billing_contact ? <StatusBadge value="Billing" /> : null}
-      {contact.is_warehouse_receiver ? (
-        <StatusBadge value="Warehouse Receiver" />
-      ) : null}
-      {contact.is_showroom_floor_sales ? (
-        <StatusBadge value="Showroom Floor Sales" />
-      ) : null}
-      {contact.is_showroom_manager ? (
-        <StatusBadge value="Showroom Manager" />
-      ) : null}
-      {contact.is_primary_showroom_contact ? (
-        <StatusBadge tone="primary" value="Primary Showroom Contact" />
-      ) : null}
-      {!hasRoles ? <EmptyState text="No contact roles are selected." /> : null}
+      {roles.map(({ flag, label, tone }) => <StatusBadge key={flag} tone={tone} value={label} />)}
+      {roles.length === 0 ? <EmptyState text="No contact roles are selected." /> : null}
     </div>
   );
 }

@@ -1,48 +1,105 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   convertMeasurementInput,
   dimensionConversionFactor,
+  parseBoxMeasurement,
   weightConversionFactor,
   type BoxDimensionUnit,
   type BoxWeightUnit,
 } from "@/lib/box-measurements";
 
-type Values = { width?: number | null; depth?: number | null; height?: number | null; netWeight?: number | null; grossWeight?: number | null };
+type Values = { width?: number | null; depth?: number | null; height?: number | null; grossWeight?: number | null };
 
-export function BoxMeasurementFields({ prefix = "", suffix = "", values = {}, compact = false }: { prefix?: string; suffix?: string; values?: Values; compact?: boolean }) {
-  const [dimensionUnit, setDimensionUnit] = useState<BoxDimensionUnit>("in");
-  const [weightUnit, setWeightUnit] = useState<BoxWeightUnit>("lb");
+function BoxMeasurementInput({ label, name, value, unit, onChange }: {
+  label: string;
+  name: string;
+  value: string;
+  unit: BoxDimensionUnit | BoxWeightUnit;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const [touched, setTouched] = useState(false);
+  const [badInput, setBadInput] = useState(false);
+  const error = badInput ? "Enter a number greater than zero." : parseBoxMeasurement(value, unit).error;
+  const showError = touched && Boolean(error);
+
+  useEffect(() => {
+    input.current?.setCustomValidity(error ?? "");
+  }, [error]);
+
+  return (
+    <div className="box-measurement-input">
+      <label>
+        {label}
+        <input
+          aria-describedby={showError ? id : undefined}
+          aria-invalid={showError || undefined}
+          min="0"
+          name={name}
+          onBlur={() => setTouched(true)}
+          onChange={(event) => {
+            setBadInput(event.currentTarget.validity.badInput);
+            onChange(event.currentTarget.value);
+          }}
+          onInvalid={(event) => {
+            setBadInput(event.currentTarget.validity.badInput);
+            setTouched(true);
+          }}
+          ref={input}
+          step="any"
+          type="number"
+          value={value}
+        />
+      </label>
+      {showError ? <span className="add-product-error" id={id}>{error}</span> : null}
+    </div>
+  );
+}
+
+export function BoxMeasurementFields({ prefix = "", suffix = "", values = {}, initialDimensionUnit = "in", initialWeightUnit = "lb" }: {
+  prefix?: string;
+  suffix?: string;
+  values?: Values;
+  initialDimensionUnit?: BoxDimensionUnit;
+  initialWeightUnit?: BoxWeightUnit;
+}) {
+  const [dimensionUnit, setDimensionUnit] = useState(initialDimensionUnit);
+  const [weightUnit, setWeightUnit] = useState(initialWeightUnit);
+  const displayDimension = (value?: number | null) =>
+    convertMeasurementInput(String(value ?? ""), dimensionConversionFactor("in", initialDimensionUnit));
+  const displayWeight = (value?: number | null) =>
+    convertMeasurementInput(String(value ?? ""), weightConversionFactor("lb", initialWeightUnit));
   const [dimensions, setDimensions] = useState({
-    width: values.width?.toString() ?? "",
-    depth: values.depth?.toString() ?? "",
-    height: values.height?.toString() ?? "",
+    width: displayDimension(values.width),
+    depth: displayDimension(values.depth),
+    height: displayDimension(values.height),
   });
-  const [weights, setWeights] = useState({
-    net: values.netWeight?.toString() ?? "",
-    gross: values.grossWeight?.toString() ?? "",
-  });
-  const fieldClass = compact ? "box-field--number" : undefined;
+  const [grossWeight, setGrossWeight] = useState(displayWeight(values.grossWeight));
   const name = (field: string) => `${prefix}${field}${suffix}`;
 
   return <>
-    <label className={fieldClass}>Width<input min="0" name={name("box_width")} onChange={(event) => setDimensions({ ...dimensions, width: event.target.value })} step="any" type="number" value={dimensions.width} /></label>
-    <label className={fieldClass}>Depth<input min="0" name={name("box_length")} onChange={(event) => setDimensions({ ...dimensions, depth: event.target.value })} step="any" type="number" value={dimensions.depth} /></label>
-    <label className={fieldClass}>Height<input min="0" name={name("box_height")} onChange={(event) => setDimensions({ ...dimensions, height: event.target.value })} step="any" type="number" value={dimensions.height} /></label>
-    <label>Dimension Unit<select name={name("dimension_unit")} onChange={(event) => {
-      const next = event.target.value as BoxDimensionUnit;
-      const factor = dimensionConversionFactor(dimensionUnit, next);
-      setDimensions({ width: convertMeasurementInput(dimensions.width, factor), depth: convertMeasurementInput(dimensions.depth, factor), height: convertMeasurementInput(dimensions.height, factor) });
-      setDimensionUnit(next);
-    }} value={dimensionUnit}><option value="in">Inches (in)</option><option value="cm">Centimeters (cm)</option><option value="mm">Millimeters (mm)</option></select></label>
-    <label className={fieldClass}>Net Weight<input min="0" name={name("net_weight")} onChange={(event) => setWeights({ ...weights, net: event.target.value })} step="any" type="number" value={weights.net} /></label>
-    <label className={fieldClass}>Gross Weight<input min="0" name={name("gross_weight")} onChange={(event) => setWeights({ ...weights, gross: event.target.value })} step="any" type="number" value={weights.gross} /></label>
-    <label>Weight Unit<select name={name("weight_unit")} onChange={(event) => {
-      const next = event.target.value as BoxWeightUnit;
-      const factor = weightConversionFactor(weightUnit, next);
-      setWeights({ net: convertMeasurementInput(weights.net, factor), gross: convertMeasurementInput(weights.gross, factor) });
-      setWeightUnit(next);
-    }} value={weightUnit}><option value="lb">Pounds (lb)</option><option value="kg">Kilograms (kg)</option></select></label>
+    <div className="form-grid box-dimension-fields full-width-field">
+      <BoxMeasurementInput label="Width" name={name("box_width")} unit={dimensionUnit} value={dimensions.width} onChange={(width) => setDimensions({ ...dimensions, width })} />
+      <BoxMeasurementInput label="Depth" name={name("box_length")} unit={dimensionUnit} value={dimensions.depth} onChange={(depth) => setDimensions({ ...dimensions, depth })} />
+      <BoxMeasurementInput label="Height" name={name("box_height")} unit={dimensionUnit} value={dimensions.height} onChange={(height) => setDimensions({ ...dimensions, height })} />
+      <label>Dimension Unit<select name={name("dimension_unit")} onChange={(event) => {
+        const next = event.target.value as BoxDimensionUnit;
+        const factor = dimensionConversionFactor(dimensionUnit, next);
+        setDimensions({ width: convertMeasurementInput(dimensions.width, factor), depth: convertMeasurementInput(dimensions.depth, factor), height: convertMeasurementInput(dimensions.height, factor) });
+        setDimensionUnit(next);
+      }} value={dimensionUnit}><option value="in">Inches (in)</option><option value="cm">Centimeters (cm)</option><option value="mm">Millimeters (mm)</option></select></label>
+    </div>
+    <div className="form-grid box-weight-fields full-width-field">
+      <BoxMeasurementInput label="Gross Weight" name={name("gross_weight")} unit={weightUnit} value={grossWeight} onChange={setGrossWeight} />
+      <label>Weight Unit<select name={name("weight_unit")} onChange={(event) => {
+        const next = event.target.value as BoxWeightUnit;
+        const factor = weightConversionFactor(weightUnit, next);
+        setGrossWeight(convertMeasurementInput(grossWeight, factor));
+        setWeightUnit(next);
+      }} value={weightUnit}><option value="lb">Pounds (lb)</option><option value="kg">Kilograms (kg)</option></select></label>
+    </div>
   </>;
 }

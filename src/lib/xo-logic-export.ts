@@ -6,6 +6,7 @@ import { totalGrossWeightLb } from "@/lib/xo-box-weight";
 import { totalCubicFeet } from "@/lib/xo-box-volume";
 import { box2Dimensions } from "@/lib/xo-box-dimensions";
 import { primaryFirstStockImages } from "@/lib/xo-stock-images";
+import { selectedSpecSheet } from "@/lib/product-channel-data";
 import type { ProductExportFilters } from "@/lib/product-export-filters";
 
 type SourceValue = string | number | boolean | null;
@@ -62,7 +63,7 @@ function specValue(specs: Map<string, string>, ...names: string[]): string | nul
   return null;
 }
 
-async function productSources(products: DataRow[]): Promise<Row[]> {
+async function productSources(products: DataRow[], origin: string): Promise<Row[]> {
   const db = createSupabaseUntypedAdminClient();
   const ids = products.map((product) => String(product.id));
   if (!ids.length) return [];
@@ -83,7 +84,7 @@ async function productSources(products: DataRow[]): Promise<Row[]> {
     if (result.error) throw new Error(result.error.message);
   }
   const imageAndDocumentIds = [...new Set([...(images.data ?? []), ...(documents.data ?? [])].map((row) => row.file_id).filter((id): id is string => typeof id === "string"))];
-  const attachments = imageAndDocumentIds.length ? await db.from("attachment").select("id,original_file_name").in("id", imageAndDocumentIds) : { data: [], error: null };
+  const attachments = imageAndDocumentIds.length ? await db.from("attachment").select("id,original_file_name").in("id", imageAndDocumentIds).eq("is_active", true) : { data: [], error: null };
   if (attachments.error) throw new Error(attachments.error.message);
   const files = new Map((attachments.data ?? []).map((row) => [row.id, row.original_file_name]));
   const channelById = new Map((channels.data ?? []).map((row) => [row.product_id, row]));
@@ -105,7 +106,14 @@ async function productSources(products: DataRow[]): Promise<Row[]> {
     const productBoxes = boxesById.get(id) ?? [];
     const box1 = productBoxes[0] ?? {};
     const stockImages = primaryFirstStockImages((imagesById.get(id) ?? []).filter((image) => image.image_category === "stock"));
-    const sheet = (documentsById.get(id) ?? []).find((document) => document.document_type === "spec_sheet");
+    const sheet = selectedSpecSheet((documentsById.get(id) ?? []).flatMap((document) => {
+      const fileId = valueOf(document.file_id);
+      const fileName = fileId ? files.get(fileId) : null;
+      return fileId && fileName ? [{
+        file_id: fileId, original_file_name: fileName, display_name: valueOf(document.display_name),
+        document_type: String(document.document_type), uploaded_at: String(document.uploaded_at),
+      }] : [];
+    }), typeof channel.spec_sheet_url === "string" ? channel.spec_sheet_url : null);
     const hangingConfig = hangingById.get(id);
     const firstFinish = (finishesById.get(id) ?? [])[0]?.finish;
     const finish = (Array.isArray(firstFinish) ? firstFinish[0] : firstFinish) as DataRow | undefined;
@@ -124,8 +132,8 @@ async function productSources(products: DataRow[]): Promise<Row[]> {
       "product.signature_suite": relationName(product.product_signature_suite),
       "images.stock.primary": value(stockImages[0] ? files.get(stockImages[0].file_id) : null),
       "spec.upc": specValue(specsForProduct, "UPC Code", "UPC"),
-      "documents.spec_sheet_name": value(sheet?.display_name || (sheet ? files.get(sheet.file_id) : null)),
-      "channel.spec_sheet_url": value(channel.spec_sheet_url), "product.description": value(product.description),
+      "documents.spec_sheet_name": sheet?.name ?? null,
+      "channel.spec_sheet_url": sheet ? new URL(sheet.href, origin).href : null, "product.description": value(product.description),
       "product.materials": (materialsById.get(id) ?? []).map((item) => {
         const material = Array.isArray(item.material) ? item.material[0] : item.material;
         return material && typeof material === "object" ? valueOf((material as DataRow).material_name) : null;
@@ -186,7 +194,7 @@ async function productSources(products: DataRow[]): Promise<Row[]> {
   });
 }
 
-export async function createXoLogicWorkbook(mapping: XoMapping, filters: ProductExportFilters): Promise<Buffer> {
+export async function createXoLogicWorkbook(mapping: XoMapping, filters: ProductExportFilters, origin: string): Promise<Buffer> {
   const db = createSupabaseUntypedAdminClient();
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("Products", { views: [{ state: "frozen", ySplit: 1 }] });
@@ -210,7 +218,7 @@ export async function createXoLogicWorkbook(mapping: XoMapping, filters: Product
     const products = data ?? [];
     if (!products.length) break;
     if (start === 5000) throw new Error("More than 5,000 products match these filters. Narrow the export before generating the workbook.");
-    const rows = await productSources(products);
+    const rows = await productSources(products, origin);
     for (const sources of rows) sheet.addRow(columns.map((column) => xoValue(column, sources)));
     exported += products.length;
     if (products.length < 200) break;

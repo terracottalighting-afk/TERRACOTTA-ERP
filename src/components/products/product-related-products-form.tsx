@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ProductSetupGuide } from "./product-edit-forms";
+import { ProductSetupGuide } from "./product-setup-guide";
 import {
   ProductRelationshipFields,
   type ProductRelationshipOption,

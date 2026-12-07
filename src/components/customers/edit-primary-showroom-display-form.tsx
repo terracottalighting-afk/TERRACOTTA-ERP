@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { ModulePlaceholder } from "@/components/ui";
 import { PrimaryShowroomDisplayStatusFields } from "@/components/customers/primary-showroom-display-status-fields";
+import { primaryShowroomDashboardUrl, primaryShowroomDisplayReturnTab } from "@/lib/primary-showroom-navigation";
 
 type DisplayRecord = {
   counts_toward_primary_showroom: boolean;
@@ -16,22 +17,25 @@ type DisplayRecord = {
   sku_snapshot: string;
 };
 
-export async function EditPrimaryShowroomDisplayForm({ customerId, displayId, enrollmentId, error, loadDisplay, saveAction }: {
+export async function EditPrimaryShowroomDisplayForm({ customerId, displayId, enrollmentId, error, loadDisplay, returnTab, saveAction }: {
   customerId?: string;
   displayId?: string;
   enrollmentId?: string;
   error?: string;
   loadDisplay: (customerId: string, enrollmentId: string, displayId: string) => Promise<DisplayRecord>;
+  returnTab?: string;
   saveAction: (formData: FormData) => void | Promise<void>;
 }) {
   if (!customerId || !enrollmentId || !displayId) return <ModulePlaceholder moduleName="Editing a display requires a selected primary showroom display" />;
   const display = await loadDisplay(customerId, enrollmentId, displayId);
-  const dashboardHref = `/?module=primary-showroom&customer=${customerId}&primary_showroom=${enrollmentId}&primary_showroom_tab=displays`;
+  const originTab = primaryShowroomDisplayReturnTab(returnTab);
+  const dashboardHref = primaryShowroomDashboardUrl(customerId, enrollmentId, originTab);
   return <section className="dashboard-panel">
-    <section className="form-header"><div><span className="eyebrow">Primary Showroom</span><h2>Edit Display</h2><p>{display.sku_snapshot} · {display.product_name_snapshot ?? "Display item"}</p></div><Link className="secondary-action secondary-action--light" href={dashboardHref}>Back to Displays</Link></section>
+    <section className="form-header"><div><span className="eyebrow">Primary Showroom</span><h2>Edit Display</h2><p>{display.sku_snapshot} · {display.product_name_snapshot ?? "Display item"}</p></div><Link className="secondary-action secondary-action--light" href={dashboardHref}>{originTab === "history" ? "Back to Current & History" : "Back to Displays"}</Link></section>
     {error ? <div className="form-alert">{decodeURIComponent(error)}</div> : null}
     <form action={saveAction} className="customer-form">
       <input name="customer_id" type="hidden" value={customerId} /><input name="enrollment_id" type="hidden" value={enrollmentId} /><input name="display_id" type="hidden" value={displayId} />
+      <input name="primary_showroom_tab" type="hidden" value={originTab} />
       <fieldset><legend>Display Item</legend><div className="form-grid">
         <label>SKU<input defaultValue={display.sku_snapshot} name="sku" required /></label>
         <label>Name<input defaultValue={display.product_name_snapshot ?? ""} name="name" required /></label>

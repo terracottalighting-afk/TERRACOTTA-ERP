@@ -3,7 +3,7 @@ import Link from "next/link";
 import { LocationRegionFields } from "@/components/customers/location-region-fields";
 import { LocationRoleFields } from "@/components/customers/location-role-fields";
 import { ModulePlaceholder } from "@/components/ui";
-import { createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
+import { primaryShowroomProfileEditHref } from "@/lib/primary-showroom-navigation";
 
 type CustomerName = {
   name: string;
@@ -46,6 +46,7 @@ export async function EditLocationForm({
   loadLocation,
   locationId,
   saveAction,
+  showroomEnrollmentId,
 }: {
   customerId?: string;
   error?: string;
@@ -53,6 +54,7 @@ export async function EditLocationForm({
   loadLocation: (locationId: string) => Promise<LocationEditData>;
   locationId?: string;
   saveAction: (formData: FormData) => void | Promise<void>;
+  showroomEnrollmentId?: string;
 }) {
   if (!customerId || !locationId) {
     return (
@@ -60,17 +62,7 @@ export async function EditLocationForm({
     );
   }
 
-  const freightAdmin = createSupabaseUntypedAdminClient();
-  const [customer, locationData, freightLevelsResult, locationPolicyResult, accountPolicyResult, activeShowroomResult] = await Promise.all([
-    loadCustomer(customerId),
-    loadLocation(locationId),
-    freightAdmin.from("freight_level").select("id, level_name, free_freight_allowance, freight_rate_percent").eq("is_active", true).order("sort_order", { ascending: true }).order("level_name", { ascending: true }),
-    freightAdmin.from("customer_freight_policy").select("freight_level_id").eq("customer_account_id", customerId).eq("customer_location_id", locationId).eq("is_active", true).order("is_default", { ascending: false }).limit(1).maybeSingle(),
-    freightAdmin.from("customer_freight_policy").select("freight_level_id").eq("customer_account_id", customerId).is("customer_location_id", null).eq("is_active", true).order("is_default", { ascending: false }).limit(1).maybeSingle(),
-    freightAdmin.from("primary_showroom_enrollment").select("id").eq("customer_account_id", customerId).eq("customer_location_id", locationId).eq("program_status", "active").maybeSingle(),
-  ]);
-  const freightResultError = [freightLevelsResult, locationPolicyResult, accountPolicyResult, activeShowroomResult].find((result) => result.error)?.error;
-  if (freightResultError) throw new Error(freightResultError.message);
+  const [customer, locationData] = await Promise.all([loadCustomer(customerId), loadLocation(locationId)]);
   const {
     location,
     coverage,
@@ -83,39 +75,31 @@ export async function EditLocationForm({
   const defaultTerritoryId = territory?.id ?? (
     territoryAssignmentSource === "manual_unassigned" ? "" : suggestedTerritory?.id ?? ""
   );
-  const freightLevels = freightLevelsResult.data ?? [];
-  const accountFreightLevel = freightLevels.find((level) => level.id === accountPolicyResult.data?.freight_level_id) ?? null;
-  const activePrimaryShowroom = Boolean(activeShowroomResult.data);
+  const cancelHref = showroomEnrollmentId ? primaryShowroomProfileEditHref(customerId, showroomEnrollmentId) : `/?customer=${encodeURIComponent(customerId)}&tab=locations`;
 
   return (
-    <section className="dashboard-panel">
-      <section className="form-header">
+    <section className="dashboard-panel customer-account-editor customer-location-editor">
+      <header className="record-hero customer-account-editor-header">
         <div>
-          <span className="eyebrow">Customer Location</span>
-          <h2>{location.location_name}</h2>
-          <p>{customer.name}</p>
+          <h1>Edit Location</h1>
+          <p>{location.location_name} · {customer.name}</p>
         </div>
-        <Link
-          className="secondary-action secondary-action--light"
-          href={`/?customer=${customerId}&tab=locations`}
-        >
-          Back to Account
-        </Link>
-      </section>
+      </header>
 
       {error ? (
-        <div className="form-alert">
+        <div className="form-alert" role="alert">
           {error === "missing_required"
             ? "Location name is required."
             : decodeURIComponent(error)}
         </div>
       ) : null}
 
-      <form action={saveAction} className="customer-form">
+      <form action={saveAction} className="customer-form customer-account-editor-form">
         <input name="customer_id" type="hidden" value={customerId} />
         <input name="location_id" type="hidden" value={locationId} />
+        {showroomEnrollmentId ? <input name="primary_showroom" type="hidden" value={showroomEnrollmentId} /> : null}
         <fieldset>
-          <legend>Location / Address</legend>
+          <legend>Location details</legend>
           <div className="form-grid">
             <label>
               Location Name
@@ -133,13 +117,18 @@ export async function EditLocationForm({
               </select>
             </label>
             <label>
-              Location Contact Email
+              Contact Email
               <input
                 defaultValue={location.email ?? ""}
                 name="location_contact_email"
                 type="email"
               />
             </label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Address</legend>
+          <div className="form-grid">
             <label>
               Address Line 1
               <input
@@ -160,15 +149,14 @@ export async function EditLocationForm({
             </label>
             <LocationRegionFields
               defaultCountryCode={location.country_code}
+              defaultPostalCode={location.postal_code ?? ""}
               defaultStateProvince={location.state_province ?? ""}
             />
-            <label>
-              Postal Code
-              <input
-                defaultValue={location.postal_code ?? ""}
-                name="postal_code"
-              />
-            </label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Sales assignment</legend>
+          <div className="form-grid">
             <label>
               Assigned Territory
               <select defaultValue={defaultTerritoryId} name="territory_id">
@@ -214,35 +202,33 @@ export async function EditLocationForm({
                   ))}
               </select>
             </label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Location use</legend>
+          <div className="form-grid checkbox-cluster">
             <LocationRoleFields
               defaultBillingAddress={Boolean(location.is_billing_address)}
               defaultDefaultShipTo={location.is_default_ship_to}
               defaultPrimaryShowroom={Boolean(primaryShowroom)}
               defaultShippingAddress={location.is_shipping_address}
               defaultShowroom={location.is_showroom}
+              requireShippingForDefault
             />
           </div>
+          {location.is_shipping_address ? (
+            <div className="customer-location-freight-link">
+              <Link className="text-action" href={`/?module=edit-location-freight&customer=${customerId}&location=${locationId}`}>Edit Shipping Address Freight Level</Link>
+            </div>
+          ) : null}
         </fieldset>
-        {location.is_shipping_address ? <fieldset>
-          <legend>Freight Terms</legend>
-          <div className="form-grid">
-            <label>
-              Freight Level
-              <select defaultValue={locationPolicyResult.data?.freight_level_id ?? ""} name="location_freight_level_id">
-                <option value="">{activePrimaryShowroom ? "Use Level I (active primary showroom default)" : `Inherit account level${accountFreightLevel ? `: ${accountFreightLevel.level_name}` : ""}`}</option>
-                {freightLevels.map((level) => <option key={level.id} value={level.id}>{level.level_name} - FFA ${Number(level.free_freight_allowance).toFixed(2)} / {Number(level.freight_rate_percent)}%</option>)}
-              </select>
-            </label>
-          </div>
-          <p className="fieldset-note">Choose a level to override the default for this shipping address. An active primary showroom defaults to Level I; other shipping addresses inherit the account freight level.</p>
-        </fieldset> : null}
         <div className="form-actions">
           <button className="primary-action" type="submit">
             Save Location
           </button>
           <Link
             className="secondary-action secondary-action--light"
-            href={`/?customer=${customerId}&tab=locations`}
+            href={cancelHref}
           >
             Cancel
           </Link>

@@ -42,9 +42,9 @@ export function ProductsPurchasedReport({ data, error, period, from, to }: Props
     {data ? <section className="purchasing-report-section">
       <div className="sales-activity-heading"><h4>Last 12 Months</h4><p>{dateLabel(data.last12From)} through {dateLabel(data.last12To)}</p></div>
       <div className="products-purchased-cards">
-        <article><span>SKUs Ordered</span><strong>{numberFormatter.format(data.summary.skuCount)}</strong></article>
-        <article><span>POs Placed</span><strong>{numberFormatter.format(data.summary.poCount)}</strong></article>
-        <article><span>Containers Delivered</span><strong>{numberFormatter.format(data.summary.deliveredContainers)}</strong></article>
+        <article><span>SKUs Ordered</span><strong>{numberFormatter.format(data.summary.skuCount)}</strong><small className="report-metric-note">Distinct SKUs on qualifying PO lines by PO date</small></article>
+        <article><span>POs Placed</span><strong>{numberFormatter.format(data.summary.poCount)}</strong><small className="report-metric-note">Distinct qualifying purchase orders by PO date</small></article>
+        <article><span>Containers Delivered</span><strong>{numberFormatter.format(data.summary.deliveredContainers)}</strong><small className="report-metric-note">Tracked containers by warehouse delivery date</small></article>
         <article><span>Containers on Road</span><strong>{numberFormatter.format(data.summary.onRoadContainers)}</strong><small>Loaded in this period, awaiting delivery</small></article>
       </div>
     </section> : null}
@@ -76,7 +76,7 @@ export function ProductsPurchasedReport({ data, error, period, from, to }: Props
           <td>{row.containers.length ? <button aria-expanded={openKind === "containers"} aria-label={`Show containers for ${row.sku}`} className="purchasing-order-count" onClick={() => expand("containers")} type="button">{numberFormatter.format(row.containers.length)}</button> : "0"}</td>
         </tr>{openKind ? <tr className="purchased-related-row"><td colSpan={6}><RelatedRecords kind={openKind} row={row} /></td></tr> : null}</Fragment>;
       }) : <tr><td colSpan={6}>{query.trim() ? "No SKUs match this search." : "No purchased SKUs in this period."}</td></tr>}</tbody></table></div>
-      <p className="fieldset-note">The cards always cover the last 12 months. SKU rows use the selected PO date period and exclude draft, cancelled, and cancelled PO lines. A container is related to a SKU when an active container line links to a selected PO line. Delivered containers use warehouse delivery date; on-road containers were loaded in the last 12 months and have no recorded delivery.</p>
+      <p className="fieldset-note">SKU rows use the selected PO dates. POs awaiting submission and cancelled orders or lines are excluded. A container appears for a SKU when its active container line links to a selected PO line.</p>
     </> : null}
   </div>;
 }

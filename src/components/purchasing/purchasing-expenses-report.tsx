@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { withPurchasingReturn } from "@/lib/purchasing-navigation";
+import { ContainerScheduleDisplay } from "@/components/purchasing/container-schedule-display";
+import { containerScheduleSummary } from "@/lib/container-schedule";
 import { dateLabel, money, numberFormatter } from "@/lib/formatters";
 import { purchasingExpenseTotals, type PurchasingExpenseRow } from "@/lib/purchasing-expenses";
 
@@ -10,6 +13,7 @@ export type PurchasingExpensesReportData = {
 };
 
 export function PurchasingExpensesReport({ report }: { report: PurchasingExpensesReportData }) {
+  const origin = `/?${new URLSearchParams({ module: "purchasing", purchasing_tab: "reports", purchasing_report: "expenses", purchasing_report_from: report.from, purchasing_report_to: report.to })}`;
   const totals = purchasingExpenseTotals(report.rows);
   return <section className="purchasing-report">
     <article className="data-section">
@@ -26,10 +30,10 @@ export function PurchasingExpensesReport({ report }: { report: PurchasingExpense
       </form>
       {report.error ? <p className="form-error" role="alert">{report.error}</p> : null}
       <div className="table-wrap"><table className="purchasing-expenses-table">
-        <thead><tr><th>Container Number</th><th>Loaded Date</th><th>Delivered Date</th><th>Vendor Invoices</th><th>Customs Broker</th><th>Freight Agency</th><th>Trucking</th><th>Total Cost</th></tr></thead>
+        <thead><tr><th>Container Number</th><th>Loaded Date</th><th>Arrival / Delivery</th><th>Vendor Invoices</th><th>Customs Broker</th><th>Freight Agency</th><th>Trucking</th><th>Total Cost</th></tr></thead>
         <tbody>{report.rows.length ? report.rows.map((row) => <tr key={row.id}>
-          <td><Link className="text-action" href={`/?module=container-detail&container=${row.id}`}>{row.container_number}</Link></td>
-          <td>{dateLabel(row.loaded_date)}</td><td>{dateLabel(row.warehouse_delivery_date)}</td>
+          <td><Link className="text-action" href={withPurchasingReturn(`/?module=container-detail&container=${row.id}`, origin)}>{row.container_number}</Link></td>
+          <td>{dateLabel(row.loaded_date)}</td><td><ContainerScheduleDisplay schedule={containerScheduleSummary(row)} /></td>
           <td>{money(row.vendorAmount)}</td><td>{money(row.customsAmount)}</td><td>{money(row.freightAmount)}</td><td>{money(row.truckingAmount)}</td><td><strong>{money(row.totalAmount)}</strong></td>
         </tr>) : <tr><td colSpan={8}>{report.error ? "Choose a valid loading-date range." : "No invoiced containers in this loading-date range."}</td></tr>}</tbody>
         <tfoot><tr><th colSpan={3}>{numberFormatter.format(totals.count)} containers</th><th>{money(totals.vendorAmount)}</th><th>{money(totals.customsAmount)}</th><th>{money(totals.freightAmount)}</th><th>{money(totals.truckingAmount)}</th><th>{money(totals.totalAmount)}</th></tr></tfoot>

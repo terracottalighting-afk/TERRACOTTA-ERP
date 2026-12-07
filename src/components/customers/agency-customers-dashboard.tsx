@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Fragment, useState } from "react";
 
+import { AgencyLocalListPagination, useAgencyLocalPaging } from "@/components/customers/agency-local-paging";
 import { StatusBadge } from "@/components/ui";
 
 type AccountType = {
@@ -38,6 +39,7 @@ export function AgencyCustomersDashboard({
   const [selectedAccountTypeId, setSelectedAccountTypeId] = useState(
     accountTypes[0]?.id ?? "",
   );
+  const paging = useAgencyLocalPaging();
   const [expandedCustomerId, setExpandedCustomerId] = useState<string | null>(null);
 
   if (!accountTypes.length) {
@@ -53,6 +55,8 @@ export function AgencyCustomersDashboard({
   const visibleCustomers = customers.filter(
     (customer) => customer.accountTypeId === activeAccountTypeId,
   );
+
+  const page = paging.page(visibleCustomers);
 
   return (
     <>
@@ -72,7 +76,7 @@ export function AgencyCustomersDashboard({
               aria-selected={isActive}
               className={`metric agency-customer-type-tab${isActive ? " agency-customer-type-tab--active" : ""}`}
               key={accountType.id}
-              onClick={() => setSelectedAccountTypeId(accountType.id)}
+              onClick={() => { setSelectedAccountTypeId(accountType.id); paging.setPageNumber(1); }}
               role="tab"
               type="button"
             >
@@ -83,18 +87,18 @@ export function AgencyCustomersDashboard({
         })}
       </div>
 
-      <div className="table-wrap">
-        <table className="data-table">
+      <div aria-label="Covered customers table" className="table-wrap agency-table-wrap" role="region" tabIndex={0}>
+        <table className="data-table agency-table">
           <thead>
             <tr>
               <th>Customer</th>
               <th>Account No.</th>
-              <th>Locations</th>
+              <th className="agency-number">Covered Locations</th>
               <th>Status</th>
             </tr>
           </thead>
           <tbody>
-            {visibleCustomers.map((customer) => {
+            {page.rows.map((customer) => {
               const isExpanded = customer.id === expandedCustomerId;
 
               return (
@@ -108,6 +112,7 @@ export function AgencyCustomersDashboard({
                     <td>
                       <button
                         aria-expanded={isExpanded}
+                        aria-controls={isExpanded ? `agency-coverage-${customer.id}` : undefined}
                         className="agency-customer-row-toggle"
                         onClick={(event) => {
                           event.stopPropagation();
@@ -120,7 +125,7 @@ export function AgencyCustomersDashboard({
                       </button>
                     </td>
                     <td>{customer.accountNumber}</td>
-                    <td>{customer.locations.length}</td>
+                    <td className="agency-number">{customer.locations.length}</td>
                     <td>
                       <StatusBadge
                         tone={customer.status === "active" ? "good" : "warn"}
@@ -129,7 +134,7 @@ export function AgencyCustomersDashboard({
                     </td>
                   </tr>
                   {isExpanded ? (
-                    <tr className="agency-customer-locations">
+                    <tr className="agency-customer-locations" id={`agency-coverage-${customer.id}`}>
                       <td colSpan={4}>
                         <div className="agency-customer-locations__header">
                           <strong>Covered Locations</strong>
@@ -140,25 +145,7 @@ export function AgencyCustomersDashboard({
                             View Account
                           </Link>
                         </div>
-                        <div className="compact-list">
-                          {customer.locations.map((location) => (
-                            <Link
-                              className="compact-row agency-customer-location"
-                              href={`/?module=view-location&customer=${customer.id}&location=${location.id}`}
-                              key={location.id}
-                            >
-                              <div>
-                                <strong>{location.locationName}</strong>
-                                <span>
-                                  {[location.city, location.stateProvince, location.postalCode]
-                                    .filter(Boolean)
-                                    .join(", ") || "Address not set"}
-                                </span>
-                              </div>
-                              <span>{location.territoryLabel}</span>
-                            </Link>
-                          ))}
-                        </div>
+                        <CoveredLocationList customer={customer} />
                       </td>
                     </tr>
                   ) : null}
@@ -173,6 +160,36 @@ export function AgencyCustomersDashboard({
           </tbody>
         </table>
       </div>
+      <AgencyLocalListPagination noun="customers" page={page} paging={paging} />
+    </>
+  );
+}
+
+function CoveredLocationList({ customer }: { customer: CoveredCustomer }) {
+  const paging = useAgencyLocalPaging();
+  const page = paging.page(customer.locations);
+  return (
+    <>
+      <div className="compact-list">
+        {page.rows.map((location) => (
+          <Link
+            className="compact-row agency-customer-location"
+            href={`/?module=view-location&customer=${customer.id}&location=${location.id}`}
+            key={location.id}
+          >
+            <div>
+              <strong>{location.locationName}</strong>
+              <span>
+                {[location.city, location.stateProvince, location.postalCode]
+                  .filter(Boolean)
+                  .join(", ") || "Address not set"}
+              </span>
+            </div>
+            <span>{location.territoryLabel}</span>
+          </Link>
+        ))}
+      </div>
+      <AgencyLocalListPagination noun="locations" page={page} paging={paging} />
     </>
   );
 }

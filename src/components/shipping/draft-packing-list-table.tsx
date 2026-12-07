@@ -1,6 +1,8 @@
 "use client";
 
 import { Fragment, useState } from "react";
+import type { ShipmentPickProgress } from "./shipment-allocation-validation";
+import { ShipmentPickProgressText } from "./shipment-pick-progress";
 
 export type DraftPackingListDisplayLine = {
   boxCount: number;
@@ -14,6 +16,8 @@ export type DraftPackingListDisplayLine = {
   id: string;
   itemName: string;
   locationCount: number;
+  packingNote: string | null;
+  picking: ShipmentPickProgress;
   quantityToShip: number;
   sku: string;
 };
@@ -24,8 +28,10 @@ const quantityFormatter = new Intl.NumberFormat("en-US", {
 
 export function DraftPackingListTable({
   lines,
+  confirmed,
 }: {
   lines: DraftPackingListDisplayLine[];
+  confirmed: boolean;
 }) {
   const [expandedLineIds, setExpandedLineIds] = useState<Set<string>>(
     () => new Set(),
@@ -50,6 +56,7 @@ export function DraftPackingListTable({
             <th>Item</th>
             <th>Quantity to Ship</th>
             <th>Packing Boxes</th>
+            <th>Pick Quantities</th>
             <th>Warehouse Locations</th>
           </tr>
         </thead>
@@ -73,12 +80,13 @@ export function DraftPackingListTable({
                   <td>{line.sku}</td>
                   <td>{line.itemName}</td>
                   <td>{quantityFormatter.format(line.quantityToShip)}</td>
-                  <td>{quantityFormatter.format(line.boxCount)}</td>
+                  <td>{line.packingNote ?? quantityFormatter.format(line.boxCount)}</td>
+                  <td><ShipmentPickProgressText progress={line.picking} emptyLabel="No planned picks" plannedSets={line.quantityToShip} confirmed={confirmed} /></td>
                   <td>{quantityFormatter.format(line.locationCount)}</td>
                 </tr>
                 {expanded ? (
                   <tr className="draft-packing-list-detail-row">
-                    <td colSpan={6}>
+                    <td colSpan={7}>
                       {line.details.length ? (
                         <div className="draft-packing-list-detail-panel">
                           <strong>Boxes and Warehouse Locations for {line.sku}</strong>
@@ -86,7 +94,7 @@ export function DraftPackingListTable({
                             <thead>
                               <tr>
                                 <th>Box</th>
-                                <th>Box Quantity</th>
+                                <th>{confirmed ? "Physically Confirmed Qty" : "Planned Pick Qty"}</th>
                                 <th>Warehouse</th>
                                 <th>Location</th>
                               </tr>

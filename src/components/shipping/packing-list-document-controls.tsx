@@ -1,9 +1,24 @@
-"use client";
+import { PdfDownloadButton } from "@/components/ui/pdf-download-button";
+import { packingListPdfFilename } from "@/lib/packing-list-pdf-filename";
 
-export function PackingListDocumentControls() {
+export function PackingListDocumentControls({
+  packingListId,
+  packingListNumber,
+  label = "Download Packing List PDF",
+  className,
+}: {
+  packingListId: string;
+  packingListNumber: string;
+  label?: string;
+  className?: string;
+}) {
   return (
-    <button className="primary-action" onClick={() => window.print()} type="button">
-      Download Packing List PDF
-    </button>
+    <PdfDownloadButton
+      className={className}
+      direct
+      filename={packingListPdfFilename(packingListNumber)}
+      href={`/api/packing-list/pdf?packing_list=${encodeURIComponent(packingListId)}`}
+      label={label}
+    />
   );
 }

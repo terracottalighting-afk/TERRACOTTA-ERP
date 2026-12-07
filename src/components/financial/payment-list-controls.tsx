@@ -1,20 +1,7 @@
 "use client";
 
 import { useState } from "react";
-
-export type PaymentListFilters = {
-  advanced?: string;
-  customer?: string;
-  dateFrom?: string;
-  dateTo?: string;
-  invoice?: string;
-  method?: string;
-  page?: string;
-  pageSize?: string;
-  po?: string;
-  query?: string;
-  status?: string;
-};
+import type { PaymentListFilters } from "@/lib/financial-payment-list";
 
 function PreservedAdvancedFilters({
   advanced,

@@ -2,6 +2,10 @@ import Link from "next/link";
 
 import { ModulePlaceholder, StatusBadge } from "@/components/ui";
 import { PrimaryShowroomDashboardTabs } from "@/components/customers/primary-showroom-dashboard-tabs";
+import { PrimaryShowroomBreadcrumb } from "@/components/customers/primary-showroom-breadcrumb";
+import { customerPrimaryShowroomsHref } from "@/lib/primary-showroom-navigation";
+import { addressSnapshotLines, label } from "@/lib/formatters";
+import type { ShowroomPerformance } from "@/lib/primary-showroom-performance";
 
 type CustomerName = { name: string };
 
@@ -20,33 +24,29 @@ type PrimaryShowroomDashboard = {
     sku_snapshot: string;
   }[];
   enrollment: {
+    approved_date: string | null;
     current_display_count: number;
     enrollment_date: string;
     expiration_date: string | null;
     last_review_date: string | null;
     next_review_date: string | null;
+    pending_renew_date: string | null;
     minimum_annual_sales_target: number | null;
     program_status: string;
     required_display_count: number;
+    required_display_count_configured: boolean | null;
   };
   location: {
     address_line_1: string | null;
     address_line_2: string | null;
     city: string | null;
+    country: string | null;
     id: string;
     location_name: string;
     postal_code: string | null;
     state_province: string | null;
   };
-  performance: {
-    endDate: string;
-    itemized: { brandName: string; displayStatus: "current" | "past" | "never"; quantityShipped: number; salesAmount: number; sku: string }[];
-    orderAmount: number;
-    orderCount: number;
-    shippedAmount: number;
-    shippedSkuCount: number;
-    startDate: string;
-  };
+  performance: ShowroomPerformance;
   registrations: {
     created_at: string;
     documentCount: number;
@@ -80,8 +80,7 @@ export async function PrimaryShowroomDashboardPage({
   createSnapshotAction,
   deleteSnapshotAction,
   initialTab,
-  performanceEndDate,
-  performanceStartDate,
+  performanceType,
   loadCustomer,
   loadPrimaryShowroomDashboard,
 }: {
@@ -90,8 +89,7 @@ export async function PrimaryShowroomDashboardPage({
   createSnapshotAction: (formData: FormData) => void | Promise<void>;
   deleteSnapshotAction: (formData: FormData) => void | Promise<void>;
   initialTab?: "profile" | "displays" | "history" | "registration" | "performance";
-  performanceEndDate?: string;
-  performanceStartDate?: string;
+  performanceType?: string;
   loadCustomer: (customerId: string) => Promise<CustomerName>;
   loadPrimaryShowroomDashboard: (customerId: string, enrollmentId: string) => Promise<PrimaryShowroomDashboard>;
 }) {
@@ -103,76 +101,79 @@ export async function PrimaryShowroomDashboardPage({
     loadCustomer(customerId),
     loadPrimaryShowroomDashboard(customerId, enrollmentId),
   ]);
-  const address = [
-    dashboard.location.address_line_1,
-    dashboard.location.address_line_2,
-    [dashboard.location.city, dashboard.location.state_province].filter(Boolean).join(", "),
-    dashboard.location.postal_code,
-  ].filter(Boolean).join(", ");
+  const address = addressSnapshotLines({ ...dashboard.location, location_name: null }).join(", ");
+  const locationEditHref = `/?module=edit-location&customer=${customerId}&location=${dashboard.location.id}`;
 
-  return (
-    <section className="dashboard-panel">
-      <section className="account-header">
+  return (<div className="primary-showroom-page">
+    <div className="primary-showroom-navigation">
+      <PrimaryShowroomBreadcrumb customerId={customerId} customerName={customer.name} showroomName={dashboard.location.location_name} />
+      <Link className="text-action primary-showroom-back" href={customerPrimaryShowroomsHref(customerId)}>Back to Primary Showrooms</Link>
+    </div>
+    <section className="dashboard-panel primary-showroom-detail">
+      <header className="record-hero primary-showroom-detail-header">
         <div>
-          <span className="eyebrow">Primary Showroom</span>
+          <span className="primary-showroom-identity-label">Showroom</span>
           <div className="header-line">
-            <h2>
+            <h1>
               <Link
                 className="record-link"
                 href={`/?module=view-location&customer=${customerId}&location=${dashboard.location.id}&location_tab=profile`}
               >
                 {dashboard.location.location_name}
               </Link>
-            </h2>
-            <StatusBadge tone={dashboard.enrollment.program_status === "active" ? "good" : "warn"} value={dashboard.enrollment.program_status} />
+            </h1>
+            <StatusBadge tone={dashboard.enrollment.program_status === "active" ? "good" : "warn"} value={`Program status: ${label(dashboard.enrollment.program_status)}`} />
           </div>
-          <p>
-            <Link className="text-action" href={`/?customer=${customerId}`}>
-              {customer.name}
-            </Link>
-          </p>
+          <dl className="primary-showroom-identity">
+            <div><dt>Customer account</dt><dd><Link className="text-action" href={`/?customer=${customerId}`}>{customer.name}</Link></dd></div>
+          </dl>
         </div>
-        <Link className="secondary-action" href={`/?customer=${customerId}&tab=primary-showrooms`}>
-          Back to Primary Showrooms
-        </Link>
-      </section>
+      </header>
 
       <PrimaryShowroomDashboardTabs
         addDisplayHref={`/?module=primary-showroom-display-add&customer=${customerId}&primary_showroom=${enrollmentId}`}
         createSnapshotAction={createSnapshotAction}
         createSnapshotHref={`/?module=primary-showroom-snapshot-create&customer=${customerId}&primary_showroom=${enrollmentId}`}
         customerId={customerId}
+        customerName={customer.name}
         displays={dashboard.displays}
         deleteSnapshotAction={deleteSnapshotAction}
         enrollmentId={enrollmentId}
         importFromPoHref={`/?module=primary-showroom-display-import&customer=${customerId}&primary_showroom=${enrollmentId}`}
         initialTab={initialTab}
+        key={`${enrollmentId}:${initialTab ?? "profile"}:${dashboard.performance.startDate}:${dashboard.performance.endDate}:${performanceType ?? "total"}`}
+        locationName={dashboard.location.location_name}
+        locationAddress={address}
         profile={{
           address,
+          approvedDate: dashboard.enrollment.approved_date,
           currentDisplayCount: dashboard.enrollment.current_display_count,
           enrollmentDate: dashboard.enrollment.enrollment_date,
           expirationDate: dashboard.enrollment.expiration_date,
           lastReviewDate: dashboard.enrollment.last_review_date,
+          locationEditHref,
           nextReviewDate: dashboard.enrollment.next_review_date,
+          pendingRenewDate: dashboard.enrollment.pending_renew_date,
           minimumAnnualSalesTarget: dashboard.enrollment.minimum_annual_sales_target,
           primaryShowroomContact: dashboard.primaryShowroomContact,
+          programStatus: dashboard.enrollment.program_status,
           requiredDisplayCount: dashboard.enrollment.required_display_count,
+          requiredDisplayCountConfigured: dashboard.enrollment.required_display_count_configured,
           salesCoverage: dashboard.salesCoverage,
         }}
         profileEditHref={`/?module=edit-primary-showroom&customer=${customerId}&primary_showroom=${enrollmentId}&primary_showroom_section=profile`}
         performance={dashboard.performance}
-        performanceEndDate={performanceEndDate}
-        performanceStartDate={performanceStartDate}
+        performanceType={performanceType}
         registrationHref={`/?module=primary-showroom-registration-add&customer=${customerId}&primary_showroom=${enrollmentId}`}
         registrations={dashboard.registrations}
         measuresEditHref={`/?module=edit-primary-showroom&customer=${customerId}&primary_showroom=${enrollmentId}&primary_showroom_section=measures`}
         primaryShowroomContactEditHref={
           dashboard.primaryShowroomContact
-            ? `/?module=edit-contact&customer=${customerId}&contact=${dashboard.primaryShowroomContact.id}`
+            ? `/?module=edit-contact&customer=${customerId}&contact=${dashboard.primaryShowroomContact.id}&primary_showroom=${enrollmentId}`
             : `/?module=view-location&customer=${customerId}&location=${dashboard.location.id}&location_tab=contacts`
         }
         snapshots={dashboard.snapshots}
       />
     </section>
-  );
+  </div>);
 }

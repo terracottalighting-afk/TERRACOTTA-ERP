@@ -60,14 +60,13 @@ export async function DataExportDashboard({ brands, dataset, mappingId }: {
   const settingsUrl = selected ? `/?module=admin&admin_tab=data_export&data_export_profile=${encodeURIComponent(selected.id)}` : "/?module=admin&admin_tab=data_export";
 
   return <div className="data-export-dashboard">
-    <div className="data-export-heading">
-      <div><h2>Export data</h2><p>Select a saved mapping to prepare its data sheet.</p></div>
+    <div className="module-dashboard-toolbar data-export-toolbar">
+      <nav aria-label="Export data type" className="tab-strip data-export-filter">
+        <a aria-current={!selectedDataset ? "page" : undefined} href="/?module=data-export">All <span>{mappings.length}</span></a>
+        {datasets.map((item) => <a aria-current={selectedDataset === item ? "page" : undefined} href={`/?module=data-export&export_data=${item}`} key={item}>{item[0].toUpperCase() + item.slice(1)} <span>{mappings.filter((mapping) => mapping.dataset === item).length}</span></a>)}
+      </nav>
       <a className="secondary-action secondary-action--light" href="/?module=admin&admin_tab=data_export">Manage mappings</a>
     </div>
-    <nav aria-label="Export data type" className="tab-strip data-export-filter">
-      <a aria-current={!selectedDataset ? "page" : undefined} href="/?module=data-export">All <span>{mappings.length}</span></a>
-      {datasets.map((item) => <a aria-current={selectedDataset === item ? "page" : undefined} href={`/?module=data-export&export_data=${item}`} key={item}>{item[0].toUpperCase() + item.slice(1)} <span>{mappings.filter((mapping) => mapping.dataset === item).length}</span></a>)}
-    </nav>
     {visible.length ? <div className="data-export-layout">
       <section aria-label="Saved export mappings" className="data-export-list">
         <div className="data-export-list-head"><strong>Saved mappings</strong><span>{visible.length}</span></div>

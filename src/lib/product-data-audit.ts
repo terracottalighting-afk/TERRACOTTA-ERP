@@ -88,7 +88,7 @@ const channelFields: Field[] = [
 
 const boxFields: Field[] = [
   { key: "no_box", label: "No box added" },
-  ...([ ["box_label", "Box Label"], ["box_width", "Width"], ["box_length", "Depth"], ["box_height", "Height"], ["net_weight", "Net Weight"], ["gross_weight", "Gross Weight"] ] as const)
+  ...([ ["box_label", "Box Label"], ["box_width", "Width"], ["box_length", "Depth"], ["box_height", "Height"], ["gross_weight", "Gross Weight"] ] as const)
     .map(([key, label]) => ({ key, label: `Box missing ${label}` })),
 ];
 const imageFields: Field[] = ["stock", "detail", "lifestyle", "drawing", "other"]
@@ -176,7 +176,7 @@ export async function getProductDataAudit(tab: string, fieldKey: string): Promis
     const presentIds = new Set(rows.map((item) => String(item.product_id)));
     missing = new Set([...missing].filter((id) => !presentIds.has(id)));
   } else if (tab === "box") {
-    const rows = await allRows("product_packing_box", "id,product_id,box_label,box_width,box_length,box_height,net_weight,gross_weight", true);
+    const rows = await allRows("product_packing_box", "id,product_id,box_label,box_width,box_length,box_height,gross_weight", true);
     const byProduct = setByProduct(rows);
     missing = new Set(products.filter((item) => {
       const boxes = byProduct.get(String(item.id)) ?? [];

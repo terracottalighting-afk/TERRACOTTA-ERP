@@ -1,20 +1,19 @@
-"use client";
+import { PdfDownloadButton } from "@/components/ui/pdf-download-button";
+import { invoiceEmailHref, invoicePdfFilename, invoicePdfHref } from "@/lib/invoice-document-actions";
 
 export function InvoiceDocumentControls({
+  invoiceId,
   invoiceNumber,
   recipientEmail
 }: {
+  invoiceId: string;
   invoiceNumber: string;
   recipientEmail?: string | null;
 }) {
-  const subject = encodeURIComponent(`Invoice ${invoiceNumber}`);
-  const body = encodeURIComponent(`Please find invoice ${invoiceNumber} attached.`);
-  const mailto = `mailto:${recipientEmail ?? ""}?subject=${subject}&body=${body}`;
-
   return (
     <div className="record-hero-actions print-hidden">
-      <button className="primary-action" onClick={() => window.print()} type="button">Download Invoice PDF</button>
-      <a className="secondary-action" href={mailto}>Email Invoice</a>
+      <PdfDownloadButton direct filename={invoicePdfFilename(invoiceNumber)} href={invoicePdfHref(invoiceId)} label="Download Invoice PDF" />
+      <a className="secondary-action" href={invoiceEmailHref(invoiceNumber, recipientEmail)}>Email Invoice</a>
     </div>
   );
 }

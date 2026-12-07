@@ -1,6 +1,7 @@
 import "server-only";
 import { productPerformanceRange } from "@/lib/product-performance";
 import { createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
+import { activeShowroomCounts } from "@/lib/primary-showroom-counts";
 
 export type PrimaryShowroomReportLocation = {
   id: string;
@@ -123,7 +124,7 @@ export async function getPrimaryShowroomsReport(territoryId: string, expiresBy: 
   }
 
   const accountsById = new Map<string, PrimaryShowroomReportAccount>();
-  for (const enrollment of selectedEnrollments) {
+  for (const enrollment of await activeShowroomCounts(selectedEnrollments)) {
     const location = locations.get(enrollment.customer_location_id)!;
     const account = accountsById.get(enrollment.customer_account_id) ?? {
       id: enrollment.customer_account_id,

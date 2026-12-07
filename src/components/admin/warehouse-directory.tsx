@@ -24,7 +24,7 @@ export function WarehouseDirectory({
 
   return <>
     <div aria-label="Warehouse status" className="metric-grid warehouse-directory-tabs" role="tablist">
-      <button aria-selected={view === "active"} className={`metric warehouse-directory-tab${view === "active" ? " warehouse-directory-tab--active" : ""}`} onClick={() => setView("active")} role="tab" type="button"><span>Warehouses</span><strong>{warehouses.length}</strong></button>
+      <button aria-selected={view === "active"} className={`metric warehouse-directory-tab${view === "active" ? " warehouse-directory-tab--active" : ""}`} onClick={() => setView("active")} role="tab" type="button"><span>Warehouses</span><small className="admin-count-label">{warehouses.length} active</small></button>
       <button aria-selected={view === "deactivated"} className={`metric warehouse-directory-tab${view === "deactivated" ? " warehouse-directory-tab--active" : ""}`} onClick={() => setView("deactivated")} role="tab" type="button"><span>Deactivated Warehouses</span><strong>{deactivatedWarehouses.length}</strong></button>
     </div>
     {view === "active" ? <form action={deactivateAction}>

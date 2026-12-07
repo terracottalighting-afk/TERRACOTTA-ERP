@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useState } from "react";
+import Link from "next/link";
 
 function CheckboxMultiSelect({
   allLabel,
@@ -51,21 +52,25 @@ function CheckboxMultiSelect({
 
 export function OrdersOverviewControls({
   advanced,
+  advancedHref,
   moduleKey,
   pageSize,
   salesRepOptions,
   shippingStatusOptions,
   statusOptions,
   territoryOptions,
-  values
+  values,
+  viewParams,
 }: {
   advanced: boolean;
+  advancedHref: string;
   moduleKey: "orders" | "quotes";
   pageSize: number;
   salesRepOptions: readonly { group?: string; id: string; name: string }[];
   shippingStatusOptions: readonly { code: string; label: string }[];
   statusOptions: { code: string; label: string }[];
   territoryOptions: readonly { id: string; name: string }[];
+  viewParams: Record<string, string | undefined>;
   values: {
     q: string;
     dateFrom: string;
@@ -79,13 +84,15 @@ export function OrdersOverviewControls({
   };
 }) {
   const dateLabel = moduleKey === "quotes" ? "Quote date" : "Order date";
+  const searchLabel = moduleKey === "quotes" ? "Search quotes" : "Search orders";
+  const hiddenViewFields = Object.entries(viewParams).map(([name, value]) => value ? <input key={name} type="hidden" name={name} value={value} /> : null);
 
   return (
     <div className="orders-overview-controls">
       <form method="get" className="orders-quick-controls">
         <input type="hidden" name="module" value={moduleKey} />
         <input type="hidden" name="order_page" value="1" />
-        <input type="hidden" name="order_page_size" value={pageSize} />
+        {hiddenViewFields}
         {advanced ? <input type="hidden" name="order_advanced" value="true" /> : null}
         <input type="hidden" name="order_date_from" value={values.dateFrom} />
         <input type="hidden" name="order_date_to" value={values.dateTo} />
@@ -101,11 +108,11 @@ export function OrdersOverviewControls({
           <option value="20">20</option>
           <option value="30">30</option>
         </select>
-        <span>orders</span>
-        <label className="sr-only" htmlFor="orders-quick-search">Search orders</label>
+        <span>{moduleKey}</span>
+        <label className="sr-only" htmlFor="orders-quick-search">{searchLabel}</label>
         <input id="orders-quick-search" name="order_q" placeholder="Search PO, customer, or SKU" defaultValue={values.q} />
-        <button aria-label="Search orders" className="icon-button" title="Search orders" type="submit">⌕</button>
-        <button className="text-action" name="order_advanced" value={advanced ? "" : "true"} type="submit">{advanced ? "Hide Advanced Search" : "Advanced Search"}</button>
+        <button aria-label={searchLabel} className="icon-button" title={searchLabel} type="submit">⌕</button>
+        <Link aria-expanded={advanced} className="text-action" href={advancedHref}>{advanced ? "Hide Advanced Search" : "Advanced Search"}</Link>
       </form>
       {advanced ? (
         <form method="get" className="orders-advanced-search">
@@ -114,6 +121,7 @@ export function OrdersOverviewControls({
           <input type="hidden" name="order_page_size" value={pageSize} />
           <input type="hidden" name="order_advanced" value="true" />
           <input type="hidden" name="order_q" value={values.q} />
+          {hiddenViewFields}
           <label>{dateLabel} from<input type="date" name="order_date_from" defaultValue={values.dateFrom} /></label>
           <label>{dateLabel} to<input type="date" name="order_date_to" defaultValue={values.dateTo} /></label>
           <label>Customer name<input name="order_customer_name" placeholder="Customer" defaultValue={values.customer} /></label>

@@ -65,7 +65,7 @@ export function ModulePlaceholder({ moduleName }: { moduleName: string }) {
           working screen has not been built yet. The first active vertical slice
           is Customer Search / Account Dashboard.
         </p>
-        <Link className="secondary-action" href="/">
+        <Link className="secondary-action" href="/?module=customers">
           Back to Customer Search
         </Link>
       </div>

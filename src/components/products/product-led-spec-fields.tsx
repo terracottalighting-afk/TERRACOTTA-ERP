@@ -26,8 +26,10 @@ export function ProductLedSpecFields({ fields }: { fields: LedSpecField[] }) {
 
         return (
           <div className={field.showUnit === false ? undefined : "full-width-field"} key={field.key}>
-            <input name="spec_fields" type="hidden" value={`${field.key}|${field.label}`} />
+            <input disabled={isDisabled} name="spec_fields" type="hidden" value={`${field.key}|${field.label}`} />
             {field.existingId ? <input name={`spec_id_${field.key}`} type="hidden" value={field.existingId} /> : null}
+            {/* Supply the required Yes/No value for validation without updating the disabled spec. */}
+            {isDisabled && field.key === "dimmable" ? <input name="spec_value_dimmable" type="hidden" value={isChecked ? "Yes" : "No"} /> : null}
             {field.inputType === "yesNo" ? (
               <label>
                 {field.label}
@@ -44,9 +46,10 @@ export function ProductLedSpecFields({ fields }: { fields: LedSpecField[] }) {
             ) : field.showUnit !== false ? (
               <label>
                 {field.label}
-                <span className="spec-input-row">
+                <span className="spec-fixed-unit-field">
                   <input defaultValue={field.value} disabled={isDisabled} name={`spec_value_${field.key}`} />
-                  <input aria-label={`${field.label} unit`} defaultValue={field.unit} disabled={isDisabled} name={`spec_unit_${field.key}`} />
+                  {field.unit ? <span className="spec-unit-suffix">{field.unit}</span> : null}
+                  <input disabled={isDisabled} name={`spec_unit_${field.key}`} type="hidden" value={field.unit} />
                 </span>
               </label>
             ) : (

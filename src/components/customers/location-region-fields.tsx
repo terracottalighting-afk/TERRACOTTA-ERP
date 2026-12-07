@@ -140,9 +140,11 @@ function normalizedRegionCode(countryCode: string, stateProvince: string) {
 
 export function LocationRegionFields({
   defaultCountryCode = "USA",
-  defaultStateProvince = ""
+  defaultPostalCode,
+  defaultStateProvince = "",
 }: {
   defaultCountryCode?: string;
+  defaultPostalCode?: string;
   defaultStateProvince?: string;
 }) {
   const [countryCode, setCountryCode] = useState(() =>
@@ -174,6 +176,10 @@ export function LocationRegionFields({
           <input key={countryCode} defaultValue={selectedRegionCode} name="state_province" placeholder="Enter state / province" />
         )}
       </label>
+      {defaultPostalCode !== undefined ? <label>
+        Postal Code
+        <input defaultValue={defaultPostalCode} name="postal_code" />
+      </label> : null}
       <label>
         Country
         <select name="country_code" onChange={(event) => setCountryCode(event.target.value)} value={countryCode}>

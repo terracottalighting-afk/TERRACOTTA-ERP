@@ -1,3 +1,5 @@
+import { OrderBreadcrumb } from "@/components/orders/order-navigation";
+import { orderDetailHref, orderListHref, withOrderNavigation } from "@/lib/order-navigation";
 import Link from "next/link";
 import { money } from "@/lib/formatters";
 import { EditOrderAddresses } from "./edit-order-addresses";
@@ -66,6 +68,8 @@ export function EditOrderPage({
   editSection,
   error,
   order,
+  orderList,
+  returnCustomerId,
   parts,
   products,
   reasons,
@@ -80,6 +84,8 @@ export function EditOrderPage({
   editSection: OrderEditSection;
   error?: string;
   order: SalesOrderDetail;
+  orderList?: string;
+  returnCustomerId?: string;
   parts: OrderPartOption[];
   products: OrderProductOption[];
   reasons: OrderStatusReasonOption[];
@@ -88,35 +94,38 @@ export function EditOrderPage({
   territoryOptions: CoverageTerritoryOption[];
   updateAction: (formData: FormData) => Promise<void>;
 }) {
-  const customerOrdersHref = `/?customer=${order.customer_account_id}&tab=orders`;
-  const detailHref = `/?module=orders&order=${order.id}`;
+  const detailHref = orderDetailHref(order.id, orderList, "profile", returnCustomerId);
   const operationallyEditable = ["open", "partially_shipped", "pending", "hold"].includes(order.status);
   const headerEditable = !["closed", "cancelled", "deleted", "converted"].includes(order.status);
   const editable = editSection === "header" ? headerEditable : operationallyEditable;
   const isQuote = order.order_type === "quote";
+  const isAddressEdit = editSection === "ship_to" || editSection === "bill_to";
+  const editorTitle = `Edit ${isQuote && editSection === "header" ? "Quote Header" : sectionLabels[editSection]}`;
+  const customerLink = <Link className="context-parent-link" href={withOrderNavigation("/?customer=" + order.customer_account_id, { from_order: order.id, from_order_tab: "profile", order_list: orderList, return_customer: returnCustomerId })}>
+    {order.customer_name_snapshot}
+  </Link>;
 
-  return (
-    <section className="dashboard-panel">
-      <section className="form-header">
-        <div>
-          <Link className="context-parent-link" href={customerOrdersHref}>
-            {isQuote ? "Quote List" : "Order List"}
-          </Link>
-          <span className="eyebrow">{isQuote ? "Quote Entry" : "Order Entry"}</span>
-          <h2>Edit {isQuote && editSection === "header" ? "Quote Header" : sectionLabels[editSection]}</h2>
-          <p>{order.sales_order_number}</p>
-          <p>
-            <Link className="context-parent-link" href={`/?customer=${order.customer_account_id}`}>
-              {order.customer_name_snapshot}
-            </Link>
-          </p>
-        </div>
-      </section>
+  return <>
+    <header className="workspace-header module-dashboard-header">
+      <div>
+        <OrderBreadcrumb listHref={orderListHref(orderList, isQuote)} orderNumber={order.sales_order_number}
+          destination={{ orderHref: detailHref, orderLinkLabel: order.sales_order_number, title: editorTitle }} />
+        <h1>{editorTitle}</h1>
+      </div>
+    </header>
+    <section className="dashboard-panel customer-account-editor order-section-editor">
+      <header className="record-hero customer-account-editor-header">
+        <p className="order-section-editor-context">
+          <span>{order.sales_order_number}</span><span aria-hidden="true">·</span>{customerLink}
+        </p>
+      </header>
       {error ? <p className="form-alert">{error}</p> : null}
       {!editable ? <p className="form-alert">Closed, cancelled, deleted, or converted orders cannot be edited.</p> : null}
-      <form action={updateAction} className="customer-form order-entry-form" data-default-discount={defaultDiscountPercent}>
+      <form action={updateAction} className="customer-form customer-account-editor-form order-entry-form" data-default-discount={defaultDiscountPercent}>
         {editSection === "lines" ? <OrderEntryPartsInitializer /> : null}
         <input name="order_id" type="hidden" value={order.id} />
+        {orderList ? <input name="order_list" type="hidden" value={orderList} /> : null}
+        {returnCustomerId ? <input name="return_customer" type="hidden" value={returnCustomerId} /> : null}
         <input name="customer_id" type="hidden" value={order.customer_account_id} />
         <input name="edit_section" type="hidden" value={editSection} />
         {editSection === "lines" ? <input data-order-lines name="new_order_lines" type="hidden" value="[]" /> : null}
@@ -170,7 +179,7 @@ export function EditOrderPage({
             />
           </fieldset>
         ) : null}
-        {editSection === "ship_to" || editSection === "bill_to" ? <EditOrderAddresses
+        {isAddressEdit ? <EditOrderAddresses
           addressCountries={addressCountries}
           billingAddressOptions={billingAddressOptions}
           billingSnapshot={order.bill_to_snapshot_json}
@@ -253,24 +262,24 @@ export function EditOrderPage({
         </fieldset> : null}
         {editSection === "notes" ? <fieldset>
           <legend>Notes</legend>
-          <label className="order-notes-field">
+          <div className="form-grid"><label className="full-width-field">
             Internal Order Notes
             <textarea defaultValue={order.notes ?? ""} disabled={!editable} name="notes" rows={4} />
-          </label>
+          </label></div>
         </fieldset> : null}
         {editable ? (
           <div className="form-actions">
             <button className="primary-action" type="submit">
               Save Changes
             </button>
-            <Link className="secondary-action" href={detailHref}>
+            <Link className="secondary-action secondary-action--light" href={detailHref}>
               Cancel
             </Link>
           </div>
         ) : null}
       </form>
     </section>
-  );
+  </>;
 }
 
 function EditOrderItemsPicker({ parts, products }: { parts: OrderPartOption[]; products: OrderProductOption[] }) {

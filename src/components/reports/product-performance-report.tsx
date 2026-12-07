@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState, useTransition } from "react";
 import { dateLabel, numberFormatter } from "@/lib/formatters";
-import type { ProductPerformanceBreakdown, ProductPerformancePeriod, ProductPerformanceSummary } from "@/lib/product-performance";
+import { inclusiveDays, type ProductPerformanceBreakdown, type ProductPerformancePeriod, type ProductPerformanceSummary } from "@/lib/product-performance";
 
 type ProductOption = { id: string; sku: string; name: string };
 
@@ -70,13 +70,28 @@ function Breakdown({ title, rows, currency, mixedCurrencies }: { title: string; 
 
 export function ProductPerformanceReport({ report }: { report: ProductPerformanceReportProps }) {
   const router = useRouter();
-  const [selectedPeriod, setSelectedPeriod] = useState<ProductPerformancePeriod>(report.period);
+  const [isPending, startTransition] = useTransition();
   const [searchTerm, setSearchTerm] = useState(report.query);
   const [suggestions, setSuggestions] = useState<ProductOption[]>([]);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [activeSuggestion, setActiveSuggestion] = useState(-1);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [suggestionsError, setSuggestionsError] = useState(false);
+
+  const navigate = (href: string) => {
+    if (isPending) return;
+    setSuggestionsOpen(false);
+    startTransition(() => router.push(href, { scroll: false }));
+  };
+
+  const submitFilters = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const params = new URLSearchParams();
+    for (const [name, value] of new FormData(event.currentTarget)) {
+      if (typeof value === "string") params.append(name, value);
+    }
+    navigate(`/?${params}`);
+  };
 
   useEffect(() => {
     const term = searchTerm.trim();
@@ -102,19 +117,25 @@ export function ProductPerformanceReport({ report }: { report: ProductPerformanc
   }, [searchTerm]);
 
   const chooseSuggestion = (item: ProductOption) => {
-    setSuggestionsOpen(false);
+    if (isPending) return;
     setSearchTerm("");
     setSuggestions([]);
     setActiveSuggestion(-1);
-    router.push(reportHref(item.id, report.period, report.from, report.to));
+    navigate(reportHref(item.id, report.period, report.from, report.to));
   };
 
   return <div className="product-performance-report">
     <div className="product-performance-toolbar">
-      <form action="/" method="get" className="product-performance-search">
+      <form action="/" method="get" className="product-performance-search" onSubmit={submitFilters}>
         <input name="module" type="hidden" value="reports" />
         <input name="report_category" type="hidden" value="products" />
         <input name="report_tab" type="hidden" value="performance" />
+        {report.product ? <input name="report_product" type="hidden" value={report.product.id} /> : null}
+        <input name="report_period" type="hidden" value={report.period} />
+        {report.period === "custom" ? <>
+          <input name="report_from" type="hidden" value={report.from} />
+          <input name="report_to" type="hidden" value={report.to} />
+        </> : null}
         <label htmlFor="performance-product-search">Find a product</label>
         <div><div className="product-performance-search-field" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setSuggestionsOpen(false); }}>
           <input
@@ -123,6 +144,7 @@ export function ProductPerformanceReport({ report }: { report: ProductPerformanc
             aria-controls="performance-product-suggestions"
             aria-expanded={suggestionsOpen && searchTerm.trim().length >= 2}
             autoComplete="off"
+            disabled={isPending}
             id="performance-product-search"
             name="report_product_q"
             onChange={(event) => {
@@ -158,40 +180,68 @@ export function ProductPerformanceReport({ report }: { report: ProductPerformanc
               type="button"
             ><strong>{item.sku}</strong><span>{item.name}</span></button>) : <div className="product-performance-suggestion-status" role="status">No matching products.</div>}
           </div> : null}
-        </div><button className="secondary-action secondary-action--light" type="submit">Search</button></div>
+        </div><button className="secondary-action secondary-action--light" disabled={isPending} type="submit">Search</button></div>
       </form>
-      {report.product ? <form action="/" method="get" className="product-performance-period">
-        <input name="module" type="hidden" value="reports" />
-        <input name="report_category" type="hidden" value="products" />
-        <input name="report_tab" type="hidden" value="performance" />
-        <input name="report_product" type="hidden" value={report.product.id} />
-        <label>Time period<select name="report_period" onChange={(event) => setSelectedPeriod(event.target.value as ProductPerformancePeriod)} value={selectedPeriod}>{periods.map((period) => <option key={period.value} value={period.value}>{period.label}</option>)}</select></label>
-        {selectedPeriod === "custom" ? <><label>From<input defaultValue={report.period === "custom" ? report.from : ""} name="report_from" required type="date" /></label><label>Through<input defaultValue={report.period === "custom" ? report.to : ""} name="report_to" required type="date" /></label></> : null}
-        <button className="secondary-action secondary-action--light" type="submit">Apply</button>
-      </form> : null}
+      {report.product ? <PeriodForm key={`${report.product.id}:${report.period}:${report.from}:${report.to}`} productId={report.product.id} report={report} isPending={isPending} onSubmit={submitFilters} /> : null}
     </div>
-    {report.query.trim() ? <div className="product-performance-matches"><strong>Search results</strong>{report.results.length ? <div>{report.results.map((item) => <Link aria-current={report.product?.id === item.id ? "page" : undefined} href={reportHref(item.id, report.period, report.from, report.to)} key={item.id}><strong>{item.sku}</strong><span>{item.name}</span></Link>)}</div> : <p>No products match that search.</p>}</div> : null}
+    {report.query.trim() ? <div className="product-performance-matches"><strong>Search results</strong>{report.results.length ? <div>{report.results.map((item) => {
+      const href = reportHref(item.id, report.period, report.from, report.to);
+      return <Link aria-current={report.product?.id === item.id ? "page" : undefined} href={href} key={item.id} onNavigate={(event) => { event.preventDefault(); navigate(href); }} prefetch={false}><strong>{item.sku}</strong><span>{item.name}</span></Link>;
+    })}</div> : <p>No products match that search.</p>}</div> : null}
+    <div className="product-performance-status" role="status">{isPending ? "Updating report…" : ""}</div>
     {report.error ? <p className="form-error" role="alert">{report.error}</p> : null}
     {!report.product ? <p className="reports-context-note">Search by SKU or product name, then select a product to view its sales performance.</p> : null}
-    {report.product && report.summary && !report.error ? <>
-      <div className="product-performance-title"><div><h4><Link href={`/?module=products&product=${report.product.id}`}>{report.product.sku}</Link> {report.product.name}</h4><span>{dateLabel(report.from)} – {dateLabel(report.to)}</span></div></div>
+    {report.product && report.summary && !report.error ? <section aria-busy={isPending} aria-labelledby="performance-report-title">
+      <header className="product-performance-title">
+        <span>Currently displayed product</span>
+        <h4 id="performance-report-title"><Link href={`/?module=products&product=${report.product.id}`}>{report.product.sku}</Link> <span>{report.product.name}</span></h4>
+        <p>Applied date range <strong><time dateTime={report.from}>{dateLabel(report.from)}</time> – <time dateTime={report.to}>{dateLabel(report.to)}</time></strong></p>
+      </header>
       {report.mixedCurrencies ? <p className="form-error" role="alert">This product has sales in multiple currencies. Amounts and amount shares are hidden; pieces remain available.</p> : null}
       {report.unlinkedCreditCount ? <p className="form-error" role="alert">{numberFormatter.format(report.unlinkedCreditCount)} credit {report.unlinkedCreditCount === 1 ? "line was" : "lines were"} excluded because the original non-display sale could not be verified.</p> : null}
       <section className="product-performance-section product-performance-overall">
         <h4>Overall performance</h4>
         <div className="product-performance-metrics">
-          <div><span>Net sales amount</span><strong>{report.mixedCurrencies ? "—" : money(report.summary.net.amount, report.currency)}</strong></div>
-          <div><span>Net pieces</span><strong>{numberFormatter.format(report.summary.net.pieces)}</strong></div>
-          <div><span>Days to sell a piece</span><strong>{report.summary.daysPerPiece === null ? "—" : numberFormatter.format(Math.round(report.summary.daysPerPiece * 10) / 10)}</strong></div>
-          <div><span>Purchased pieces ordered</span><strong>{numberFormatter.format(report.purchasedOrderedPieces)}</strong></div>
-          <div><span>Purchased pieces delivered</span><strong>{numberFormatter.format(report.purchasedDeliveredPieces)}</strong></div>
+          <div><span>Net sales amount</span><strong>{report.mixedCurrencies ? "—" : money(report.summary.net.amount, report.currency)}</strong><small className="report-metric-note">Regular sales by invoice date, less posted product credits by issue date.</small></div>
+          <div><span>Net pieces</span><strong>{numberFormatter.format(report.summary.net.pieces)}</strong><small className="report-metric-note">Invoiced pieces less return and RGA-linked credited pieces in the period.</small></div>
+          <div>
+            <span>Calendar Days per Net Piece Sold</span>
+            <strong>{report.summary.daysPerPiece === null ? "—" : numberFormatter.format(Math.round(report.summary.daysPerPiece * 10) / 10)}</strong>
+            <small className="report-metric-note">
+              {report.summary.daysPerPiece !== null
+                ? `${numberFormatter.format(inclusiveDays(report.from, report.to))} calendar days in the selected period ÷ ${numberFormatter.format(report.summary.net.pieces)} net pieces sold.`
+                : report.summary.net.pieces === 0
+                  ? "No net pieces sold in the selected period."
+                  : "Net pieces sold are negative in the selected period."}
+            </small>
+          </div>
+          <div><span>Purchased pieces ordered</span><strong>{numberFormatter.format(report.purchasedOrderedPieces)}</strong><small className="report-metric-note">Submitted or later by PO date, excluding cancelled orders, lines, and production.</small></div>
+          <div><span>Purchased pieces delivered</span><strong>{numberFormatter.format(report.purchasedDeliveredPieces)}</strong><small className="report-metric-note">Pieces on posted PO and container receipts by received date.</small></div>
         </div>
-        <p>{report.mixedCurrencies ? "" : `Invoiced ${money(report.summary.sales.amount, report.currency)}; credited ${money(report.summary.credits.amount, report.currency)}. `}Sold {numberFormatter.format(report.summary.sales.pieces)} pieces; {numberFormatter.format(report.summary.credits.pieces)} returned. {numberFormatter.format(report.invoiceLineCount)} sales lines and {numberFormatter.format(report.creditLineCount)} credit lines.</p>
+        <p>{report.mixedCurrencies ? "" : `Invoiced ${money(report.summary.sales.amount, report.currency)}; credited ${money(report.summary.credits.amount, report.currency)}. `}Sold {numberFormatter.format(report.summary.sales.pieces)} pieces; {numberFormatter.format(report.summary.credits.pieces)} credited. {numberFormatter.format(report.invoiceLineCount)} sales lines and {numberFormatter.format(report.creditLineCount)} credit lines.</p>
       </section>
       <Breakdown currency={report.currency} mixedCurrencies={report.mixedCurrencies} rows={report.summary.territories} title="Territories" />
       <Breakdown currency={report.currency} mixedCurrencies={report.mixedCurrencies} rows={report.summary.accountTypes} title="Customer account types" />
       <Breakdown currency={report.currency} mixedCurrencies={report.mixedCurrencies} rows={report.summary.showrooms} title="Primary showroom" />
-      <p className="product-performance-method">Based on issued invoices from regular orders dated within the period, less posted product credits dated within the period. RGA and return credits reduce pieces; other product credits reduce amount only. Days per piece = calendar days in the period divided by net pieces. Purchased pieces ordered use non-cancelled vendor purchase orders dated within the period; delivered pieces use posted warehouse receipts dated within the period, including container receipts. Territory uses the invoice or original order snapshot; account type uses the current customer record. Primary showroom is determined by the sale location and its recorded enrollment dates.</p>
-    </> : null}
+      <p className="product-performance-method">Territory uses the invoice or original order snapshot; account type uses the current customer record. Primary showroom is determined by the sale location and its recorded enrollment dates.</p>
+    </section> : null}
   </div>;
+}
+
+function PeriodForm({ productId, report, isPending, onSubmit }: {
+  productId: string;
+  report: Pick<ProductPerformanceReportProps, "period" | "from" | "to">;
+  isPending: boolean;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+}) {
+  const [selectedPeriod, setSelectedPeriod] = useState(report.period);
+  return <form action="/" method="get" className="product-performance-period" onSubmit={onSubmit}>
+    <input name="module" type="hidden" value="reports" />
+    <input name="report_category" type="hidden" value="products" />
+    <input name="report_tab" type="hidden" value="performance" />
+    <input name="report_product" type="hidden" value={productId} />
+    <label>Time period<select disabled={isPending} name="report_period" onChange={(event) => setSelectedPeriod(event.target.value as ProductPerformancePeriod)} value={selectedPeriod}>{periods.map((period) => <option key={period.value} value={period.value}>{period.label}</option>)}</select></label>
+    {selectedPeriod === "custom" ? <><label>From<input defaultValue={report.period === "custom" ? report.from : ""} disabled={isPending} name="report_from" required type="date" /></label><label>Through<input defaultValue={report.period === "custom" ? report.to : ""} disabled={isPending} name="report_to" required type="date" /></label></> : null}
+    <button className="secondary-action secondary-action--light" disabled={isPending} type="submit">Apply</button>
+  </form>;
 }

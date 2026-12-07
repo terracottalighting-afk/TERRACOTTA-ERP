@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { ModulePlaceholder } from "@/components/ui";
+import { primaryShowroomDashboardUrl } from "@/lib/primary-showroom-navigation";
 
 type CustomerName = {
   name: string;
@@ -37,6 +38,7 @@ export async function EditContactForm({
   loadContact,
   loadCustomer,
   loadLocations,
+  showroomEnrollmentId,
   saveAction,
 }: {
   contactId?: string;
@@ -45,6 +47,7 @@ export async function EditContactForm({
   loadContact: (contactId: string) => Promise<Contact>;
   loadCustomer: (customerId: string) => Promise<CustomerName>;
   loadLocations: (customerId: string) => Promise<ContactLocationOption[]>;
+  showroomEnrollmentId?: string;
   saveAction: (formData: FormData) => void | Promise<void>;
 }) {
   if (!customerId || !contactId) {
@@ -60,32 +63,26 @@ export async function EditContactForm({
   ]);
 
   return (
-    <section className="dashboard-panel">
-      <section className="form-header">
+    <section className="dashboard-panel customer-account-editor">
+      <header className="record-hero customer-account-editor-header">
         <div>
-          <span className="eyebrow">Customer Contact</span>
-          <h2>{contact.name}</h2>
-          <p>{customer.name}</p>
+          <h1>Edit Contact</h1>
+          <p>{contact.name} · {customer.name}</p>
         </div>
-        <Link
-          className="secondary-action secondary-action--light"
-          href={`/?customer=${customerId}&tab=overview&overview_section=contacts#contacts`}
-        >
-          Back to Contact
-        </Link>
-      </section>
+      </header>
 
       {error ? (
-        <div className="form-alert">
+        <div className="form-alert" role="alert">
           {error === "missing_required"
             ? "Contact name is required."
             : decodeURIComponent(error)}
         </div>
       ) : null}
 
-      <form action={saveAction} className="customer-form">
+      <form action={saveAction} className="customer-form customer-account-editor-form">
         <input name="customer_id" type="hidden" value={customerId} />
         <input name="contact_id" type="hidden" value={contactId} />
+        {showroomEnrollmentId ? <input name="primary_showroom" type="hidden" value={showroomEnrollmentId} /> : null}
         <fieldset>
           <legend>Contact Information</legend>
           <div className="form-grid">
@@ -216,7 +213,7 @@ export async function EditContactForm({
           </button>
           <Link
             className="secondary-action secondary-action--light"
-            href={`/?customer=${customerId}&tab=overview&overview_section=contacts#contacts`}
+            href={showroomEnrollmentId ? primaryShowroomDashboardUrl(customerId, showroomEnrollmentId, "profile") : `/?customer=${customerId}&tab=overview&overview_section=contacts#contacts`}
           >
             Cancel
           </Link>

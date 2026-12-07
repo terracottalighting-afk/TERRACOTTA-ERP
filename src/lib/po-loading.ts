@@ -5,7 +5,7 @@ export type PoLoadingLine = {
   production_status: string | null;
 };
 
-export function poLoadingSummary(lines: PoLoadingLine[]) {
+export function poLoadingSummary(lines: Omit<PoLoadingLine, "vendor_purchase_order_id">[]) {
   const active = lines.filter((line) => line.production_status !== "cancelled");
   const ordered = active.reduce((sum, line) => sum + Number(line.quantity_ordered), 0);
   const exited = active.reduce((sum, line) => sum + Number(line.quantity_exited_factory ?? 0), 0);

@@ -1,10 +1,10 @@
-import Link from "next/link";
+import { AgencyHeader } from "@/components/customers/agency-header";
+import { TerritoryAssignmentForm, type AssignableTerritory } from "@/components/customers/territory-assignment-form";
 
 import { ModulePlaceholder } from "@/components/ui";
 import { createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
 
 type Agency = { id: string; name: string };
-type Territory = { id: string; territory_code: string; name: string; description: string | null };
 type FormAction = (formData: FormData) => void | Promise<void>;
 
 export async function AgencyTerritoryEditor({ agencyId, error, saveAction }: { agencyId?: string; error?: string; saveAction: FormAction }) {
@@ -19,8 +19,22 @@ export async function AgencyTerritoryEditor({ agencyId, error, saveAction }: { a
   if (!agencyData) return <ModulePlaceholder moduleName="Sales Rep Agency not found" />;
   const agency = agencyData as Agency;
   const assignedIds = new Set((assignments ?? []).map((assignment) => assignment.territory_id));
-  const availableTerritories = (territories as Territory[]).filter((territory) => !assignedIds.has(territory.id));
+  const availableTerritories = ((territories ?? []) as AssignableTerritory[]).filter((territory) => !assignedIds.has(territory.id));
   const returnUrl = `/?module=sales-rep-agency&agency=${agency.id}&agency_tab=territories`;
 
-  return <section className="dashboard-panel"><section className="form-header"><div><span className="eyebrow">Sales Coverage</span><h2>Add Territory</h2><p>Assign active base territories to {agency.name}.</p></div><Link className="secondary-action secondary-action--light" href={returnUrl}>Cancel</Link></section>{error ? <div className="form-alert">{decodeURIComponent(error)}</div> : null}<form action={saveAction} className="customer-form"><input name="agency_id" type="hidden" value={agency.id} /><fieldset><legend>Available Territories</legend><div className="territory-assignment-grid">{availableTerritories.map((territory) => <label className="checkbox-label" key={territory.id}><input name="territory_ids" type="checkbox" value={territory.id} /><span><strong>{territory.name}</strong><small>{territory.territory_code}{territory.description ? ` - ${territory.description}` : ""}</small></span></label>)}</div>{!availableTerritories.length ? <p className="fieldset-note">All active territories are already assigned to this agency.</p> : null}</fieldset><div className="form-actions"><button className="primary-action" disabled={!availableTerritories.length} type="submit">Add Selected Territories</button><Link className="secondary-action secondary-action--light" href={returnUrl}>Cancel</Link></div></form></section>;
+  return <>
+    <AgencyHeader agency={agency} title="Add Territory" />
+    <section className="dashboard-panel">
+      {error ? <div className="form-alert" role="alert">{error}</div> : null}
+      <TerritoryAssignmentForm
+        description="Select active base territories to assign to this agency."
+        emptyMessage="All active territories are already assigned to this agency."
+        legend="Available Territories"
+        owner={{ field: "agency_id", id: agency.id }}
+        returnUrl={returnUrl}
+        saveAction={saveAction}
+        territories={availableTerritories}
+      />
+    </section>
+  </>;
 }

@@ -1,7 +1,10 @@
+import { ErpBreadcrumb } from "@/app/erp-header";
 import Link from "next/link";
 
 import { PaymentSettlementFields } from "@/components/financial/payment-settlement-fields";
+import { RecordPaymentForm, type PaymentReceiptResult } from "@/components/financial/record-payment-form";
 import { ModulePlaceholder } from "@/components/ui";
+import { financialInvoiceListHref, financialInvoicePreviewHref, type FinancialInvoiceFilters } from "@/lib/financial-invoice-list";
 import { dateLabel, money } from "@/lib/formatters";
 
 type PaymentEntryInvoice = {
@@ -13,6 +16,7 @@ type PaymentEntryInvoice = {
   invoice_date: string;
   invoice_number: string;
   invoice_status: string;
+  payment_applied_amount: number | null;
   total_amount: number | null;
 };
 
@@ -25,7 +29,10 @@ type PaymentEntryCreditMemo = {
 };
 
 type PaymentEntryDetail = {
+  allowed: boolean;
+  canSettle: boolean;
   creditMemos: PaymentEntryCreditMemo[];
+  hasPaymentHistory: boolean;
   invoice: PaymentEntryInvoice;
 };
 
@@ -34,13 +41,19 @@ export async function PaymentEntryPage({
   invoiceId,
   loadPaymentEntry,
   notice,
+  financialFilters,
   saveAction,
+  receiptAction,
+  settlement,
 }: {
   error?: string;
   invoiceId?: string;
-  loadPaymentEntry: (invoiceId: string) => Promise<PaymentEntryDetail | null>;
+  loadPaymentEntry: (invoiceId: string, settlement: boolean) => Promise<PaymentEntryDetail | null>;
   notice?: string;
+  financialFilters: FinancialInvoiceFilters;
   saveAction: (formData: FormData) => void | Promise<void>;
+  receiptAction: (invoiceId: string, requestId: string, data: FormData) => Promise<PaymentReceiptResult>;
+  settlement: boolean;
 }) {
   if (!invoiceId) {
     return (
@@ -48,14 +61,17 @@ export async function PaymentEntryPage({
     );
   }
 
-  const paymentEntry = await loadPaymentEntry(invoiceId);
+  const paymentEntry = await loadPaymentEntry(invoiceId, settlement);
   if (!paymentEntry) {
     return <ModulePlaceholder moduleName="Invoice not found" />;
   }
 
   const { invoice } = paymentEntry;
   const balanceDue = Number(invoice.balance_due ?? 0);
+  const outstandingHref = financialInvoiceListHref("outstanding", financialFilters);
+  const paymentHref = `${outstandingHref}&invoice=${encodeURIComponent(invoice.id)}`;
   const canRecordPayment = invoice.invoice_status !== "void" && balanceDue > 0;
+  const showSettlementLink = canRecordPayment && !settlement && paymentEntry.canSettle;
   const creditMemos = paymentEntry.creditMemos.map((memo) => ({
     availableAmount: Number(memo.amount_remaining ?? 0),
     brandName: memo.brand_name_snapshot,
@@ -65,72 +81,86 @@ export async function PaymentEntryPage({
   }));
 
   return (
-    <section className="dashboard-panel">
-      <section className="record-hero">
-        <div>
-          <Link
-            className="subtle-link"
-            href="/?module=invoices&financial_section=invoices&financial_tab=outstanding"
-          >
-            Active Invoices
-          </Link>
-          <div className="record-title-row">
-            <h2>Make Payment</h2>
-          </div>
-          <p>
-            {invoice.customer_name_snapshot} / Invoice {invoice.invoice_number}{" "}
-            / {invoice.brand_name_snapshot}
+    <>
+      <ErpBreadcrumb className="invoice-payment-breadcrumb">
+        <li><Link href="/">ERP Dashboard</Link></li>
+        <li><span aria-hidden="true">›</span><Link href="/?module=invoices">Financial Dashboard</Link></li>
+        <li><span aria-hidden="true">›</span><Link href={outstandingHref}>Outstanding Invoices</Link></li>
+        <li><span aria-hidden="true">›</span><span aria-current="page">{settlement ? "Apply Credit or Waiver" : "Record Payment"}</span></li>
+      </ErpBreadcrumb>
+      <section className="dashboard-panel invoice-payment-entry">
+        <header className="invoice-payment-header">
+          {settlement ? <h2>Apply Credit or Waiver</h2> : <h2>Record Payment</h2>}
+          <p className="invoice-payment-identity">
+            <strong>Invoice {invoice.invoice_number}</strong>
+            <span className="invoice-payment-parties">
+              <span className="invoice-payment-customer">{invoice.customer_name_snapshot}</span>
+              <span>{invoice.brand_name_snapshot}</span>
+            </span>
           </p>
-        </div>
-      </section>
-      {error ? (
-        <div className="form-alert">{decodeURIComponent(error)}</div>
-      ) : null}
-      {notice ? (
-        <div className="form-notice">{decodeURIComponent(notice)}</div>
-      ) : null}
-      <section className="payment-invoice-summary">
-        <div>
-          <span>Invoice Total</span>
-          <strong>{money(Number(invoice.total_amount))}</strong>
-        </div>
-        <div>
-          <span>Balance Due</span>
-          <strong>{money(balanceDue)}</strong>
-        </div>
-        <div>
-          <span>Invoice Date</span>
-          <strong>{dateLabel(invoice.invoice_date)}</strong>
-        </div>
-        <div>
-          <span>Due Date</span>
-          <strong>{dateLabel(invoice.due_date)}</strong>
-        </div>
-      </section>
-      {!canRecordPayment ? (
-        <div className="empty-state">
-          This invoice does not have an amount remaining to pay.
-        </div>
-      ) : (
-        <form action={saveAction} className="customer-form">
-          <input name="invoice_id" type="hidden" value={invoice.id} />
-          <PaymentSettlementFields
-            balanceDue={balanceDue}
-            creditMemos={creditMemos}
-          />
-          <div className="form-actions">
-            <button className="primary-action" type="submit">
-              Record Settlement
-            </button>
-            <Link
-              className="secondary-action"
-              href="/?module=invoices&financial_section=invoices&financial_tab=outstanding"
-            >
-              Cancel
-            </Link>
+        </header>
+        {error ? (
+          <div className="form-alert">{decodeURIComponent(error)}</div>
+        ) : null}
+        {notice ? (
+          <div className="form-notice">{decodeURIComponent(notice)}</div>
+        ) : null}
+        <dl className="payment-invoice-summary">
+          <div>
+            <dt>Invoice Total</dt>
+            <dd>{money(Number(invoice.total_amount))}</dd>
           </div>
-        </form>
-      )}
-    </section>
+          <div>
+            <dt>Balance Due</dt>
+            <dd>{money(balanceDue)}</dd>
+          </div>
+          <div>
+            <dt>Payments Already Recorded</dt>
+            <dd>{money(Number(invoice.payment_applied_amount ?? 0))}</dd>
+          </div>
+        </dl>
+        {!canRecordPayment ? (
+          <div className="empty-state">
+            This invoice does not have an amount remaining to pay.
+          </div>
+        ) : !settlement ? (
+          <RecordPaymentForm
+            action={receiptAction.bind(null, invoice.id, crypto.randomUUID())}
+            invoiceId={invoice.id}
+            allowed={paymentEntry.allowed}
+            balanceDue={balanceDue}
+            cancelHref={outstandingHref}
+            defaultDate={new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())}
+          />
+        ) : paymentEntry.allowed ? (
+          <form action={saveAction} className="customer-form">
+            <input name="invoice_id" type="hidden" value={invoice.id} />
+            <PaymentSettlementFields
+              balanceDue={balanceDue}
+              creditMemos={creditMemos}
+            />
+            <div className="form-actions">
+              <button className="primary-action" type="submit">
+                Record Settlement
+              </button>
+              <Link
+                className="secondary-action"
+                href={paymentHref}
+              >
+                Cancel
+              </Link>
+            </div>
+          </form>
+        ) : <p className="form-alert">Sign in with permission to apply credits or waivers.</p>}
+        {paymentEntry.hasPaymentHistory || showSettlementLink ? (
+          <div className="invoice-payment-links">
+            {paymentEntry.hasPaymentHistory ? (
+              <Link className="subtle-link" href={`${financialInvoicePreviewHref(invoice.id, financialFilters)}#payment-history`}>View Payments</Link>
+            ) : null}
+            {showSettlementLink ? <Link className="subtle-link" href={`${paymentHref}&payment_mode=settlement`}>Apply credit or waiver</Link> : null}
+          </div>
+        ) : null}
+      </section>
+    </>
   );
 }

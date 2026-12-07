@@ -1,13 +1,17 @@
+import { ErpBreadcrumb } from "@/app/erp-header";
 import Link from "next/link";
 import { EmptyState, ModulePlaceholder, StatusBadge } from "@/components/ui";
+import { PackingListDocumentControls } from "@/components/shipping/packing-list-document-controls";
 import {
   addressSnapshotLines,
+  dateLabel,
   label,
   money,
   numberFormatter,
   timestampLabel,
 } from "@/lib/formatters";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { pickupCarrier, shipmentFreightTypeLabels, shipmentTrackingReference } from "@/lib/order-shipping-policy";
 
 type ShipmentResultOrder = {
   customer_account_id: string;
@@ -20,10 +24,12 @@ type ShipmentResultOrder = {
 export async function ShipmentResultPage({
   loadOrder,
   returnCustomerId,
+  orderReturnHref,
   shipmentId,
 }: {
   loadOrder: (orderId: string) => Promise<ShipmentResultOrder | null>;
   returnCustomerId?: string;
+  orderReturnHref?: string;
   shipmentId?: string;
 }) {
   if (!shipmentId) return <ModulePlaceholder moduleName="Shipment not found" />;
@@ -34,7 +40,7 @@ export async function ShipmentResultPage({
       supabase
         .from("freight_shipment")
         .select(
-          "id, freight_shipment_number, status, carrier, carrier_account_number_snapshot, shipping_type, master_tracking_number, freight_cost, notes, ship_to_snapshot_json",
+          "id, freight_shipment_number, status, ship_date, carrier, carrier_account_number_snapshot, shipping_type, master_tracking_number, pro_number, bol_number, freight_cost, notes, ship_to_snapshot_json",
         )
         .eq("id", shipmentId)
         .maybeSingle(),
@@ -63,17 +69,18 @@ export async function ShipmentResultPage({
     return <ModulePlaceholder moduleName="Shipment not found" />;
 
   const shipment = shipmentResult.data;
+  const tracking = shipmentTrackingReference(shipment);
   const packingList = packingListResult.data;
   const [order, packingLinesResult, invoiceResult] = await Promise.all([
     loadOrder(packingList.sales_order_id),
     supabase
       .from("packing_list_line")
-      .select("id, brand_name_snapshot, product_sku_snapshot, quantity_shipped")
+      .select("id, brand_name_snapshot, product_sku_snapshot, product_name_snapshot, quantity_shipped")
       .eq("packing_list_id", packingList.id)
       .order("product_sku_snapshot"),
     supabase
       .from("customer_invoice")
-      .select("id, invoice_number")
+      .select("id, invoice_number, invoice_status")
       .eq("packing_list_id", packingList.id)
       .neq("invoice_status", "void")
       .order("invoice_date", { ascending: false })
@@ -95,26 +102,40 @@ export async function ShipmentResultPage({
     }),
   );
 
-  return (
-    <section className="dashboard-panel">
-      <section className="record-hero">
-        <div className="shipment-result-hero-content">
-          <Link
-            className="context-parent-link"
-            href={
-              returnCustomerId
-                ? `/?customer=${returnCustomerId}&tab=shipments`
-                : order
-                  ? `/?module=orders&order=${order.id}`
-                  : "/?module=shipping&shipping_tab=ready"
-            }
-          >
-            {returnCustomerId ? "Back to Packing Lists" : "Back to Order"}
-          </Link>
-          <div className="record-title-row">
-            <h2>Shipment {shipment.freight_shipment_number}</h2>
-            <StatusBadge tone="neutral" value={shipment.status} />
+  const shippingQueueHref = "/?module=shipping&shipping_tab=ready";
+  const shipmentTitle = `Shipment ${shipment.freight_shipment_number}`;
+  const salesOrderHref = `/?module=orders&order=${packingList.sales_order_id}`;
+  const freightType = shipment.shipping_type ? shipmentFreightTypeLabels[shipment.shipping_type] : "Not set";
+
+  return <>
+    <ErpBreadcrumb className="shipment-result-breadcrumb">
+      <li><Link href="/">ERP Dashboard</Link></li>
+      <li><span aria-hidden="true">›</span><Link href={shippingQueueHref}>Shipping Queue</Link></li>
+      <li><span aria-hidden="true">›</span><span aria-current="page">{shipmentTitle}</span></li>
+    </ErpBreadcrumb>
+    <section className="dashboard-panel shipment-result-panel">
+      <header className="record-hero shipment-result-header">
+        <div className="shipment-result-heading-row">
+          <div className="shipment-result-identity">
+            <div className="record-title-row">
+              <h1>{shipmentTitle}</h1>
+              <StatusBadge tone={shipment.status === "shipped" || shipment.status === "delivered" ? "good" : "neutral"} value={shipment.status} />
+            </div>
+            <div className="shipment-result-facts">
+              <span>{shipment.ship_date ? <>Shipped <time dateTime={shipment.ship_date}>{dateLabel(shipment.ship_date)}</time></> : "Ship date not recorded"}</span>
+              <Link className="context-parent-link" href={salesOrderHref}>
+                Sales Order {packingList.sales_order_number_snapshot}
+              </Link>
+              <span className="shipment-result-invoice-status">{invoice ? `Invoice · ${label(invoice.invoice_status)}` : "No active invoice"}</span>
+            </div>
           </div>
+          {returnCustomerId && !orderReturnHref && (
+            <div className="record-hero-actions shipment-result-navigation">
+              <Link className="context-parent-link" href={`/?customer=${returnCustomerId}&tab=shipments`}>Back to Packing Lists</Link>
+            </div>
+          )}
+        </div>
+        <div className="shipment-result-hero-content">
           <p className="shipment-result-context-row">
             <span>
               {order ? (
@@ -130,31 +151,30 @@ export async function ShipmentResultPage({
               <Link
                 className="text-action"
                 href={`/?module=packing-list-document&packing_list=${packingList.id}`}
-                target="_blank"
               >
-                Download Packing List
+                View Packing List
               </Link>
+              <PackingListDocumentControls
+                className="secondary-action"
+                label="Download Packing List"
+                packingListId={packingList.id}
+                packingListNumber={packingList.packing_list_number}
+              />
               <a
-                className="text-action shipment-invoice-action"
+                className={invoice ? "text-action shipment-invoice-action" : "primary-action shipment-invoice-action"}
                 href={
                   invoice
                     ? `/?module=invoice-document&invoice=${invoice.id}`
                     : `/?module=invoice-create&packing_list=${packingList.id}`
                 }
               >
-                {invoice ? "View Invoice" : "Pending for Invoicing"}
+                {invoice ? "View Invoice" : "Start Invoice"}
               </a>
             </span>
           </p>
         </div>
-        <Link
-          className="secondary-action"
-          href="/?module=shipping&shipping_tab=ready"
-        >
-          Shipping Queue
-        </Link>
-      </section>
-      <section className="detail-section order-address-section">
+      </header>
+      <section className="detail-section shipment-result-summary">
         <article className="info-panel shipment-result-summary-panel">
           <h3>Ship-to Address</h3>
           {addressSnapshotLines(
@@ -168,37 +188,25 @@ export async function ShipmentResultPage({
         </article>
         <article className="info-panel shipment-result-summary-panel">
           <h3>Shipment Details</h3>
-          <p>
-            <strong>Carrier:</strong> {shipment.carrier || "Not set"}
-          </p>
-          <p>
-            <strong>Shipping Type:</strong>{" "}
-            {shipment.shipping_type ? label(shipment.shipping_type) : "Not set"}
-          </p>
-          <p>
-            <strong>Actual Freight Cost:</strong> {money(shipment.freight_cost)}
-          </p>
-          {shipment.carrier_account_number_snapshot ? (
-            <p>
-              <strong>Carrier Billing:</strong> Customer carrier account {shipment.carrier_account_number_snapshot}
-            </p>
-          ) : null}
-          {order?.ground_freight_terms_snapshot === "prepaid" ? (
-            <p>
-              <strong>Customer Freight Charge:</strong>{" "}
-              {Number(packingList.shipping_fee ?? 0) === 0
-                ? "Free Freight"
-                : money(packingList.shipping_fee)}
-            </p>
-          ) : null}
-          <p>
-            <strong>Master Tracking No.:</strong>{" "}
-            {shipment.master_tracking_number || "Not set"}
-          </p>
+          <dl className="shipment-result-details">
+            <div><dt>Carrier</dt><dd>{shipment.carrier || (shipment.shipping_type === "will_call" ? pickupCarrier : "Not set")}</dd></div>
+            <div><dt>Freight Type</dt><dd>{freightType}</dd></div>
+            <div><dt>Actual Freight Cost</dt><dd>{money(shipment.freight_cost)}</dd></div>
+            {shipment.carrier_account_number_snapshot && (
+              <div><dt>Carrier Billing</dt><dd>Customer carrier account {shipment.carrier_account_number_snapshot}</dd></div>
+            )}
+            {order?.ground_freight_terms_snapshot === "prepaid" && (
+              <div>
+                <dt>Customer Freight Charge</dt>
+                <dd>{Number(packingList.shipping_fee ?? 0) === 0 ? "Free Freight" : money(packingList.shipping_fee)}</dd>
+              </div>
+            )}
+            <div><dt>{tracking?.label ?? "Tracking"}</dt><dd>{tracking?.value ?? (shipment.shipping_type === "will_call" ? "Not required" : "Not set")}</dd></div>
+          </dl>
         </article>
       </section>
       <section className="detail-section shipment-workspace-section">
-        <article className="data-section">
+        <article className="data-section shipment-result-packing-list">
           <div className="section-title">
             <h3>Packing List {packingList.packing_list_number}</h3>
           </div>
@@ -206,17 +214,19 @@ export async function ShipmentResultPage({
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>SKU</th>
-                  <th>Brand</th>
-                  <th>Quantity</th>
+                  <th scope="col">SKU</th>
+                  <th scope="col">Product</th>
+                  <th scope="col">Brand</th>
+                  <th scope="col" className="shipment-result-shipped-qty">Qty Shipped</th>
                 </tr>
               </thead>
               <tbody>
                 {(packingLinesResult.data ?? []).map((line) => (
                   <tr key={line.id}>
                     <td>{line.product_sku_snapshot}</td>
+                    <td>{line.product_name_snapshot}</td>
                     <td>{line.brand_name_snapshot}</td>
-                    <td>
+                    <td className="shipment-result-shipped-qty">
                       {numberFormatter.format(Number(line.quantity_shipped))}
                     </td>
                   </tr>
@@ -257,5 +267,5 @@ export async function ShipmentResultPage({
         </article>
       </section>
     </section>
-  );
+  </>;
 }

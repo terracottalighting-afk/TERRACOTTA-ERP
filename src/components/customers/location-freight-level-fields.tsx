@@ -12,35 +12,37 @@ type FreightLevel = {
 export function LocationFreightLevelFields({
   defaultCustomFreightAllowance = "",
   defaultCustomFreightRate = "",
-  defaultFreightLevelId = "",
-  defaultTerm,
   freightLevels,
+  initialFreightLevelId,
+  unavailableOverride,
 }: {
   defaultCustomFreightAllowance?: string;
   defaultCustomFreightRate?: string;
-  defaultFreightLevelId?: string;
-  defaultTerm: string;
   freightLevels: FreightLevel[];
+  initialFreightLevelId: string;
+  unavailableOverride?: string;
 }) {
-  const [freightLevelId, setFreightLevelId] = useState(defaultFreightLevelId);
+  const [freightLevelId, setFreightLevelId] = useState(initialFreightLevelId);
   const isCustomFreightLevel = freightLevelId === "custom";
 
   return (
     <div className="form-grid">
-      <label>
+      <label className="shipping-freight-selection">
         Freight Level
         <select
+          aria-describedby="shipping-freight-default"
           name="location_freight_level_id"
           onChange={(event) => setFreightLevelId(event.target.value)}
           value={freightLevelId}
         >
-          <option value="">Use default: {defaultTerm}</option>
+          <option value="address_default">Use default for this address</option>
+          {unavailableOverride ? <option value={initialFreightLevelId}>{unavailableOverride}</option> : null}
           {freightLevels.map((level) => (
             <option key={level.id} value={level.id}>
-              {level.levelName} - FFA ${level.freeFreightAllowance.toFixed(2)} / {level.freightRatePercent}%
+              {level.levelName} override · FFA ${level.freeFreightAllowance.toFixed(2)} / {level.freightRatePercent}%
             </option>
           ))}
-          <option value="custom">Custom</option>
+          <option value="custom">Custom override</option>
         </select>
       </label>
       {isCustomFreightLevel ? (

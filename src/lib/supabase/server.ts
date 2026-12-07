@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
+import { browserSessionCookieOptions } from "@/lib/supabase/session-cookies";
 import type { Database } from "@/types/supabase";
 
 export async function createSupabaseServerClient() {
@@ -16,7 +17,7 @@ export async function createSupabaseServerClient() {
         setAll(cookiesToSet) {
           try {
             cookiesToSet.forEach(({ name, value, options }) => {
-              cookieStore.set(name, value, options);
+              cookieStore.set(name, value, browserSessionCookieOptions(options));
             });
           } catch {
             // Server Components cannot set cookies. Route handlers/actions can.

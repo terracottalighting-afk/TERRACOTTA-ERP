@@ -40,10 +40,11 @@ export function PrimaryShowroomsReport({ accounts, territories, territoryId, exp
     {error ? <p className="form-error" role="alert">{error}</p> : null}
     {accounts ? <>
       <p className="customer-performance-summary">{numberFormatter.format(showroomCount)} primary {showroomCount === 1 ? "showroom" : "showrooms"} across {numberFormatter.format(accounts.length)} {accounts.length === 1 ? "account" : "accounts"} · Shipped sales: {dateLabel(from)}–{dateLabel(to)}</p>
+      <p className="report-metric-note">Counts one non-cancelled enrollment per matching location. Shipped sales use regular-order packing lists by ship date.</p>
       <div className="table-wrap"><table className="primary-showrooms-table data-table"><thead><tr><th scope="col">Account / Showroom</th><th scope="col">Primary Showrooms / Status</th><th scope="col">Showroom Address</th><th scope="col">Current Displays</th><th scope="col">Expire Date</th><th scope="col">Sales, Last 12 Months</th></tr></thead><tbody>
         {accounts.length ? accounts.map((account) => <FragmentRow account={account} expanded={expanded.has(account.id)} key={account.id} onToggle={() => toggle(account.id)} />) : <tr><td colSpan={6}>No primary showrooms match these filters.</td></tr>}
       </tbody></table></div>
-      <p className="fieldset-note">The expiration filter includes showrooms with an expiration date on or before the chosen date. Cancelled enrollments are excluded. Current displays use active displays counted toward the primary showroom program. Sales include shipped regular orders at each showroom location and exclude display orders.</p>
+      <p className="fieldset-note">The expiration filter includes showrooms with an expiration date on or before the chosen date. Current displays use active displays counted toward the primary showroom program.</p>
     </> : null}
   </div>;
 }

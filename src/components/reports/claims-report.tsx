@@ -32,10 +32,11 @@ export function ClaimsReport({ data, error, from, period, sort, to }: Props) {
     {error ? <p className="form-error" role="alert">{error}</p> : null}
     {data ? <>
       <div className="claims-heading"><h4>Customer claims by product</h4><p>{dateLabel(from)} – {dateLabel(to)} · {numberFormatter.format(data.claimCases)} claim cases · {numberFormatter.format(data.defectCases)} product defect cases · Ranked by {sort === "claims" ? "claim cases" : "defect rate"}</p></div>
+      <p className="report-metric-note">Totals count distinct RGAs by request date. Draft, cancelled, and rejected RGAs are excluded. The table counts an RGA once per product. Defect cases are RGAs classified as Product Defect.</p>
       <div className="table-wrap"><table className="claims-table"><thead><tr><th>Rank</th><th>SKU</th><th>Product</th><th>Claim cases</th><th>Claimed pieces</th><th>Defect cases</th><th>Defect pieces</th><th>Net sold pieces</th><th>Defect rate</th></tr></thead><tbody>
         {data.rows.length ? data.rows.map((row, index) => <tr key={row.productId}><td>{index + 1}</td><td><Link href={`/?module=products&product=${row.productId}`}>{row.sku}</Link></td><td>{row.name}</td><td>{numberFormatter.format(row.claims)}</td><td>{numberFormatter.format(row.claimedPieces)}</td><td>{numberFormatter.format(row.defectClaims)}</td><td>{numberFormatter.format(row.defectPieces)}</td><td>{numberFormatter.format(row.soldPieces)}</td><td>{row.defectRate === null ? "—" : `${numberFormatter.format(Math.round(row.defectRate * 1000) / 10)}%`}</td></tr>) : <tr><td colSpan={9}>No submitted customer claims in this period.</td></tr>}
       </tbody></table></div>
-      <p className="product-performance-method">Each RGA counts once per product as a claim case. Product Defect RGAs also count as defect cases; defect pieces use their requested quantities. Draft, cancelled, and rejected RGAs are excluded. Defect rate = defect pieces claimed during the selected period divided by net pieces sold during the same period; display orders are excluded from sales and return credits reduce sold pieces. A rate is unavailable when net sold pieces are zero or negative. Claims may relate to sales from an earlier period, so the rate can exceed 100%.</p>
+      <p className="product-performance-method">Defect rate divides requested defect pieces by positive net pieces sold. Net pieces use regular sales by invoice date, less posted return and RGA-linked credited pieces by issue date. Claims can relate to earlier sales, so the rate can exceed 100%.</p>
     </> : null}
   </div>;
 }

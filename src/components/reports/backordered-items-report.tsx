@@ -7,6 +7,7 @@ export function BackorderedItemsReport({ rows, error }: { rows: BackorderProduct
     {error ? <p className="form-error" role="alert">{error}</p> : null}
     {rows ? <>
       <p className="reports-context-note">{numberFormatter.format(rows.length)} backordered {rows.length === 1 ? "SKU" : "SKUs"} · Oldest backorder first</p>
+      <p className="report-metric-note">Counts SKUs with current order demand still uncovered after reservations and sellable stock.</p>
       <div className="table-wrap"><table className="data-table backordered-items-table"><thead><tr>
         <th scope="col">SKU</th><th scope="col">Total backordered</th><th scope="col">ETA</th><th scope="col">Customer PO #</th>
       </tr></thead><tbody>
@@ -20,7 +21,7 @@ export function BackorderedItemsReport({ rows, error }: { rows: BackorderProduct
           </span>)}</div></td>
         </tr>) : <tr><td colSpan={4}>No items are currently backordered.</td></tr>}
       </tbody></table></div>
-      <p className="fieldset-note">Backordered quantity is the unshipped, uncancelled demand on open orders that is not covered by reserved stock or current sellable stock. Available stock is applied to the oldest open orders first. ETA is the next incoming date recorded for the SKU; individual customer PO numbers open their original sales orders.</p>
+      <p className="fieldset-note">Shipped, cancelled, and cleared pieces are removed from demand before allocating available stock to the oldest orders first. ETA is the next incoming date recorded for the SKU.</p>
     </> : null}
   </div>;
 }

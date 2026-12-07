@@ -1,11 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { Fragment, useId, useState, type KeyboardEvent } from "react";
+import { useRouter } from "next/navigation";
 
+import { AgencyServerListPagination, type AgencyPage } from "@/components/customers/agency-list-pagination";
 import { StatusBadge } from "@/components/ui";
 import { ConfirmRemoveButton } from "@/components/ui/confirm-remove-button";
 import { SalesRepAgencyStatusControl } from "@/components/customers/sales-rep-agency-status-control";
+import type { PendingCommissionInvoice } from "@/lib/agency-commission";
+
+const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
 type Agency = {
   agency_code: string;
@@ -14,6 +19,7 @@ type Agency = {
   id: string;
   main_contact_name: string | null;
   name: string;
+  pendingInvoices: PendingCommissionInvoice[];
   status: "active" | "inactive";
 };
 
@@ -31,82 +37,89 @@ type DashboardView = "active" | "inactive" | "sales-reps";
 
 export function SalesRepAgenciesDashboard({
   agencies,
+  counts,
+  page,
+  pageSize,
+  view,
   removeSalesRepAction,
   salesReps,
   updateAgencyStatusAction,
 }: {
   agencies: Agency[];
+  counts: Record<DashboardView, number>;
+  page: AgencyPage;
+  pageSize: number;
+  view: DashboardView;
   removeSalesRepAction: (formData: FormData) => void | Promise<void>;
   salesReps: SalesRep[];
   updateAgencyStatusAction: (formData: FormData) => void | Promise<void>;
 }) {
-  const [view, setView] = useState<DashboardView>("active");
-  const activeAgencies = agencies.filter((agency) => agency.status === "active");
-  const inactiveAgencies = agencies.filter(
-    (agency) => agency.status === "inactive",
-  );
-  const visibleAgencies = view === "active" ? activeAgencies : inactiveAgencies;
+  const panelId = useId();
+  const router = useRouter();
+  const [expandedAgencies, setExpandedAgencies] = useState<string[]>([]);
+  const views = [
+    { id: "active", label: "Active Agencies" },
+    { id: "inactive", label: "Inactive Agencies" },
+    { id: "sales-reps", label: "Individual Sales Reps" },
+  ] as const;
+  const pageParams = { module: "sales-rep-agencies", agency_directory_view: view };
+
+  function selectView(nextView: DashboardView) {
+    if (nextView === view) return;
+    const query = new URLSearchParams({ ...pageParams, agency_directory_view: nextView, agency_page_size: String(pageSize) });
+    router.push("/?" + query.toString());
+  }
+
+  function handleTabKey(event: KeyboardEvent<HTMLDivElement>) {
+    const index = views.findIndex((item) => item.id === view);
+    let nextIndex: number;
+    switch (event.key) {
+      case "ArrowLeft": nextIndex = (index + views.length - 1) % views.length; break;
+      case "ArrowRight": nextIndex = (index + 1) % views.length; break;
+      case "Home": nextIndex = 0; break;
+      case "End": nextIndex = views.length - 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    selectView(views[nextIndex].id);
+    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIndex]?.focus();
+  }
 
   return (
     <section className="dashboard-panel sales-rep-agencies-dashboard">
-      <section className="account-header">
-        <div>
-          <span className="eyebrow">Sales Coverage</span>
-          <h2>Sales Rep Agencies</h2>
-          <p className="fieldset-note">
-            Manage agency coverage with reusable base territories.
-          </p>
+      <div className="agency-directory-toolbar">
+        <div
+          aria-label="Sales coverage view"
+          className="metric-grid agency-directory-tabs"
+          onKeyDown={handleTabKey}
+          role="tablist"
+        >
+          {views.map((item) => (
+            <button
+              aria-controls={panelId}
+              aria-selected={view === item.id}
+              className="metric agency-directory-tab"
+              id={`${panelId}-${item.id}`}
+              key={item.id}
+              onClick={() => selectView(item.id)}
+              role="tab"
+              tabIndex={view === item.id ? 0 : -1}
+              type="button"
+            >
+              <span className="agency-directory-tab-label">{item.label}</span>
+              <strong className="accounts-type-count">{counts[item.id]}</strong>
+              {view === item.id ? <span aria-hidden="true" className="agency-directory-selected">✓ Selected</span> : null}
+            </button>
+          ))}
         </div>
-      </section>
-
-      <div
-        aria-label="Sales coverage view"
-        className="metric-grid agency-directory-tabs"
-        role="tablist"
-      >
-        <button
-          aria-selected={view === "active"}
-          className={`metric warehouse-directory-tab${view === "active" ? " warehouse-directory-tab--active" : ""}`}
-          onClick={() => setView("active")}
-          role="tab"
-          type="button"
-        >
-          <span>Active Agencies</span>
-          <strong>{activeAgencies.length}</strong>
-        </button>
-        <button
-          aria-selected={view === "inactive"}
-          className={`metric warehouse-directory-tab${view === "inactive" ? " warehouse-directory-tab--active" : ""}`}
-          onClick={() => setView("inactive")}
-          role="tab"
-          type="button"
-        >
-          <span>Inactive Agencies</span>
-          <strong>{inactiveAgencies.length}</strong>
-        </button>
-        <button
-          aria-selected={view === "sales-reps"}
-          className={`metric warehouse-directory-tab${view === "sales-reps" ? " warehouse-directory-tab--active" : ""}`}
-          onClick={() => setView("sales-reps")}
-          role="tab"
-          type="button"
-        >
-          <span>Individual Sales Reps</span>
-          <strong>{salesReps.length}</strong>
-        </button>
+        {view === "active" ? (
+          <Link className="primary-action" href="/?module=sales-rep-agency-edit">Create Agency</Link>
+        ) : null}
       </div>
 
-      {view === "active" ? (
-        <div className="warehouse-directory-toolbar">
-          <Link className="small-action" href="/?module=sales-rep-agency-edit">
-            Create Agency
-          </Link>
-        </div>
-      ) : null}
-
-      {view === "sales-reps" ? (
-        <div className="table-wrap">
-          <table className="data-table">
+      <div aria-labelledby={`${panelId}-${view}`} className="table-wrap agency-directory-results" id={panelId} role="tabpanel" tabIndex={0}>
+        {view === "sales-reps" ? (
+          <table className="data-table agency-directory-table agency-directory-table--reps">
             <thead>
               <tr>
                 <th>Sales Rep</th>
@@ -162,56 +175,93 @@ export function SalesRepAgenciesDashboard({
               ) : null}
             </tbody>
           </table>
-        </div>
-      ) : (
-        <div className="table-wrap">
-          <table className="data-table">
+        ) : (
+          <table className="data-table agency-directory-table agency-directory-table--agencies" role="table">
             <thead>
-              <tr>
-                <th>Agency</th>
-                <th>Code</th>
-                <th>Main Contact</th>
-                <th>Email</th>
-                <th>Default Commission</th>
-                <th>Status</th>
-                <th>Actions</th>
+              <tr role="row">
+                <th role="columnheader" scope="col">Agency</th>
+                <th role="columnheader" scope="col">Code</th>
+                <th role="columnheader" scope="col">Main Contact</th>
+                <th role="columnheader" scope="col">Email</th>
+                <th role="columnheader" scope="col" className="agency-commission">Default Commission</th>
+                <th role="columnheader" scope="col">Pending Commission</th>
+                <th role="columnheader" scope="col">Status</th>
+                <th role="columnheader" scope="col">Actions</th>
               </tr>
             </thead>
-            <tbody>
-              {visibleAgencies.map((agency) => (
-                <tr key={agency.id}>
-                  <td>
-                    <Link
-                      className="record-link"
-                      href={`/?module=sales-rep-agency&agency=${agency.id}`}
-                    >
-                      {agency.name}
-                    </Link>
-                  </td>
-                  <td>{agency.agency_code}</td>
-                  <td>{agency.main_contact_name ?? "-"}</td>
-                  <td>{agency.email ?? "-"}</td>
-                  <td>{agency.commission_default_percent}%</td>
-                  <td>
-                    <StatusBadge
-                      tone={agency.status === "active" ? "good" : "warn"}
-                      value={agency.status === "active" ? "Active" : "Inactive"}
-                    />
-                  </td>
-                  <td>
-                    <SalesRepAgencyStatusControl agencyId={agency.id} agencyName={agency.name} status={agency.status} updateAction={updateAgencyStatusAction} />
-                  </td>
-                </tr>
-              ))}
-              {!visibleAgencies.length ? (
+            <tbody role="rowgroup">
+              {agencies.map((agency) => {
+                const count = agency.pendingInvoices.length;
+                const total = currency.format(agency.pendingInvoices.reduce((sum, invoice) => sum + invoice.commissionPayableCents, 0) / 100);
+                const expanded = count > 0 && expandedAgencies.includes(agency.id);
+                const detailsId = `${panelId}-pending-${agency.id}`;
+                const summary = <><strong>{total}</strong><small>{count} {count === 1 ? "invoice" : "invoices"}</small></>;
+                return (
+                  <Fragment key={agency.id}>
+                    <tr className="agency-directory-row" role="row">
+                      <td className="agency-directory-name" role="cell">
+                        <Link
+                          className="record-link"
+                          href={`/?module=sales-rep-agency&agency=${agency.id}`}
+                        >
+                          {agency.name}
+                        </Link>
+                      </td>
+                      <td data-label="Code" role="cell">{agency.agency_code}</td>
+                      <td data-label="Main Contact" role="cell">{agency.main_contact_name ?? "-"}</td>
+                      <td data-label="Email" role="cell">{agency.email ?? "-"}</td>
+                      <td className="agency-commission" data-label="Default Commission" role="cell">{agency.commission_default_percent}%</td>
+                      <td data-label="Pending Commission" role="cell">
+                        {count ? <button
+                          aria-controls={detailsId}
+                          aria-expanded={expanded}
+                          aria-label={`Pending commission for ${agency.name}, ${total} across ${count} ${count === 1 ? "invoice" : "invoices"}`}
+                          className="text-action agency-pending-summary"
+                          onClick={() => setExpandedAgencies((ids) => expanded ? ids.filter((id) => id !== agency.id) : [...ids, agency.id])}
+                          type="button"
+                        >
+                          {summary}<span aria-hidden="true">{expanded ? "▴" : "▾"}</span>
+                        </button> : <span className="agency-pending-summary">{summary}</span>}
+                      </td>
+                      <td data-label="Status" role="cell">
+                        <StatusBadge
+                          tone={agency.status === "active" ? "good" : "warn"}
+                          value={agency.status === "active" ? "Active" : "Inactive"}
+                        />
+                      </td>
+                      <td className="agency-status-action" data-label="Actions" role="cell">
+                        <SalesRepAgencyStatusControl agencyId={agency.id} agencyName={agency.name} status={agency.status} updateAction={updateAgencyStatusAction} />
+                      </td>
+                    </tr>
+                    {count ? <tr className="agency-pending-row" hidden={!expanded} id={detailsId} role="row">
+                      <td colSpan={8} role="cell">
+                        {expanded ? <table aria-label={`Pending commission invoices for ${agency.name}`} className="data-table agency-pending-invoices">
+                          <thead><tr>
+                            <th scope="col">Invoice</th><th scope="col">Customer</th>
+                            <th scope="col">Invoice Amount</th><th scope="col">Commission Payable</th>
+                          </tr></thead>
+                          <tbody>{agency.pendingInvoices.map((invoice) => <tr key={invoice.id}>
+                            <td><Link className="record-link" href={`/?module=invoice-document&invoice=${invoice.id}`}>{invoice.number}</Link></td>
+                            <td>{invoice.customer}</td>
+                            <td>{currency.format(invoice.invoiceAmount)}</td>
+                            <td>{currency.format(invoice.commissionPayableCents / 100)}</td>
+                          </tr>)}</tbody>
+                        </table> : null}
+                      </td>
+                    </tr> : null}
+                  </Fragment>
+                );
+              })}
+              {!agencies.length ? (
                 <tr>
-                  <td colSpan={7}>No {view} sales rep agencies have been configured.</td>
+                  <td colSpan={8}>No {view} sales rep agencies have been configured.</td>
                 </tr>
               ) : null}
             </tbody>
           </table>
-        </div>
-      )}
+        )}
+      </div>
+      <AgencyServerListPagination noun={view === "sales-reps" ? "sales reps" : "agencies"} page={page} pageSize={pageSize} params={pageParams} />
     </section>
   );
 }

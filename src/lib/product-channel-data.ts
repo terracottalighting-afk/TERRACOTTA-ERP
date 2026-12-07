@@ -44,7 +44,6 @@ export function parseChannelDataSectionFields(section: ChannelDataSection, formD
     case "media": {
       const fields: Partial<ProductChannelData> = {};
       for (const [key, label] of [
-        ["spec_sheet_url", "Spec Sheet URL"],
         ["marketing_video_url", "Marketing Video URL"],
         ["customer_service_video_url", "Customer Service Video URL"],
       ] as const) {
@@ -94,20 +93,25 @@ type ChannelImage = {
   original_file_name: string;
 };
 
-export function channelImageFileNames(images: ChannelImage[]) {
+export function channelImageFileLists(images: ChannelImage[]) {
   const stock = images.filter((image) => image.image_category === "stock");
   const primary = stock.find((image) => image.is_default_thumbnail) ?? stock[0];
   const stockNames = primary
     ? [`${primary.original_file_name} (Primary)`, ...stock.filter((image) => image !== primary).map((image) => image.original_file_name)]
     : [];
   return {
-    stock: stockNames.join(", ") || null,
-    detail: images.filter((image) => image.image_category === "detail").map((image) => image.original_file_name).join(", ") || null,
-    lifestyle: images.filter((image) => image.image_category === "lifestyle").map((image) => image.original_file_name).join(", ") || null,
+    stock: stockNames,
+    detail: images.filter((image) => image.image_category === "detail").map((image) => image.original_file_name),
+    lifestyle: images.filter((image) => image.image_category === "lifestyle").map((image) => image.original_file_name),
   };
 }
 
-export function latestSpecSheetDocument(documents: ChannelDocument[]): ChannelDocument | null {
+export function channelImageFileNames(images: ChannelImage[]) {
+  const { stock, detail, lifestyle } = channelImageFileLists(images);
+  return { stock: stock.join(", ") || null, detail: detail.join(", ") || null, lifestyle: lifestyle.join(", ") || null };
+}
+
+export function latestSpecSheetDocument<T extends ChannelDocument>(documents: T[]): T | null {
   const sheets = documents.filter((document) => document.document_type === "spec_sheet");
   if (!sheets.length) return null;
   return sheets.reduce((current, document) =>
@@ -115,6 +119,44 @@ export function latestSpecSheetDocument(documents: ChannelDocument[]): ChannelDo
       (document.uploaded_at === current.uploaded_at && document.display_name && !current.display_name)
       ? document : current,
   );
+}
+
+const specSheetPath = "/api/product-spec-sheet/";
+const fileIdPattern = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
+
+export function specSheetFileHref(fileId: string) {
+  return `${specSheetPath}${fileId}`;
+}
+
+export function specSheetFileId(href: string) {
+  const id = href.startsWith(specSheetPath) ? href.slice(specSheetPath.length) : "";
+  return fileIdPattern.test(id) ? id : null;
+}
+
+export type SelectedSpecSheet =
+  | { kind: "file"; fileId: string; name: string; href: string; downloadHref: string }
+  | { kind: "external"; name: string; href: string };
+
+export type SpecSheetUpdateResult = { sheet: SelectedSpecSheet | null } | { error: string };
+
+export function selectedSpecSheet(documents: ChannelDocument[], storedUrl: string | null | undefined): SelectedSpecSheet | null {
+  // A null URL lets older products use their latest uploaded sheet. An empty URL is an explicit removal.
+  if (storedUrl === "") return null;
+  const fileId = storedUrl ? specSheetFileId(storedUrl) : null;
+  if (storedUrl && !fileId) {
+    if (storedUrl.startsWith(specSheetPath)) return null;
+    try {
+      const href = normalizeOptionalWebUrl(storedUrl);
+      return href ? { kind: "external", name: "External spec sheet", href } : null;
+    } catch {
+      return null;
+    }
+  }
+  const file = fileId ? documents.find((item) => item.file_id === fileId && item.document_type === "spec_sheet")
+    : latestSpecSheetDocument(documents);
+  if (!file || !specSheetFileId(specSheetFileHref(file.file_id))) return null;
+  const href = specSheetFileHref(file.file_id);
+  return { kind: "file", fileId: file.file_id, name: file.original_file_name, href, downloadHref: `${href}?download=1` };
 }
 
 export function latestSpecSheetName(documents: ChannelDocument[]): string | null {

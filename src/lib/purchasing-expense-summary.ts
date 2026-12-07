@@ -19,10 +19,6 @@ export type ExpenseMetrics = { orders: number; orderAmount: MoneyAmount[]; vendo
 export type ExpenseBreakdownRow = { id: string; name: string; metrics: ExpenseMetrics };
 export type ExpenseSummary = { totals: ExpenseMetrics; vendors: ExpenseBreakdownRow[]; agencies: ExpenseBreakdownRow[] };
 
-export function purchaseOrderAmount(headerTotal: number, freightAmount: number, lineTotal: number) {
-  return headerTotal === 0 && lineTotal > 0 ? Math.round((lineTotal + freightAmount) * 100) / 100 : headerTotal;
-}
-
 function shiftMonths(date: string, offset: number) {
   const [year, month, day] = date.split("-").map(Number);
   const result = new Date(Date.UTC(year, month - 1 + offset, 1));

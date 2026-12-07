@@ -48,6 +48,7 @@ export function CustomerPerformanceReport({ accountTypes, territories, rows, cur
     {error ? <p className="form-error" role="alert">{error}</p> : null}
     {rows ? <>
       <p className="customer-performance-summary">{numberFormatter.format(rows.length)} customers · Sales from {dateLabel(from)} through {dateLabel(to)} · Shipped displays: all time · {sort === "desc" ? "Highest sales first" : "Lowest sales first"}</p>
+      <p className="report-metric-note">Sales use regular invoice product amounts by invoice date, less posted product credits by issue date. Displays count records with a ship date. The primary showroom filter uses active or pending-renewal enrollments.</p>
       {mixedCurrencies ? <p className="form-error" role="alert">Sales include multiple currencies. Amounts have not been converted; compare and sort customers within the same currency only.</p> : null}
       {unlinkedCredits ? <p className="form-error" role="alert">{numberFormatter.format(unlinkedCredits)} credit {unlinkedCredits === 1 ? "line was" : "lines were"} omitted because its original regular order could not be verified.</p> : null}
       <div className="table-wrap"><table className="customer-performance-table data-table"><thead><tr>
@@ -59,7 +60,6 @@ export function CustomerPerformanceReport({ accountTypes, territories, rows, cur
         <td>{numberFormatter.format(row.displaysShipped)}</td>
         <td>{new Intl.NumberFormat("en-US", { style: "currency", currency: row.currency }).format(row.amount)}</td>
       </tr>) : <tr><td colSpan={5}>No customers match these filters.</td></tr>}</tbody></table></div>
-      <p className="fieldset-note">Sales are net invoiced product amounts from regular orders after posted product credits; display orders, freight, and tax are excluded. Primary showroom reflects current active enrollment. Display count includes recorded shipments across all dates.</p>
     </> : null}
   </div>;
 }

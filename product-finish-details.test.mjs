@@ -33,3 +33,19 @@ test("keeps legacy unclassified finishes and distinguishes multiple descriptions
     description: "Aged Brass: Soft patina; Dark Bronze: Dark surface",
   });
 });
+
+test("shows a saved category-only finish without a subcategory or process", () => {
+  const finishes = productFinishDetails([{ finish: {
+    finish_name: "Soft Gold",
+    description: null,
+    finish_category: { name: "Gold" },
+    finish_surface_process: null,
+  } }]);
+  assert.deepEqual(summarizeProductFinishes(finishes), {
+    name: "Soft Gold",
+    category: "Gold",
+    subcategory: null,
+    surfaceProcess: null,
+    description: null,
+  });
+});

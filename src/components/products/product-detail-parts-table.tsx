@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { linkedPartHref } from "@/lib/product-navigation";
 
 type ProductDetailPartRow = {
   component_name: string;
@@ -49,7 +50,7 @@ function statusTone(value: string) {
   return value === "active" ? "status-badge status-badge--good" : "status-badge status-badge--warn";
 }
 
-export function ProductDetailPartsTable({ parts, productId }: { parts: ProductDetailPartRow[]; productId: string }) {
+export function ProductDetailPartsTable({ listState, parts, productId }: { listState?: string; parts: ProductDetailPartRow[]; productId: string }) {
   const router = useRouter();
   const [selectedPartIds, setSelectedPartIds] = useState<Set<string>>(new Set());
   const selectedParam = useMemo(() => [...selectedPartIds].join(","), [selectedPartIds]);
@@ -88,17 +89,17 @@ export function ProductDetailPartsTable({ parts, productId }: { parts: ProductDe
 
   return (
     <div className="info-card">
-      <div className="card-heading">
+      <div className="card-heading product-parts-heading">
         <h3>Parts Used By This Product</h3>
-        <div className="section-title-actions">
-          <Link className="text-action" href={`/?module=edit-product-parts&product=${productId}&part_action=add`}>
-            Create a Part
+        <div aria-label="Part actions" className="product-parts-actions" role="group">
+          <Link className="secondary-action" href={`/?module=edit-product-parts&product=${productId}&part_action=add`}>
+            Create New Part
           </Link>
-          <Link className="text-action" href={`/?module=edit-product-parts&product=${productId}&part_action=associate`}>
-            Add Part
+          <Link className="secondary-action" href={`/?module=edit-product-parts&product=${productId}&part_action=associate`}>
+            Link Existing Part
           </Link>
           <button
-            className="text-action text-action--button"
+            className="secondary-action"
             disabled={selectedPartIds.size === 0}
             onClick={() => openSelectedAction("edit")}
             type="button"
@@ -106,7 +107,7 @@ export function ProductDetailPartsTable({ parts, productId }: { parts: ProductDe
             Edit Selected
           </button>
           <button
-            className="text-action text-action--button text-action--danger"
+            className="danger-action"
             disabled={selectedPartIds.size === 0}
             onClick={() => openSelectedAction("delete")}
             type="button"
@@ -154,7 +155,7 @@ export function ProductDetailPartsTable({ parts, productId }: { parts: ProductDe
                     }}
                   >
                     <td>
-                      <Link className="table-link" href={`/?module=product-parts&part=${part.component_product_id}`}>
+                      <Link className="table-link" href={linkedPartHref(part.component_product_id, { productId, listState })}>
                         {part.component_sku}
                       </Link>
                     </td>

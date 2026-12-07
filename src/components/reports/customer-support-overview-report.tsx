@@ -16,11 +16,12 @@ function Amount({ values }: { values: SupportMetrics["rgaValue"] }) {
 
 function SummaryCards({ metrics, from, to }: { metrics: SupportMetrics; from: string; to: string }) {
   return <section className="customer-support-section">
-    <div className="sales-activity-heading"><h4>Last 12 Months</h4><p>{dateLabel(from)} through {dateLabel(to)}</p></div>
+    <div className="sales-activity-heading"><h4>Last 12 Months</h4><p>{dateLabel(from)} through {dateLabel(to)} · All brands</p></div>
+    <p className="report-metric-note">The dates apply to RGA requests. Linked credits and shipped replacement pieces can fall outside this period.</p>
     <div className="customer-support-cards">
       <article><span>Total RGAs Filed</span><strong>{numberFormatter.format(metrics.rgas)}</strong><small>Claimed value: <Amount values={metrics.rgaValue} /></small></article>
-      <article><span>Resolved RGAs</span><strong>{numberFormatter.format(metrics.resolved)}</strong></article>
-      <article><span>Open RGAs</span><strong>{numberFormatter.format(metrics.open)}</strong></article>
+      <article><span>Resolved RGAs</span><strong>{numberFormatter.format(metrics.resolved)}</strong><small className="report-metric-note">Currently resolved or closed</small></article>
+      <article><span>Open RGAs</span><strong>{numberFormatter.format(metrics.open)}</strong><small className="report-metric-note">Currently in an open RGA status</small></article>
       <article><span>Credit Memos Issued</span><strong>{numberFormatter.format(metrics.creditMemos)}</strong><small>Issued amount: <Amount values={metrics.creditAmount} /></small></article>
       <article><span>Replacements Shipped</span><strong>{numberFormatter.format(metrics.replacementPieces)}</strong><small>Pieces</small></article>
     </div>
@@ -69,7 +70,7 @@ export function CustomerSupportOverviewReport({ data, error, period, from, to, b
       <p className="reports-context-note">SKU and customer lists: {dateLabel(from)} through {dateLabel(to)} · {data.brands.find((brand) => brand.id === brandId)?.name ?? "All brands"} · {numberFormatter.format(data.selected.metrics.rgas)} RGAs filed</p>
       <Breakdown kind="product" rows={data.selected.products} title="RGAs by SKU" />
       <Breakdown kind="customer" rows={data.selected.customers} title="RGAs by Customer" />
-      <p className="fieldset-note">The top cards always cover RGAs filed in the last 12 months across all brands. The lists use the selected RGA request dates and brand, with current RGA status and associated issued credits and shipped replacement pieces. Draft, cancelled, and rejected RGAs are excluded. RGA value is claimed quantity at the original order line’s discounted price. SKU credit amounts use linked credit memo product lines; customer and top card credit amounts include full memo totals, including shipping and tax adjustments. Different currencies are shown separately.</p>
+      <p className="fieldset-note">The lists use the selected RGA request dates and brand. Draft, cancelled, and rejected RGAs are excluded. RGA value is claimed quantity at the original order line’s discounted price. SKU credit amounts use linked credit memo product lines; customer and top card credit amounts include full memo totals, including shipping and tax adjustments. Different currencies are shown separately.</p>
     </> : null}
   </div>;
 }

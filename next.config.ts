@@ -3,8 +3,10 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   allowedDevOrigins: ["127.0.0.1", "localhost"],
   experimental: {
+    agentUpgrade: "security",
     serverActions: {
-      bodySizeLimit: "25mb"
+      // Leave room for multipart fields around a 25 MB product image.
+      bodySizeLimit: "26mb"
     }
   },
   reactStrictMode: true

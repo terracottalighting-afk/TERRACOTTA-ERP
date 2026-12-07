@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { vendorPurchasingHref } from "@/lib/purchasing-navigation";
 import { useState } from "react";
 
 type CatalogPackingBox = {
@@ -62,11 +63,13 @@ export function VendorProductEditor({
   vendor,
   products,
   error,
+  purchasingOrigin,
   saveAction,
 }: {
   vendor: Vendor | null;
   products: VendorProductOption[];
   error?: string;
+  purchasingOrigin?: string;
   saveAction: (formData: FormData) => Promise<void>;
 }) {
   const [productId, setProductId] = useState("");
@@ -112,19 +115,17 @@ export function VendorProductEditor({
   };
 
   return (
-    <section className="dashboard-panel">
-      <section className="form-header">
+    <section className="dashboard-panel customer-account-editor">
+      <section className="record-hero customer-account-editor-header">
         <div>
-          <span className="eyebrow">Purchasing Vendor</span>
-          <h2>Add Vendor Product</h2>
           <p>Select a system product to import its product data, then refine vendor-specific details before saving.</p>
         </div>
-        <Link className="secondary-action secondary-action--light" href={`/?module=vendor&vendor=${vendor.id}&vendor_tab=products`}>
+        <Link className="secondary-action secondary-action--light" href={vendorPurchasingHref(vendor.id, "products", purchasingOrigin)}>
           Back to Products
         </Link>
       </section>
       {error ? <div className="form-alert">{decodeURIComponent(error)}</div> : null}
-      <form action={saveAction} className="customer-form">
+      <form action={saveAction} className="customer-form customer-account-editor-form">
         <input type="hidden" name="vendor_id" value={vendor.id} />
         <fieldset>
           <legend>System Product</legend>
@@ -180,7 +181,7 @@ export function VendorProductEditor({
         </fieldset>
         <div className="form-actions">
           <button className="primary-action" type="submit">Save Vendor Product</button>
-          <Link className="secondary-action secondary-action--light" href={`/?module=vendor&vendor=${vendor.id}&vendor_tab=products`}>Cancel</Link>
+          <Link className="secondary-action secondary-action--light" href={vendorPurchasingHref(vendor.id, "products", purchasingOrigin)}>Cancel</Link>
         </div>
       </form>
     </section>

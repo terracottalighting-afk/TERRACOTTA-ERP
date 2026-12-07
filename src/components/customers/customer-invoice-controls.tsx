@@ -49,7 +49,7 @@ export function CustomerInvoiceControls({
           <input type="hidden" name="tab" value="invoices" />
           {search ? <input type="hidden" name="invoice_q" value={search} /> : null}
           <AdvancedFilterFields advanced={advanced} dateFrom={dateFrom} dateTo={dateTo} paymentStatus={paymentStatus} skus={skus} />
-          <label htmlFor="customer-invoice-page-size">Show</label>
+          <label htmlFor="customer-invoice-page-size">Invoices per page</label>
           <select id="customer-invoice-page-size" name="invoice_page_size" defaultValue={String(pageSize)} onChange={(event) => event.currentTarget.form?.requestSubmit()}>
             <option value="10">10</option>
             <option value="20">20</option>
@@ -57,7 +57,6 @@ export function CustomerInvoiceControls({
             <option value="50">50</option>
             <option value="100">100</option>
           </select>
-          <span>invoices</span>
         </form>
         <form method="get" className="order-search-form">
           <input type="hidden" name="customer" value={customerId} />
@@ -66,9 +65,9 @@ export function CustomerInvoiceControls({
           <AdvancedFilterFields advanced={advanced} dateFrom={dateFrom} dateTo={dateTo} paymentStatus={paymentStatus} skus={skus} />
           <label className="sr-only" htmlFor="customer-invoice-search">Search invoices</label>
           <input id="customer-invoice-search" name="invoice_q" placeholder="Search invoice or brand" defaultValue={search} />
-          <button aria-label="Search invoices" className="icon-button" title="Search invoices" type="submit">⌕</button>
+          <button aria-label="Search invoices" className="secondary-action secondary-action--light" type="submit">Search</button>
         </form>
-        <button type="button" className="text-action" onClick={() => setShowAdvanced((visible) => !visible)}>
+        <button type="button" aria-expanded={showAdvanced} className="text-action text-action--button" onClick={() => setShowAdvanced((visible) => !visible)}>
           {showAdvanced ? "Hide Advanced Search" : "Advanced Search"}
         </button>
       </div>

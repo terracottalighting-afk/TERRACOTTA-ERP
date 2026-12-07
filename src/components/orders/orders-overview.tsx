@@ -1,3 +1,4 @@
+import { orderDetailHref } from "@/lib/order-navigation";
 import Link from "next/link";
 import { EmptyState, ModulePlaceholder, StatusBadge } from "@/components/ui";
 import { label, money, numberFormatter } from "@/lib/formatters";
@@ -150,6 +151,8 @@ export async function OrdersOverview({
   orderDir,
   orderEditSection,
   orderId,
+  orderList,
+  createdRgaId,
   orderPage,
   orderPageSize,
   orderQuery,
@@ -159,6 +162,7 @@ export async function OrdersOverview({
   orderSort,
   orderShippingStatus,
   orderStatus,
+  orderSummary,
   orderTab,
   orderTerritory,
   quoteMode = false,
@@ -182,6 +186,8 @@ export async function OrdersOverview({
   orderDir?: string;
   orderEditSection?: string;
   orderId?: string;
+  orderList?: string;
+  createdRgaId?: string;
   orderPage?: string;
   orderPageSize?: string;
   orderQuery?: string;
@@ -191,6 +197,7 @@ export async function OrdersOverview({
   orderSort?: string;
   orderShippingStatus?: string;
   orderStatus?: string;
+  orderSummary?: string;
   orderTab?: string;
   orderTerritory?: string;
   quoteMode?: boolean;
@@ -247,6 +254,8 @@ export async function OrdersOverview({
           )}
           defaultDiscountPercent={Number(orderEntryData?.customer.default_discount_percent ?? 0)}
           editSection={editSection}
+          orderList={orderList}
+          returnCustomerId={returnCustomerId}
           error={error}
           order={order}
           parts={orderEntryData?.partOptions ?? []}
@@ -261,7 +270,7 @@ export async function OrdersOverview({
         />
       );
     }
-    return <OrderDetailPage convertQuoteToOrderAction={convertQuoteToOrderAction} order={order} orderTab={orderTab} returnCustomerId={returnCustomerId} />;
+    return <OrderDetailPage convertQuoteToOrderAction={convertQuoteToOrderAction} createdRgaId={createdRgaId} error={error} notice={notice} order={order} orderList={orderList} orderTab={orderTab} returnCustomerId={returnCustomerId} />;
   }
 
   const orderStatusSettingsResult = await createSupabaseUntypedAdminClient().from("system_setting").select("setting_value").eq("setting_key", ORDER_STATUS_SETTING_KEY).maybeSingle();
@@ -274,12 +283,27 @@ export async function OrdersOverview({
   const selectedSalesRepIds = (orderRep ?? "").split(",").filter((id) => salesRepOptions.some((rep) => rep.id === id));
   const selectedTerritoryIdSet = new Set(selectedTerritoryIds);
   const selectedSalesRepIdSet = new Set(selectedSalesRepIds);
+  const summaryScope = !quoteMode && orderSummary === "last-12-months" ? orderSummary : undefined;
+  const summaryOrderExclusions = "(draft,cancelled,void,deleted)";
+  const activeOrderStatuses = ["open", "partially_shipped", "pending_invoicing", "partial_closed", "pending", "hold"] as const;
+  const today = new Date();
+  const twelveMonthsAgo = new Date(today);
+  twelveMonthsAgo.setFullYear(today.getFullYear() - 1);
+  const thirtyDaysAgo = new Date(today);
+  thirtyDaysAgo.setDate(today.getDate() - 30);
+  const twelveMonthsAgoDate = twelveMonthsAgo.toISOString().slice(0, 10);
+  const thirtyDaysAgoDate = thirtyDaysAgo.toISOString().slice(0, 10);
 
   let ordersQuery = supabase
     .from("sales_order")
     .select(
       "id, customer_account_id, sales_order_number, customer_po_number, customer_name_snapshot, order_date, created_at, order_source, order_type, status, shipping_readiness_status, credit_hold_status, allow_partial_shipping, sales_rep_id_snapshot, territory_id_snapshot, total_amount",
     );
+  ordersQuery = quoteMode ? ordersQuery.eq("order_type", "quote") : ordersQuery.neq("order_type", "quote");
+  if (summaryScope) {
+    ordersQuery = ordersQuery.gte("order_date", twelveMonthsAgoDate).not("status", "in", summaryOrderExclusions);
+    if (orderReady === "true" || orderBackorder === "true") ordersQuery = ordersQuery.in("status", activeOrderStatuses);
+  }
   if (selectedOrderStatus !== "deleted") ordersQuery = ordersQuery.neq("status", "deleted");
   if (selectedOrderStatus)
     ordersQuery = ordersQuery.eq(
@@ -289,24 +313,20 @@ export async function OrdersOverview({
   if (orderCustomer) ordersQuery = ordersQuery.eq("customer_account_id", orderCustomer);
   if (orderDateFrom) ordersQuery = ordersQuery.gte("order_date", orderDateFrom);
   if (orderDateTo) ordersQuery = ordersQuery.lte("order_date", orderDateTo);
-  const { data, error: ordersError } = await ordersQuery.order("order_date", { ascending: false }).limit(100);
+  const { data, error: ordersError } = await ordersQuery
+    .order("order_date", { ascending: false })
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(100);
   if (ordersError) throw new Error(ordersError.message);
 
-  const today = new Date();
-  const twelveMonthsAgo = new Date(today);
-  twelveMonthsAgo.setFullYear(today.getFullYear() - 1);
-  const thirtyDaysAgo = new Date(today);
-  thirtyDaysAgo.setDate(today.getDate() - 30);
-  const twelveMonthsAgoDate = twelveMonthsAgo.toISOString().slice(0, 10);
-  const thirtyDaysAgoDate = thirtyDaysAgo.toISOString().slice(0, 10);
-
-  const [summaryOrdersResult, shippedPackingListsResult, summaryQuotesResult] = await Promise.all([
+  const [summaryOrdersResult, shippedPackingListsResult, summaryQuotesResult, orderCountResult, quoteCountResult] = await Promise.all([
     supabase
       .from("sales_order")
       .select("id, customer_account_id, order_type, status, total_amount, allow_partial_shipping")
       .gte("order_date", twelveMonthsAgoDate)
       .neq("order_type", "quote")
-      .not("status", "in", "(draft,cancelled,void,deleted)"),
+      .not("status", "in", summaryOrderExclusions),
     supabase
       .from("packing_list")
       .select("id")
@@ -318,10 +338,13 @@ export async function OrdersOverview({
       .eq("order_type", "quote")
       .gte("order_date", twelveMonthsAgoDate)
       .neq("status", "deleted"),
+    orderCustomer ? null : supabase.from("sales_order").select("id", { count: "exact", head: true }).neq("order_type", "quote").neq("status", "deleted"),
+    orderCustomer ? null : supabase.from("sales_order").select("id", { count: "exact", head: true }).eq("order_type", "quote").neq("status", "deleted"),
   ]);
   if (summaryOrdersResult.error || shippedPackingListsResult.error || summaryQuotesResult.error) {
     throw new Error(summaryOrdersResult.error?.message ?? shippedPackingListsResult.error?.message ?? summaryQuotesResult.error?.message ?? "Unable to load order dashboard totals.");
   }
+  if (orderCountResult?.error || quoteCountResult?.error) throw new Error(orderCountResult?.error?.message ?? quoteCountResult?.error?.message);
   const summaryOrders = summaryOrdersResult.data ?? [];
   const summaryOrderIds = summaryOrders.map((order) => order.id);
   const summaryLinesResult = summaryOrderIds.length
@@ -348,7 +371,7 @@ export async function OrdersOverview({
   }
   const accountTypeNameById = new Map((accountTypesResult.data ?? []).map((type) => [type.id, type.name]));
   const accountTypeByCustomerId = new Map((summaryCustomersResult.data ?? []).map((customer) => [customer.id, accountTypeNameById.get(customer.account_type_id) ?? ""]));
-  const isActiveOrder = (status: string) => ["open", "partially_shipped", "pending_invoicing", "partial_closed", "pending", "hold"].includes(status);
+  const isActiveOrder = (status: string) => activeOrderStatuses.some((activeStatus) => activeStatus === status);
   const summaryShipping = new Map<string, { backordered: number; ready: number }>();
   for (const order of summaryOrders) {
     const lines = (summaryLinesResult.data ?? []).filter((line) => line.sales_order_id === order.id);
@@ -477,11 +500,11 @@ export async function OrdersOverview({
     const matchesShippingStatus = !selectedShippingStatus || shippingStatusCode(shipping, shippingInProgressOrderIds.has(order.id)) === selectedShippingStatus;
     return matchesQuoteMode && matchesReady && matchesBackorder && matchesCustomer && matchesSku && matchesQuick && matchesTerritory && matchesRep && matchesShippingStatus;
   });
-  const activeSort = orderSort === "order_date" || orderSort === "ready_to_ship" ? orderSort : "priority";
+  const activeSort = orderSort === "ready_to_ship" || orderSort === "priority" ? orderSort : "order_date";
   const activeDirection = orderDir === "asc" ? "asc" : "desc";
   const sortedOrders = [...allOrders].sort((left, right) => {
     if (activeSort === "order_date") {
-      const comparison = left.order_date.localeCompare(right.order_date);
+      const comparison = left.order_date.localeCompare(right.order_date) || left.created_at.localeCompare(right.created_at);
       return activeDirection === "asc" ? comparison : -comparison;
     }
     if (activeSort === "ready_to_ship") {
@@ -509,12 +532,22 @@ export async function OrdersOverview({
     : datePeriodEnd ? `Through ${datePeriodEnd}`
     : "No dates";
   const tableColumnCount = (quoteMode ? 8 : 9) + (!orderCustomer ? 1 : 0);
+  const persistentViewParams = {
+    order_customer: orderCustomer,
+    order_summary: summaryScope,
+    order_ready: orderReady === "true" ? orderReady : undefined,
+    order_backorder: orderBackorder === "true" ? orderBackorder : undefined,
+    order_sort: activeSort,
+    order_dir: activeDirection,
+  };
   const orderFilterParams = [
     selectedOrderStatus ? `order_status=${encodeURIComponent(selectedOrderStatus)}` : "",
     selectedShippingStatus ? `order_shipping_status=${encodeURIComponent(selectedShippingStatus)}` : "",
     orderCustomer ? `order_customer=${encodeURIComponent(orderCustomer)}` : "",
     orderReady === "true" ? "order_ready=true" : "",
     orderBackorder === "true" ? "order_backorder=true" : "",
+    summaryScope ? `order_summary=${summaryScope}` : "",
+    orderAdvanced === "true" ? "order_advanced=true" : "",
     orderPageSize ? `order_page_size=${pageSize}` : "",
     orderQuery ? `order_q=${encodeURIComponent(orderQuery)}` : "",
     orderCustomerName ? `order_customer_name=${encodeURIComponent(orderCustomerName)}` : "",
@@ -533,50 +566,60 @@ export async function OrdersOverview({
     const nextDirection = activeSort === sort && activeDirection === "asc" ? "desc" : "asc";
     return `/?module=${moduleKey}${orderFilterParams ? `&${orderFilterParams}` : ""}&order_page=1&order_sort=${sort}&order_dir=${nextDirection}`;
   };
+  const advancedParams = new URLSearchParams(orderFilterParams);
+  advancedParams.set("module", moduleKey);
+  advancedParams.set("order_sort", activeSort);
+  advancedParams.set("order_dir", activeDirection);
+  if (orderAdvanced === "true") advancedParams.delete("order_advanced");
+  else advancedParams.set("order_advanced", "true");
+  const summaryHref = "/?module=orders&order_summary=last-12-months";
+  const recentQuotesHref = `/?module=quotes&order_date_from=${twelveMonthsAgoDate}&order_sort=order_date&order_dir=desc`;
+  const listTitle = quoteMode ? "Quotes" : orderBackorder === "true" ? "Backordered Orders"
+    : orderReady === "true" ? "Ready to Ship Orders" : summaryScope ? "Orders in the Last 12 Months"
+      : selectedOrderStatus === "open" ? "Open Orders" : "Orders";
+  const emptyMessage = orderBackorder === "true" ? "No backordered orders match this view."
+    : orderReady === "true" ? "No orders are ready to ship in this view."
+      : quoteMode ? "No quotes match this view." : "No orders match this view.";
 
   return (
     <section className={`dashboard-panel${orderCustomer ? "" : " orders-dashboard-panel"}`}>
       {!orderCustomer ? (
         <section aria-label="Order dashboard summary" className="orders-summary-tabs">
-          <Link href="/?module=orders">
+          <Link aria-current={summaryScope && orderReady !== "true" && orderBackorder !== "true" ? "page" : undefined} href={summaryHref}>
             <span>Total Order Amount — Last 12 Months</span>
             <strong>{money(lastTwelveMonthOrderTotal)}</strong>
             <small>Stocking Dealer: {money(stockingDealerOrderTotal)}</small>
             <small>Non-Stocking Dealer: {money(nonStockingDealerOrderTotal)}</small>
           </Link>
-          <Link href="/?module=orders&order_ready=true">
+          <Link aria-current={summaryScope && orderReady === "true" ? "page" : undefined} href={`${summaryHref}&order_ready=true`}>
             <span>Ready-to-Ship Orders</span>
             <strong>{numberFormatter.format(readyToShipOrderTotal)}</strong>
             <small>View ready orders</small>
           </Link>
-          <Link href="/?module=orders&order_backorder=true">
+          <Link aria-current={summaryScope && orderBackorder === "true" ? "page" : undefined} href={`${summaryHref}&order_backorder=true`}>
             <span>Backorders</span>
             <strong>{numberFormatter.format(backorderedOrderTotal)}</strong>
             <small>View backordered orders</small>
           </Link>
-          <article>
+          <Link href={`/?module=shipping&shipping_tab=shipped&shipping_shipped_from=${thirtyDaysAgoDate}`}>
             <span>Shipped in Last 30 Days</span>
             <strong>{money(shippedLastThirtyDaysAmount)}</strong>
-            <Link className="orders-summary-value-link" href="/?module=shipping&shipping_tab=shipped">
-              {numberFormatter.format(shippedPackingListIds.length)} shipments
-            </Link>
-          </article>
-          {quoteMode ? (
-            <article className="orders-summary-tab--active">
-              <span>Quotes — Last 12 Months</span>
-              <strong>{numberFormatter.format(lastTwelveMonthQuoteCount)}</strong>
-              <small>Viewing recent quotes</small>
-            </article>
-          ) : (
-            <Link href={`/?module=quotes&order_date_from=${twelveMonthsAgoDate}&order_sort=order_date&order_dir=desc`}>
-              <span>Quotes — Last 12 Months</span>
-              <strong>{numberFormatter.format(lastTwelveMonthQuoteCount)}</strong>
-              <small>View recent quotes</small>
-            </Link>
-          )}
+            <small>{numberFormatter.format(shippedPackingListIds.length)} shipments</small>
+          </Link>
+          <Link aria-current={quoteMode && orderDateFrom === twelveMonthsAgoDate && !orderDateTo ? "page" : undefined} href={recentQuotesHref}>
+            <span>Quotes — Last 12 Months</span>
+            <strong>{numberFormatter.format(lastTwelveMonthQuoteCount)}</strong>
+            <small>View recent quotes</small>
+          </Link>
         </section>
       ) : null}
-      <section className="list-header-panel list-header-panel--compact orders-list-header">
+      {!orderCustomer ? (
+        <nav aria-label="Order and quote lists" className="dashboard-tabs orders-list-tabs">
+          <Link aria-current={!quoteMode ? "page" : undefined} href="/?module=orders">Orders ({numberFormatter.format(orderCountResult?.count ?? 0)})</Link>
+          <Link aria-current={quoteMode ? "page" : undefined} href="/?module=quotes">Quotes ({numberFormatter.format(quoteCountResult?.count ?? 0)})</Link>
+        </nav>
+      ) : null}
+      {backToCustomerId || summaryScope || orderDateFrom || orderDateTo || orderBackorder === "true" || orderReady === "true" || selectedOrderStatus === "open" ? <section className="list-header-panel list-header-panel--compact orders-list-header">
         <div>
           {backToCustomerId ? (
             <Link className="context-parent-link" href={`/?customer=${backToCustomerId}`}>
@@ -586,16 +629,19 @@ export async function OrdersOverview({
           {backToCustomerId ? (
             <span className="orders-context-customer">{data?.[0]?.customer_name_snapshot}</span>
           ) : null}
-          <h2>
-            {quoteMode ? "Quotes" : orderBackorder === "true" ? "Backordered Orders" : orderReady === "true" ? "Ready to Ship Orders" : selectedOrderStatus === "open" ? "Open Orders" : "Orders"}
-          </h2>
+          <h2>{listTitle}</h2>
+          {summaryScope || orderDateFrom || orderDateTo ? (
+            <p className="fieldset-note">{summaryScope ? `From ${twelveMonthsAgoDate}` : datePeriodLabel}</p>
+          ) : null}
         </div>
-      </section>
+      </section> : null}
       {notice ? <p className="form-alert form-alert--success">{notice}</p> : null}
       <OrdersOverviewControls
         advanced={orderAdvanced === "true"}
+        advancedHref={`/?${advancedParams.toString()}`}
         moduleKey={moduleKey}
         pageSize={pageSize}
+        viewParams={persistentViewParams}
         salesRepOptions={[...salesRepOptions]
           .sort((left, right) => left.agency_name.localeCompare(right.agency_name) || left.name.localeCompare(right.name))
           .map((rep) => ({ group: rep.agency_name, id: rep.id, name: rep.name }))}
@@ -638,15 +684,15 @@ export async function OrdersOverview({
                   </Link>
                 </th>
               ) : null}
-              {!quoteMode ? <th>Shipping Status</th> : null}
-              <th>Lifecycle Status</th>
+              {!quoteMode ? <th scope="col">Shipping Status <small className="orders-column-help">Fulfillment progress</small></th> : null}
+              <th scope="col">Lifecycle Status <small className="orders-column-help">{quoteMode ? "Quote workflow stage" : "Order workflow stage"}</small></th>
             </tr>
           </thead>
           <tbody>
             {pageOrders.map((order) => (
               <tr key={order.id}>
                 <td>
-                  <Link className="table-link" href={`/?module=orders&order=${order.id}`}>
+                  <Link className="table-link" href={orderDetailHref(order.id, pageHref(currentPage).slice(2))}>
                     {order.sales_order_number}
                   </Link>
                 </td>
@@ -682,7 +728,7 @@ export async function OrdersOverview({
             {allOrders.length === 0 ? (
               <tr>
                 <td colSpan={tableColumnCount}>
-                  <EmptyState text="No orders have been entered yet." />
+                  <EmptyState text={emptyMessage} />
                 </td>
               </tr>
             ) : null}
@@ -690,7 +736,7 @@ export async function OrdersOverview({
         </table>
       </div>
       {totalPages > 1 ? (
-        <nav className="pagination" aria-label="Open order pages">
+        <nav className="pagination" aria-label={quoteMode ? "Quote pages" : "Order pages"}>
           <Link className="secondary-action" href={pageHref(1)}>
             First
           </Link>
@@ -716,7 +762,7 @@ export async function OrdersOverview({
         </nav>
       ) : null}
       <p className="open-order-summary">
-        {quoteMode ? "Total quotes" : "Total open orders"}: <strong>{numberFormatter.format(allOrders.length)}</strong> | Total amount:{" "}
+        {quoteMode ? "Matching quotes" : "Matching orders"}: <strong>{numberFormatter.format(allOrders.length)}</strong> | Total amount:{" "}
         <strong>{money(openOrderTotal)}</strong>
         {quoteMode ? null : (
           <>

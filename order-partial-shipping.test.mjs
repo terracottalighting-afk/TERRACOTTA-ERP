@@ -2,8 +2,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
-import { summarizeShippingPolicy } from "./src/lib/order-shipping-policy.ts";
+import { missingShipmentConfirmationDetails, summarizeShippingPolicy } from "./src/lib/order-shipping-policy.ts";
 import { canCreateShipmentForOrderStatus } from "./src/lib/order-lifecycle.ts";
+
+test("pending shipment confirmation requires carrier and tracking together, with freight type optional", () => {
+  assert.deepEqual(missingShipmentConfirmationDetails({ carrier: null, master_tracking_number: " " }), ["Carrier", "Master Tracking No."]);
+  assert.deepEqual(missingShipmentConfirmationDetails({ carrier: "Carrier", master_tracking_number: null }), ["Master Tracking No."]);
+  assert.deepEqual(missingShipmentConfirmationDetails({ carrier: "Carrier", master_tracking_number: "Tracking", shipping_type: null }), []);
+});
 
 const entryForm = fs.readFileSync(
   new URL("./src/components/orders/order-entry-form.tsx", import.meta.url),
@@ -117,7 +123,11 @@ test("shipment creation and confirmation reject partial quantities when disabled
     /Select every remaining order item and its full remaining quantity/,
   );
   assert.match(
-    router,
-    /The draft shipment must include every remaining item in full/,
+    readConfirmationMigration(),
+    /where not o\.allow_partial_shipping[\s\S]*?this order requires a full shipment/,
   );
 });
+
+function readConfirmationMigration() {
+  return fs.readFileSync(new URL("./supabase/migrations/202612020004_atomic_shipment_confirmation.sql", import.meta.url), "utf8");
+}

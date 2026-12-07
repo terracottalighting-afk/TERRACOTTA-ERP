@@ -27,7 +27,7 @@ export function CustomerOrderControls({
         {search ? <input type="hidden" name="order_q" value={search} /> : null}
         {sort ? <input type="hidden" name="order_sort" value={sort} /> : null}
         {sort && direction ? <input type="hidden" name="order_dir" value={direction} /> : null}
-        <label htmlFor="customer-order-page-size">Show</label>
+        <label htmlFor="customer-order-page-size">{listLabel[0].toUpperCase() + listLabel.slice(1)} per page</label>
         <select
           id="customer-order-page-size"
           name="order_page_size"
@@ -38,7 +38,6 @@ export function CustomerOrderControls({
           <option value="20">20</option>
           <option value="30">30</option>
         </select>
-        <span>{listLabel}</span>
       </form>
       <form method="get" className="order-search-form">
         <input type="hidden" name="customer" value={customerId} />
@@ -49,7 +48,7 @@ export function CustomerOrderControls({
         {sort && direction ? <input type="hidden" name="order_dir" value={direction} /> : null}
         <label className="sr-only" htmlFor="customer-order-search">Search {listLabel}</label>
         <input id="customer-order-search" name="order_q" placeholder={`Search ${searchLabel}, PO, or SKU`} defaultValue={search} />
-        <button aria-label={`Search ${listLabel}`} className="icon-button" title={`Search ${listLabel}`} type="submit">⌕</button>
+        <button aria-label={`Search ${listLabel}`} className="secondary-action secondary-action--light" type="submit">Search</button>
       </form>
     </div>
   );

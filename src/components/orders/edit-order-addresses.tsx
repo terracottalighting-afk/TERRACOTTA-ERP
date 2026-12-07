@@ -48,7 +48,7 @@ function snapshotDraft(snapshot: Record<string, unknown> | null, nameKey: "bill_
   return { addressLine1: String(snapshot?.address_line_1 ?? ""), addressLine2: String(snapshot?.address_line_2 ?? ""), city: String(snapshot?.city ?? ""), country, countryCode, email: String(snapshot?.[emailKey] ?? snapshot?.email ?? ""), name: String(snapshot?.[nameKey] ?? ""), postalCode: String(snapshot?.postal_code ?? ""), stateProvince: normalizedRegion(String(snapshot?.state_province ?? ""), countryCode, countries) };
 }
 
-function AddressFields({ countries, disabled, draft, onChange, prefix, title }: { countries: AddressCountry[]; disabled: boolean; draft: AddressDraft; onChange: (field: keyof AddressDraft, value: string) => void; prefix: "billing" | "dropship"; title: string }) {
+function AddressFields({ countries, disabled, draft, onChange, prefix }: { countries: AddressCountry[]; disabled: boolean; draft: AddressDraft; onChange: (field: keyof AddressDraft, value: string) => void; prefix: "billing" | "dropship" }) {
   const fieldName = (field: string) => `${prefix}_${field}`;
   const activeCountries = countries.filter((country) => country.isActive);
   const selectedCountry = countries.find((country) => country.code === draft.countryCode) ?? activeCountries[0];
@@ -60,8 +60,7 @@ function AddressFields({ countries, disabled, draft, onChange, prefix, title }: 
     onChange("stateProvince", "");
   };
   return (
-    <div className="address-fields">
-      <h4>{title}</h4>
+    <div className="form-grid address-fields">
       <label>{prefix === "billing" ? "Billing Name" : "Ship-to Name"}<input disabled={disabled} name={fieldName("name")} onChange={(event) => onChange("name", event.target.value)} value={draft.name} /></label>
       <label>{prefix === "billing" ? "Billing Email" : "Shipping Contact Email"}<input disabled={disabled} name={fieldName("email")} onChange={(event) => onChange("email", event.target.value)} type="email" value={draft.email} /></label>
       <label className="full-width-field">Address Line 1<input disabled={disabled} name={fieldName("address_line_1")} onChange={(event) => onChange("addressLine1", event.target.value)} value={draft.addressLine1} /></label>
@@ -97,13 +96,13 @@ export function EditOrderAddresses({ addressCountries, billingAddressOptions, bi
     <fieldset>
       <legend>{section === "ship_to" ? "Ship-to Address" : section === "bill_to" ? "Bill-to Address" : "Shipping and Billing"}</legend>
       <div className={`address-editor-grid${section !== "all" ? " address-editor-grid--single" : ""}`}>
-        {section !== "bill_to" ? <section className="address-editor-column">
+        {section !== "bill_to" ? <section className="form-grid address-editor-column">
           <label>Shipping Address<select disabled={disabled} name="shipping_address_selection" onChange={(event) => chooseShippingAddress(event.target.value)} value={shippingAddressSelection}><option value="current">Current Address</option>{shipToOptions.map((location) => <option key={location.id} value={location.id}>{location.name}{location.isDefault ? " (Default Ship-to)" : ""}</option>)}</select></label>
-          <AddressFields countries={addressCountries} disabled={disabled} draft={shippingDraft} onChange={(field, value) => setShippingDraft((current) => ({ ...current, [field]: value }))} prefix="dropship" title="Shipping Address Details" />
+          <AddressFields countries={addressCountries} disabled={disabled} draft={shippingDraft} onChange={(field, value) => setShippingDraft((current) => ({ ...current, [field]: value }))} prefix="dropship" />
         </section> : null}
-        {section !== "ship_to" ? <section className="address-editor-column">
+        {section !== "ship_to" ? <section className="form-grid address-editor-column">
           <label>Billing Address<select disabled={disabled} name="billing_address_selection" onChange={(event) => chooseBillingAddress(event.target.value)} value={billingAddressSelection}><option value="current">Current Address</option>{billingAddressOptions.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
-          <AddressFields countries={addressCountries} disabled={disabled} draft={billingDraft} onChange={(field, value) => setBillingDraft((current) => ({ ...current, [field]: value }))} prefix="billing" title="Billing Address Details" />
+          <AddressFields countries={addressCountries} disabled={disabled} draft={billingDraft} onChange={(field, value) => setBillingDraft((current) => ({ ...current, [field]: value }))} prefix="billing" />
         </section> : null}
       </div>
     </fieldset>

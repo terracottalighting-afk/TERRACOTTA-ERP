@@ -20,7 +20,7 @@ export async function GET(request: Request) {
   const review = mapping.columns.filter((column) => column.status === "Review");
   if (review.length) return new Response(`Resolve ${review.length} Review fields and upload the workbook again.`, { status: 409 });
   try {
-    const bytes = await createXoLogicWorkbook(mapping, filters);
+    const bytes = await createXoLogicWorkbook(mapping, filters, new URL(request.url).origin);
     return new Response(new Uint8Array(bytes), {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

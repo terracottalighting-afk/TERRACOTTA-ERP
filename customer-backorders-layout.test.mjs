@@ -23,7 +23,7 @@ test("customer dashboard backorder metric opens an expandable order-first list",
 
 test("customer dashboard open invoice metric opens an oldest-first list and flags overdue rows", () => {
   assert.doesNotMatch(router, /Overdue \/ Open Invoices/);
-  assert.match(router, /<span>Open Invoice<\/span>/);
+  assert.match(router, /<span>Open Invoices<\/span>/);
   assert.match(router, /tab=open-invoices/);
   assert.match(router, /Number\(invoice\.balance_due \?\? 0\) > 0/);
   assert.match(router, /left\.invoice_date\.localeCompare\(right\.invoice_date\)/);
@@ -33,10 +33,10 @@ test("customer dashboard open invoice metric opens an oldest-first list and flag
 });
 
 test("customer dashboard metrics show the 12-month summary, last order date, and pending invoicing", () => {
-  assert.match(router, /<span>Order Summary of Last 12 Months<\/span>/);
+  assert.match(router, /<span>Orders in the Last 12 Months<\/span>/);
   assert.match(router, /dashboard\.ordersLast12MonthsCount/);
   assert.match(router, /dashboard\.ordersLast12MonthsTotal/);
-  assert.match(router, /labelText="Date of the Last Order"/);
+  assert.match(router, /labelText="Last Order Date"/);
   assert.match(router, /dateLabel\(dashboard\.lastOrderDate\)/);
   assert.match(router, /<span>Pending for Invoicing<\/span>/);
   assert.doesNotMatch(router, /Order Total of Last 30 Days/);
@@ -44,9 +44,9 @@ test("customer dashboard metrics show the 12-month summary, last order date, and
 });
 
 test("customer dashboard freight term metric shows the resolved level, FFA, and rate", () => {
-  assert.match(router, /const accountFreightLevel = await resolveFreightLevelForCustomer/);
+  assert.match(router, /const \[accountFreightLevel,[^\]]*\] = await Promise\.all\(\[\s*resolveFreightLevelForCustomer\(customerId, customer\.account_type_id\)/);
   assert.match(router, /freightTermSummary: \{/);
-  assert.match(router, /<span>Freight Term<\/span>/);
+  assert.match(router, /<span>Freight Terms<\/span>/);
   assert.match(router, /<dt>Level<\/dt>/);
   assert.match(router, /<dt>FFA<\/dt>/);
   assert.match(router, /<dt>Freight Rate<\/dt>/);
@@ -59,5 +59,5 @@ test("customer dashboard open RGA metric counts non-closed RGAs and opens the RG
   assert.match(router, /dashboard\?\.rgas\.filter\(\(rga\) => rga\.status !== "closed"\)\.length/);
   assert.match(router, /<span>Open RGA<\/span>/);
   assert.match(router, /numberFormatter\.format\(openRgaCount\)/);
-  assert.match(router, /href=\{`\/\?customer=\$\{dashboard\.customer\.id\}&tab=rga`\}/);
+  assert.match(router, /href=\{customerTabHref\("rga"\)\}\s*>\s*<span>Open RGA<\/span>/);
 });

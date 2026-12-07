@@ -1,9 +1,9 @@
 import "server-only";
 import { createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
-import { purchaseOrderAmount, purchasingExpenseRange, summarizePurchasingExpenses, type ExpenseEvent } from "@/lib/purchasing-expense-summary";
+import { purchasingExpenseRange, summarizePurchasingExpenses, type ExpenseEvent } from "@/lib/purchasing-expense-summary";
 
 type PurchaseOrder = { id: string; vendor_id: string; vendor_name_snapshot: string; po_date: string;
-  total_amount: number | string; freight_amount: number | string; currency: string };
+  total_amount: number | string; currency: string };
 type VendorInvoice = { id: string; vendor_id: string; vendor_name_snapshot: string; paid_date: string;
   paid_amount: number | string | null; currency: string };
 type ServiceInvoice = { id: string; purchasing_agency_id: string | null; agency_name_snapshot: string;
@@ -26,7 +26,7 @@ export async function getPurchasingExpenseReport(from: string, to: string) {
   const latest = to > last12.to ? to : last12.to;
   const [orders, vendorInvoices, serviceInvoices] = await Promise.all([
     paged<PurchaseOrder>((start, end) => db.from("vendor_purchase_order")
-      .select("id,vendor_id,vendor_name_snapshot,po_date,total_amount,freight_amount,currency")
+      .select("id,vendor_id,vendor_name_snapshot,po_date,total_amount,currency")
       .in("status", ["submitted", "confirmed", "in_production", "inspected", "shipped", "partially_received", "received", "closed"])
       .gte("po_date", earliest).lte("po_date", latest).order("id").range(start, end)),
     paged<VendorInvoice>((start, end) => db.from("container_vendor_invoice")
@@ -38,18 +38,9 @@ export async function getPurchasingExpenseReport(from: string, to: string) {
       .eq("invoice_status", "paid").in("service_type", ["shipping_agency", "container_trucking", "tariff_broker"])
       .gte("paid_date", earliest).lte("paid_date", latest).order("id").range(start, end)),
   ]);
-  const lineTotals = new Map<string, number>();
-  for (let index = 0; index < orders.length; index += 100) {
-    const ids = orders.slice(index, index + 100).map((order) => order.id);
-    const lines = await paged<{ vendor_purchase_order_id: string; line_total: number | string }>((start, end) =>
-      db.from("vendor_purchase_order_line").select("id,vendor_purchase_order_id,line_total")
-        .in("vendor_purchase_order_id", ids).order("id").range(start, end));
-    for (const line of lines) lineTotals.set(line.vendor_purchase_order_id,
-      (lineTotals.get(line.vendor_purchase_order_id) ?? 0) + Number(line.line_total));
-  }
   const events: ExpenseEvent[] = [
     ...orders.map((order) => ({ id: order.id, kind: "order" as const, date: order.po_date,
-      amount: purchaseOrderAmount(Number(order.total_amount), Number(order.freight_amount), lineTotals.get(order.id) ?? 0),
+      amount: Number(order.total_amount),
       currency: order.currency, entityId: order.vendor_id,
       entityName: order.vendor_name_snapshot, entityType: "vendor" as const })),
     ...vendorInvoices.map((invoice) => ({ id: invoice.id, kind: "vendor" as const, date: invoice.paid_date,

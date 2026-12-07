@@ -1,11 +1,19 @@
 import Link from "next/link";
 
 import { InvoiceCommissionFields } from "@/components/financial/invoice-commission-fields";
+import { InvoiceSetupForm } from "@/components/financial/invoice-setup-form";
 import { InvoiceTermsAndFreightFields } from "@/components/financial/invoice-terms-and-freight-fields";
-import { money } from "@/lib/formatters";
+import { InvoiceWorkflowBreadcrumb } from "@/components/financial/invoice-workflow-breadcrumb";
+import { formatInvoiceMoneyInput } from "@/lib/invoice-freight-allocation";
+import {
+  invoiceDraftHref,
+  pendingInvoiceListHref,
+  readInvoiceCommissionOverrides,
+  readInvoiceCommissionReasons,
+  type InvoiceDraftQuery,
+} from "@/lib/invoice-setup-draft";
 
 type InvoiceQueuePackingList = {
-  allocated_freight_cost: number;
   brandSummaries: {
     brand_id: string;
     brand_name: string;
@@ -14,11 +22,14 @@ type InvoiceQueuePackingList = {
   customer_name: string;
   customer_po_number_snapshot: string;
   dropship_fee_amount: number;
+  freight_shipment: { id: string; freight_shipment_number: string; freight_cost: number; status: string } | null;
   id: string;
   invoiceFreightCharge: number;
   packing_list_number: string;
   payment_days: number;
   payment_terms: string;
+  sales_order_id: string;
+  sales_order_number: string | null;
   ship_date: string | null;
   shipping_fee: number;
   freightTerm: string;
@@ -28,216 +39,157 @@ type InvoiceQueuePackingList = {
     defaultPayable: boolean;
     defaultPercent: number | null;
     eligible: boolean;
+    repName?: string;
     territoryLabel: string | null;
     unavailableReason: string | null;
   };
 };
 
 export async function InvoiceCreatePage({
+  draftQuery,
   error,
   loadPackingLists,
   packingListId,
+  parseInvoiceAllocations,
   saveAction,
 }: {
+  draftQuery: InvoiceDraftQuery;
   error?: string;
   loadPackingLists: () => Promise<InvoiceQueuePackingList[]>;
   packingListId?: string;
+  parseInvoiceAllocations: (value: string | undefined) => Record<string, number> | null;
   saveAction: (formData: FormData) => void | Promise<void>;
 }) {
   const packingLists = await loadPackingLists();
   const packingList = packingLists.find((item) => item.id === packingListId);
+  const shipment = packingList?.freight_shipment;
+  const pendingListUrl = pendingInvoiceListHref(draftQuery.financial_page);
+  const breadcrumb = <InvoiceWorkflowBreadcrumb currentPage="Create Invoice" listPage={draftQuery.financial_page} />;
+  const pageHeader = (
+    <header className="invoice-create-header">
+      <h1>Invoice Setup</h1>
+      {packingList && (
+        <>
+          <p className="invoice-create-customer">{packingList.customer_name}</p>
+          <dl className="invoice-create-source">
+            <div><dt>Packing List</dt><dd>{packingList.packing_list_number}</dd></div>
+            <div>
+              <dt>Shipment</dt>
+              <dd>
+                {shipment ? (
+                  <Link className="subtle-link" href={`/?module=shipment-detail&shipment=${shipment.id}`}>
+                    {shipment.freight_shipment_number}
+                  </Link>
+                ) : "Not linked"}
+              </dd>
+            </div>
+            <div>
+              <dt>Sales Order</dt>
+              <dd>
+                {packingList.sales_order_number ? (
+                  <Link className="subtle-link" href={`/?module=orders&order=${packingList.sales_order_id}`}>
+                    {packingList.sales_order_number}
+                  </Link>
+                ) : "Not available"}
+              </dd>
+            </div>
+            <div><dt>Customer PO</dt><dd>{packingList.customer_po_number_snapshot.trim() || "Not set"}</dd></div>
+          </dl>
+        </>
+      )}
+    </header>
+  );
+
   if (!packingList) {
-    return (
-      <section className="dashboard-panel">
+    return <>
+      {breadcrumb}
+      <section className="dashboard-panel invoice-create-panel">
+        {pageHeader}
         <div className="form-alert">
           This packing list is not available for invoice creation.
         </div>
-        <Link className="secondary-action" href="/?module=invoices">
-          Back to Invoice Work Queue
+        <Link className="secondary-action" href={pendingListUrl}>
+          Back to Pending for Invoicing List
         </Link>
       </section>
-    );
+    </>;
   }
-  const multipleBrands = packingList.brandSummaries.length > 1;
-  const hasDropshipFee = Number(packingList.dropship_fee_amount ?? 0) > 0;
+  const actualFreightCost = shipment?.status === "shipped" || shipment?.status === "delivered"
+    ? shipment.freight_cost
+    : null;
+  const freight = parseInvoiceAllocations(draftQuery.invoice_freight_allocations);
+  const dropship = parseInvoiceAllocations(draftQuery.invoice_dropship_allocations);
+  const tax = parseInvoiceAllocations(draftQuery.invoice_tax_allocations);
+  const defaultBrandAmounts = Object.fromEntries(
+    packingList.brandSummaries.map(({ brand_id }) => [brand_id, {
+      freight: formatInvoiceMoneyInput(String(freight?.[brand_id] ?? 0)),
+      dropship: formatInvoiceMoneyInput(String(dropship?.[brand_id] ?? 0)),
+      tax: formatInvoiceMoneyInput(String(tax?.[brand_id] ?? 0)),
+    }]),
+  );
+  const draftHref = invoiceDraftHref("invoice-create", packingList.id, draftQuery);
 
-  return (
-    <section className="dashboard-panel">
-      <section className="record-hero">
-        <div>
-          <Link className="subtle-link" href="/?module=invoices">
-            Invoice Work Queue
-          </Link>
-          <div className="record-title-row">
-            <h2>Invoice Setup</h2>
-          </div>
-          <p>
-            {packingList.packing_list_number} / {packingList.customer_name} /
-            Customer PO {packingList.customer_po_number_snapshot}
-          </p>
-        </div>
-      </section>
+  return <>
+    {breadcrumb}
+    <section className="dashboard-panel invoice-create-panel">
+      {pageHeader}
       {error ? (
-        <div className="form-alert">{decodeURIComponent(error)}</div>
+        <div className="form-alert">{error}</div>
       ) : null}
-      <form action={saveAction} className="customer-form">
+      <InvoiceSetupForm
+        action={saveAction}
+        draftHref={draftHref}
+        key={draftHref}
+        packingListId={packingList.id}
+      >
         <input name="packing_list_id" type="hidden" value={packingList.id} />
-        <fieldset>
-          <legend>Invoice Date</legend>
-          <div className="form-grid">
-            <label>
-              Invoice Date
-              <input
-                defaultValue={new Date().toISOString().slice(0, 10)}
-                name="invoice_date"
-                required
-                type="date"
-              />
-            </label>
-          </div>
-        </fieldset>
+        <input name="financial_page" type="hidden" value={draftQuery.financial_page ?? ""} />
         <InvoiceTermsAndFreightFields
-          actualFreightCost={Number(packingList.allocated_freight_cost ?? 0)}
-          defaultCustomerFreightCharge={Number(packingList.invoiceFreightCharge ?? 0)}
-          defaultPaymentDays={Number(packingList.payment_days ?? 0)}
+          actualFreightCost={actualFreightCost}
+          brands={packingList.brandSummaries}
+          cancelHref={pendingListUrl}
+          dropshipFee={packingList.dropship_fee_amount}
+          defaultBrandAmounts={defaultBrandAmounts}
+          defaultCustomerFreightCharge={Number(draftQuery.invoice_customer_freight ?? packingList.invoiceFreightCharge ?? 0)}
+          defaultFreightOverrideReason={draftQuery.invoice_freight_override_reason ?? ""}
+          defaultInvoiceDate={draftQuery.invoice_date || new Date().toISOString().slice(0, 10)}
+          defaultPaymentDays={Number(draftQuery.invoice_payment_days ?? packingList.payment_days ?? 0)}
           defaultPaymentTerms={
-            packingList.payment_terms ?? "Prepaid / No Credit"
+            draftQuery.invoice_payment_terms ?? packingList.payment_terms ?? "Prepaid / No Credit"
           }
           shipDate={packingList.ship_date}
-        />
-        <fieldset>
-          <legend>Commission</legend>
-          {packingList.commission.eligible ? (
-            <>
+          savedCustomerFreightCharge={Number(packingList.shipping_fee)}
+        >
+          <fieldset>
+            <legend>Commission</legend>
+            {packingList.commission.eligible ? (
+              <>
+                <div className="invoice-commission-payee">
+                  <span>Commission Payee</span>
+                  <strong>{packingList.commission.agencyName}</strong>
+                </div>
+                <p className="fieldset-note">
+                  {packingList.commission.territoryLabel} territory
+                  {packingList.commission.repName
+                    ? ` · ${packingList.commission.repName} is the assigned sales rep for territory reference.`
+                    : " · No sales rep assigned."}
+                </p>
+                <InvoiceCommissionFields
+                  brands={packingList.brandSummaries}
+                  defaultOverrides={readInvoiceCommissionOverrides(draftQuery.invoice_commission_overrides) ?? {}}
+                  defaultPayable={packingList.commission.defaultPayable}
+                  defaultPercent={packingList.commission.defaultPercent}
+                  defaultReasons={readInvoiceCommissionReasons(draftQuery.invoice_commission_override_reasons)}
+                />
+              </>
+            ) : (
               <p className="fieldset-note">
-                {packingList.commission.territoryLabel} maps to {" "}
-                <strong>{packingList.commission.agencyName}</strong>. The agency
-                is the commission payee; an assigned sales rep is recorded as a
-                territory note only.
+                No commission will be created. {packingList.commission.unavailableReason}
               </p>
-              <InvoiceCommissionFields
-                brands={packingList.brandSummaries}
-                defaultPayable={packingList.commission.defaultPayable}
-                defaultPercent={packingList.commission.defaultPercent}
-              />
-            </>
-          ) : (
-            <p className="fieldset-note">
-              No commission will be created. {packingList.commission.unavailableReason}
-            </p>
-          )}
-        </fieldset>
-        <fieldset>
-          <legend>Brand Invoice Allocation</legend>
-          {multipleBrands ? (
-            <p className="fieldset-note">
-              Freight and drop-ship charges must be manually allocated across
-              the brand invoices. Tax is entered manually for each brand
-              invoice.
-            </p>
-          ) : (
-            <p className="fieldset-note">
-              One invoice will be created for this brand. Freight is taken from
-              the packing list; enter tax manually if applicable.
-            </p>
-          )}
-          <div className="table-wrap">
-            <table className="editable-table">
-              <thead>
-                <tr>
-                  <th>Brand</th>
-                  <th>Shipped Product Total</th>
-                  <th>Freight</th>
-                  {hasDropshipFee ? <th>Drop-ship Fee</th> : null}
-                  <th>Tax</th>
-                </tr>
-              </thead>
-              <tbody>
-                {packingList.brandSummaries.map((brand) => (
-                  <tr key={brand.brand_id}>
-                    <td>
-                      {brand.brand_name}
-                      <input
-                        name="brand_id"
-                        type="hidden"
-                        value={brand.brand_id}
-                      />
-                      {!hasDropshipFee ? (
-                        <input
-                          name={`dropship_${brand.brand_id}`}
-                          type="hidden"
-                          value={0}
-                        />
-                      ) : null}
-                    </td>
-                    <td>{money(brand.subtotal_amount)}</td>
-                    <td>
-                      {multipleBrands ? (
-                        <input
-                          defaultValue={0}
-                          min={0}
-                          name={`freight_${brand.brand_id}`}
-                          step="0.01"
-                          type="number"
-                        />
-                      ) : (
-                        <>
-                          Uses customer freight charge
-                          <input
-                            name={`freight_${brand.brand_id}`}
-                            type="hidden"
-                            value={packingList.invoiceFreightCharge ?? 0}
-                          />
-                        </>
-                      )}
-                    </td>
-                    {hasDropshipFee ? (
-                      <td>
-                        {multipleBrands ? (
-                          <input
-                            defaultValue={0}
-                            min={0}
-                            name={`dropship_${brand.brand_id}`}
-                            step="0.01"
-                            type="number"
-                          />
-                        ) : (
-                          <>
-                            {money(Number(packingList.dropship_fee_amount ?? 0))}
-                            <input
-                              name={`dropship_${brand.brand_id}`}
-                              type="hidden"
-                              value={packingList.dropship_fee_amount ?? 0}
-                            />
-                          </>
-                        )}
-                      </td>
-                    ) : null}
-                    <td>
-                      <input
-                        defaultValue={0}
-                        min={0}
-                        name={`tax_${brand.brand_id}`}
-                        step="0.01"
-                        type="number"
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </fieldset>
-        <div className="form-actions">
-          <button type="submit">Continue to Invoice Confirmation</button>
-          <Link
-            className="secondary-action secondary-action--light"
-            href="/?module=invoices"
-          >
-            Cancel
-          </Link>
-        </div>
-      </form>
+            )}
+          </fieldset>
+        </InvoiceTermsAndFreightFields>
+      </InvoiceSetupForm>
     </section>
-  );
+  </>;
 }

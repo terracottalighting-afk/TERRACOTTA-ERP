@@ -1,8 +1,8 @@
-export type PurchasingExpenseContainer = {
+import type { ContainerSchedule } from "./container-schedule";
+
+export type PurchasingExpenseContainer = ContainerSchedule & {
   id: string;
   container_number: string;
-  loaded_date: string | null;
-  warehouse_delivery_date: string | null;
 };
 
 export type PurchasingExpenseRow = PurchasingExpenseContainer & {

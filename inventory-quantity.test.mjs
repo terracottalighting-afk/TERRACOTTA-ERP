@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { completeSkuOnHand, isDemolishedBalance, isQuarantineZone, isUnassignedInventoryBalance, physicalSkuOnHand, sellableSkuOnHand, skuAllocatedQuantity, unassignedStockNeeded } from "./src/lib/inventory-quantity.ts";
+import { completeSkuOnHand, inventoryLocationSavePlan, isDemolishedBalance, isQuarantineZone, isUnassignedInventoryBalance, physicalSkuOnHand, sellableSkuOnHand, skuAllocatedQuantity, unassignedStockNeeded } from "./src/lib/inventory-quantity.ts";
 
 test("places missing single-box stock at an unassigned location without making it sellable", () => {
   const rows = [{ product_packing_box_id: "box-1", quantity_on_hand: 10, inventory_condition: "regular", zone_code: "N" }];
@@ -67,6 +67,21 @@ test("a missing required box contributes zero complete sets", () => {
   ], ["box-1", "box-2"], false), 0);
 });
 
+test("multi-box inventory saves only counted boxes even with a legacy expected total", () => {
+  const required = ["box-1", "box-2"];
+  const box1 = { product_packing_box_id: "box-1", quantity_on_hand: 20, inventory_condition: "regular" };
+  const box2 = { product_packing_box_id: "box-2", quantity_on_hand: 20, inventory_condition: "regular" };
+  assert.deepEqual(inventoryLocationSavePlan([box1], required, false, 20), {
+    expectedOnHand: 0, unassignedNeeds: [],
+  });
+  assert.deepEqual(inventoryLocationSavePlan([box1, box2], required, false, null), {
+    expectedOnHand: 20, unassignedNeeds: [],
+  });
+  assert.deepEqual(inventoryLocationSavePlan([box1, { ...box2, inventory_condition: "hold", quantity_on_hand: 6 }], required, false, 20), {
+    expectedOnHand: 6, unassignedNeeds: [],
+  });
+});
+
 test("quarantined and non-pickable stock is excluded from sellable on-hand", () => {
   const rows = [
     { product_packing_box_id: "box-1", quantity_on_hand: 20, inventory_condition: "regular", location_is_pickable: true },
@@ -106,3 +121,4 @@ test("shows one SKU-level allocation count for required boxes", () => {
     { product_packing_box_id: "box-2", quantity_on_hand: 8, quantity_allocated: 3 },
   ], ["box-1", "box-2"], false), 3);
 });
+

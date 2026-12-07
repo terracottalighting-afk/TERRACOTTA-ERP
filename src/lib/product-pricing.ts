@@ -25,8 +25,13 @@ export function parseMultiplier(value: string): number | null {
 }
 
 export function calculateProductPrices(base: number, multipliers: PricingMultipliers) {
-  const cents = Math.round((base + Number.EPSILON) * 100);
-  const price = (multiplier: number) => Math.round(cents * multiplier + Number.EPSILON) / 100;
+  // Inputs are stored to two and four decimal places. Keep the product exact through the half-dollar cutoff.
+  const baseCents = BigInt(Math.round(base * 100));
+  const scale = 1_000_000n;
+  const price = (multiplier: number) => {
+    const scaledPrice = baseCents * BigInt(Math.round(multiplier * 10_000));
+    return Number((scaledPrice + scale / 2n) / scale);
+  };
   return {
     imapPrice: price(multipliers.imap),
     msrpPrice: price(multipliers.msrp),

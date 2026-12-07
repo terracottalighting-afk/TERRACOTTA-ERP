@@ -9,7 +9,7 @@ test("shipping uses one outer dashboard heading and box tabs", () => {
   assert.match(router, /shipping: "Shipment Dashboard"/);
   assert.match(router, /"shipment-create": "Shipment Dashboard"/);
   assert.match(router, /"shipment-detail": "Shipment Dashboard"/);
-  assert.match(router, /activeModule === "shipment-create" \|\| activeModule === "shipment-detail"[\s\S]*?eyebrow: "ERP Dashboard",[\s\S]*?title: "Shipment Dashboard"/);
+  assert.match(router, /activeModule === "shipment-create" \|\|\s*activeModule === "shipment-detail" \|\|\s*activeModule === "packing-list-document"\s*\?\s*\{\s*eyebrow: "ERP Dashboard",\s*title: "Shipment Dashboard"/);
   assert.match(router, /activeModule === "shipping" \? " erp-workspace--shipping"/);
   assert.doesNotMatch(page, /<h2>Shipping Dashboard<\/h2>/);
   assert.doesNotMatch(page, /Warehouse Shipping/);
@@ -17,11 +17,10 @@ test("shipping uses one outer dashboard heading and box tabs", () => {
   assert.match(page, /<span>Ready to Ship<\/span>\s*<strong>\{numberFormatter\.format\(queueRows\.length\)\}<\/strong>/);
   assert.match(page, /<span>Backorders<\/span>\s*<strong>\{numberFormatter\.format\(backorderGroups\.length\)\}<\/strong>/);
   assert.match(page, /<span>SKUs on Backorder<\/span>\s*<strong>\{numberFormatter\.format\(backorderSkuGroups\.length\)\}<\/strong>/);
-  assert.match(page, /<span>Shipped Orders<\/span>\s*<strong>\{numberFormatter\.format\(\(shippedOrders \?\? \[\]\)\.length\)\}<\/strong>/);
+  assert.match(page, /<span>Shipped Orders<\/span>\s*<strong>\{numberFormatter\.format\(shippedTotal\)\}<\/strong>/);
   assert.match(page, /<h2 className="shipping-list-title">\{activeTabLabel\}<\/h2>/);
-  assert.match(page, /\.from\("packing_list"\)[\s\S]*\.select\("sales_order_id, ship_date"\)/);
-  assert.match(page, /<th>Shipped Date<\/th>/);
-  assert.match(page, /dateLabel\(shippedDateByOrderId\.get\(order\.id\)\)/);
+  assert.match(page, /<th aria-sort=\{oldestFirst \? "ascending" : "descending"\}/);
+  assert.match(page, /dateLabel\(order\.shipDate\)/);
   assert.match(page, /const queueGroups = groupReadyShippingOrders\(queueRows\)/);
   assert.match(page, /queueGroups\.map\(\(group\) =>/);
   assert.match(page, /className="shipping-customer-group-row"/);
@@ -29,9 +28,8 @@ test("shipping uses one outer dashboard heading and box tabs", () => {
   assert.match(page, /className="backorder-order-group"/);
   assert.match(page, /<span>Order Number<\/span>/);
   assert.match(page, /<span>Order Amount<\/span>/);
-  assert.match(page, /<span>Order Date<\/span>\s*<span>Backordered Items<\/span>/);
+  assert.match(page, /<span>Order Date<\/span>\s*<span>Backordered Qty<\/span>/);
   assert.match(page, /dateLabel\(group\.order\.order_date\)/);
-  assert.match(page, /<span>Backordered Items<\/span>/);
   assert.match(page, /<span>Lifecycle Status<\/span>/);
   assert.match(page, /group\.lines\.map\(\(line\) =>/);
   assert.match(page, /const backorderSkuGroups = groupShippingBackordersBySku/);

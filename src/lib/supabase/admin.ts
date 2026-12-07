@@ -2,27 +2,29 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/supabase";
 
 const REQUEST_TIMEOUT_MS = 10_000;
+const FIRST_READ_TIMEOUT_MS = 4_000;
 
-async function fetchWithRetry(input: RequestInfo | URL, init?: RequestInit) {
-  let lastError: unknown;
+async function fetchWithDeadline(input: RequestInfo | URL, init?: RequestInit) {
+  const deadline = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const signal = init?.signal ? AbortSignal.any([init.signal, deadline]) : deadline;
+  const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+  if (method !== "GET" && method !== "HEAD") return fetch(input, { ...init, signal });
 
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const timeoutSignal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-      const signal = init?.signal
-        ? AbortSignal.any([init.signal, timeoutSignal])
-        : timeoutSignal;
-
-      return await fetch(input, { ...init, signal });
-    } catch (error) {
-      lastError = error;
-      if (attempt < 1) {
-        await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
-      }
+  const firstAttempt = AbortSignal.any([signal, AbortSignal.timeout(FIRST_READ_TIMEOUT_MS)]);
+  try {
+    return await fetch(input, { ...init, signal: firstAttempt });
+  } catch (error) {
+    // A second read has only the time left on the original deadline.
+    if (signal.aborted) throw error;
+    if (firstAttempt.aborted && process.env.NODE_ENV === "development") {
+      const url = input instanceof Request ? input.url : String(input);
+      const resource = /\/rest\/v1\/([a-z_]+)(?:\?|$)/i.exec(url)?.[1] ?? "Supabase resource";
+      console.warn(`Slow Supabase read for ${resource}. Retrying within the request deadline.`);
     }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    signal.throwIfAborted();
+    return fetch(input, { ...init, signal });
   }
-
-  throw lastError;
 }
 
 export function createSupabaseAdminClient() {
@@ -34,11 +36,12 @@ export function createSupabaseAdminClient() {
   }
 
   return createClient<Database>(url, serviceRoleKey, {
+    db: { retry: false },
     auth: {
       autoRefreshToken: false,
       persistSession: false
     },
-    global: { fetch: fetchWithRetry }
+    global: { fetch: fetchWithDeadline }
   });
 }
 
@@ -52,7 +55,8 @@ export function createSupabaseUntypedAdminClient() {
   }
 
   return createClient(url, serviceRoleKey, {
+    db: { retry: false },
     auth: { autoRefreshToken: false, persistSession: false },
-    global: { fetch: fetchWithRetry },
+    global: { fetch: fetchWithDeadline },
   });
 }

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BrandNames } from "@/components/brand-names";
 
 import { ModulePlaceholder } from "@/components/ui";
+import type { OrderStatusPackingList } from "@/lib/order-status-packing-lists";
 import {
   addressSnapshotLines,
   dateLabel,
@@ -31,17 +32,12 @@ type OrderAcknowledgement = {
     quantity_cancelled: number;
     quantity_ordered: number;
     quantity_shipped: number;
-    shipment_details: {
-      carrier: string | null;
-      ship_date: string | null;
-      shipped_quantity: number;
-      tracking_number: string | null;
-    }[];
     unit_price: number;
   }[];
   notes: string | null;
   order_date: string;
   order_type: string;
+  posted_packing_lists: OrderStatusPackingList[];
   sales_order_number: string;
   ship_to_display_name_snapshot: string;
   ship_to_snapshot_json: Record<string, unknown> | null;
@@ -55,11 +51,13 @@ function snapshotEmail(snapshot: Record<string, unknown> | null) {
 
 export async function OrderAcknowledgementPage({
   order,
+  orderReturnHref,
 }: {
+  orderReturnHref?: string;
   order: OrderAcknowledgement | null;
 }) {
   if (!order || order.order_type === "quote") {
-    return <ModulePlaceholder moduleName="Order acknowledgement not found" />;
+    return <ModulePlaceholder moduleName="Order status not found" />;
   }
   const residentialSurcharge = Number(order.ship_to_snapshot_json?.residential_surcharge_amount ?? 0);
   const baseDropshipFee = Math.max(0, Number(order.dropship_fee_amount ?? 0) - residentialSurcharge);
@@ -72,9 +70,6 @@ export async function OrderAcknowledgementPage({
   const hasShippedItems = order.lines.some(
     (line) => Number(line.quantity_shipped) > 0,
   );
-  const documentLabel = hasShippedItems
-    ? "Order Status"
-    : "Order Acknowledgement";
   const unshippedLines = order.lines.filter(
     (line) =>
       Number(line.quantity_ordered) -
@@ -97,13 +92,14 @@ export async function OrderAcknowledgementPage({
         : "On Backorder";
 
   return (
-    <section className="quote-document-page">
-      <div className="quote-document-controls">
-        <Link className="secondary-action" href={`/?module=orders&order=${order.id}`}>
+    <section className="quote-document-page order-status-page">
+      <nav aria-label="Return to order" className="order-status-back print-hidden">
+        <Link className="context-parent-link" href={orderReturnHref ?? `/?module=orders&order=${order.id}`}>
           Back to Order
         </Link>
+      </nav>
+      <div className="quote-document-controls order-status-actions">
         <OrderAcknowledgementControls
-          documentLabel={documentLabel}
           orderNumber={order.sales_order_number}
           recipientEmail={recipientEmail}
         />
@@ -112,7 +108,7 @@ export async function OrderAcknowledgementPage({
         <header className="quote-document-header">
           <div>
             <span className="eyebrow"><BrandNames /></span>
-            <h2>{documentLabel}</h2>
+            <h2>Order Status</h2>
           </div>
           <dl>
             <div>
@@ -127,12 +123,10 @@ export async function OrderAcknowledgementPage({
               <dt>Customer PO</dt>
               <dd className="order-acknowledgement-header-value">{order.customer_po_number ?? "Not provided"}</dd>
             </div>
-            {hasShippedItems ? (
-              <div>
-                <dt>Shipping Status</dt>
-                <dd>{shippingStatus}</dd>
-              </div>
-            ) : null}
+            <div>
+              <dt>Shipping Status</dt>
+              <dd>{shippingStatus}</dd>
+            </div>
           </dl>
         </header>
         <section className="quote-document-addresses">
@@ -154,7 +148,7 @@ export async function OrderAcknowledgementPage({
             ))}
           </div>
         </section>
-        <table className="quote-document-table">
+        <table className="quote-document-table order-status-table" data-fulfillment={hasShippedItems}>
           <thead>
             {hasShippedItems ? (
               <tr>
@@ -163,7 +157,6 @@ export async function OrderAcknowledgementPage({
                 <th>Ordered</th>
                 <th>Shipped Qty</th>
                 <th>Status</th>
-                <th>Shipment Details</th>
                 <th>ETA</th>
               </tr>
             ) : (
@@ -202,19 +195,8 @@ export async function OrderAcknowledgementPage({
                   <td>{numberFormatter.format(line.quantity_ordered)}</td>
                   <td>{numberFormatter.format(line.quantity_shipped)}</td>
                   <td>{lineStatus}</td>
-                  <td>
-                    {line.shipment_details.length
-                      ? line.shipment_details.map((shipment, index) => (
-                          <div key={`${line.id}-${shipment.ship_date}-${index}`}>
-                            {dateLabel(shipment.ship_date)} | {shipment.carrier ?? "Not set"} | {shipment.tracking_number ?? "Not set"}
-                          </div>
-                        ))
-                      : "Not shipped"}
-                  </td>
-                  <td>
-                    {remainingQuantity > 0 && line.next_incoming_eta
-                      ? dateLabel(line.next_incoming_eta)
-                      : ""}
+                  <td className="order-status-eta">
+                    {remainingQuantity === 0 ? "Not applicable" : dateLabel(line.next_incoming_eta)}
                   </td>
                 </tr>
               ) : (
@@ -231,25 +213,47 @@ export async function OrderAcknowledgementPage({
             })}
           </tbody>
         </table>
-        <div className="quote-document-total">
-          <span>Subtotal</span>
-          <strong>{money(orderSubtotal)}</strong>
-        </div>
-        {!isCollect ? <div className="quote-document-total">
-          <span>Estimated Freight Charge</span>
-          <strong>{money(Number(order.freight_amount ?? 0))}</strong>
-        </div> : null}
-        {!isCollect && residentialSurcharge > 0 ? <div className="quote-document-total"><span>Residential Surcharge</span><strong>{money(residentialSurcharge)}</strong></div> : null}
-        {order.is_dropship ? (
-          <div className="quote-document-total">
-            <span>Dropship Fee</span>
-            <strong>{money(isCollect ? Number(order.dropship_fee_amount ?? 0) : baseDropshipFee)}</strong>
-          </div>
+        {order.posted_packing_lists.length ? (
+          <section aria-labelledby="order-status-packing-title" className="order-status-packing-lists">
+            <h3 id="order-status-packing-title">Shipped Packing Lists</h3>
+            {order.posted_packing_lists.map((packingList) => (
+              <table aria-label={"Packing list " + packingList.packingListNumber} className="quote-document-table order-status-packing-table" key={packingList.id}>
+                <colgroup><col /><col /><col /></colgroup>
+                <thead>
+                  <tr>
+                    <th className="order-status-packing-heading" colSpan={3}>
+                      <strong>Packing List {packingList.packingListNumber}</strong>
+                      <dl className="order-status-shipment">
+                        <div><dt>Ship date</dt><dd>{dateLabel(packingList.shipDate)}</dd></div>
+                        <div><dt>Carrier</dt><dd>{packingList.carrier?.trim() || "Not set"}</dd></div>
+                        <div><dt>Tracking</dt><dd>{packingList.trackingNumber?.trim() || "Not set"}</dd></div>
+                      </dl>
+                    </th>
+                  </tr>
+                  <tr><th scope="col">SKU</th><th scope="col">Item</th><th scope="col">Shipped Qty</th></tr>
+                </thead>
+                <tbody>
+                  {packingList.items.map((item) => (
+                    <tr key={item.id}>
+                      <td>{item.sku}</td>
+                      <td>{item.name}</td>
+                      <td>{numberFormatter.format(item.shippedQuantity)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ))}
+          </section>
         ) : null}
-        <div className="quote-document-total">
-          <span>Order Total</span>
-          <strong>{money(Number(order.total_amount ?? 0))}</strong>
-        </div>
+        <dl aria-label="Totals" className="order-status-totals">
+          <div><dt>Subtotal</dt><dd>{money(orderSubtotal)}</dd></div>
+          {!isCollect ? <div><dt>Estimated Freight Charge</dt><dd>{money(Number(order.freight_amount ?? 0))}</dd></div> : null}
+          {!isCollect && residentialSurcharge > 0 ? <div><dt>Residential Surcharge</dt><dd>{money(residentialSurcharge)}</dd></div> : null}
+          {order.is_dropship ? (
+            <div><dt>Dropship Fee</dt><dd>{money(isCollect ? Number(order.dropship_fee_amount ?? 0) : baseDropshipFee)}</dd></div>
+          ) : null}
+          <div className="order-status-grand-total"><dt>Order Total</dt><dd>{money(Number(order.total_amount ?? 0))}</dd></div>
+        </dl>
         {order.notes ? (
           <section className="quote-document-notes">
             <span>Order Notes</span>

@@ -3,24 +3,35 @@
 import Link from "next/link";
 import { useEffect, useState, type MouseEvent } from "react";
 import { StatusBadge } from "@/components/ui";
+import { isMarketingMaterialsCategory } from "@/lib/product-setup-category";
+import type { ProductStatusAction } from "@/lib/product-lifecycle";
 import { isDemolishedBalance, isUnassignedInventoryBalance } from "@/lib/inventory-quantity";
+import { inventorySetsByWarehouse } from "@/lib/inventory-incomplete-sets";
 import { formatBodyDimensions, type BodyDimensionUnit } from "@/lib/product-body-dimensions";
 import { bulbBaseLabel } from "@/lib/product-bulb-base";
-import { channelImageFileNames, latestSpecSheetName, type ProductChannelData } from "@/lib/product-channel-data";
+import { channelImageFileLists, normalizeOptionalWebUrl, selectedSpecSheet, type ProductChannelData } from "@/lib/product-channel-data";
 import { summarizeProductFinishes, type ProductFinishDetail } from "@/lib/product-finish-details";
 import { hangingRodDiameterLabel, hangingRodLabel, type HangingRod } from "@/lib/product-hanging-rods";
 import { formatInchLength } from "@/lib/product-hanging-length";
 import { canopyParts } from "@/lib/product-canopy-dimensions";
+import { PRODUCT_NET_WEIGHT_SPEC_NAMES } from "@/lib/product-spec-workflow";
+import { PRODUCT_DETAIL_TABS, productDetailHref, productEditHref, productInventoryReviewHref, productListHref } from "@/lib/product-navigation";
 import {
   dateLabel,
   fileSizeLabel,
   label,
   money,
   numberFormatter,
+  productCategoryLabel,
 } from "@/lib/formatters";
 import { ProductDetailPartsTable } from "./product-detail-parts-table";
 import { ProductDocumentsContent, type ProductDocument } from "./product-documents-content";
+import type { ProductDocumentUploadAction } from "./product-document-upload-fields";
 import { ProductVendorRows } from "./product-vendor-rows";
+import { InventoryStockMetrics, WarehouseStockAvailability, type StockReservationOrder, type WarehouseStockSummary } from "./inventory-stock-metrics";
+import { ProductImagePreview } from "./product-image-preview";
+import { ProductLifecycleControl } from "./product-lifecycle-control";
+import { ProductSetupGuide } from "./product-setup-guide";
 
 type ProductImageCategory = "stock" | "detail" | "lifestyle" | "drawing" | "other";
 
@@ -50,11 +61,12 @@ type ProductVendor = {
   id: string;
   lead_time_days: number | null;
   minimum_order_quantity: number | null;
-  unit_cost: number;
-  currency: string;
+  unit_cost: number | null;
+  currency: string | null;
   updated_at: string;
   vendor_id: string;
-  vendor_item_number: string;
+  vendor_item_number: string | null;
+  vendor_item_name: string | null;
   vendor_name: string;
 };
 
@@ -69,7 +81,6 @@ type ProductPackingBox = {
   id: string;
   inch_volume: number | null;
   is_required_for_sale: boolean;
-  net_weight: number | null;
 };
 
 type ProductInventoryBalance = {
@@ -83,6 +94,11 @@ type ProductInventoryBalance = {
   quantity_allocated: number;
   quantity_available: number;
   quantity_on_hand: number;
+  product_packing_box_id: string | null;
+  warehouse_id: string;
+  warehouse_is_active: boolean;
+  warehouse_location_id: string;
+  warehouse_location_name: string | null;
   warehouse_name: string;
 };
 
@@ -153,8 +169,10 @@ type ProductDetailDashboardProduct = {
   no_box_needed: boolean;
   pieces_per_carton: number;
   on_hand_quantity: number;
-  allocated_quantity: number;
-  sellable_on_hand_quantity: number;
+  order_reserved_quantity: number | null;
+  warehouse_reservations: WarehouseStockSummary[] | null;
+  reservation_orders: StockReservationOrder[];
+  legacy_capacity_reduction: number;
   sold_last_90_days_shipped: number;
   sold_last_90_days_unshipped: number;
   packingBoxes: ProductPackingBox[];
@@ -170,16 +188,44 @@ type ProductDetailDashboardProduct = {
   vendors: ProductVendor[];
 };
 
+function ChannelFileNames({ files }: { files: string[] }) {
+  return files.length > 0 ? (
+    <ul className="channel-filenames" role="list">
+      {files.map((file, index) => <li key={`${file}-${index}`}>{file}</li>)}
+    </ul>
+  ) : "Not set";
+}
+
+function ChannelMediaLink({ value, label }: { value?: string | null; label: string }) {
+  let href: string | null;
+  try {
+    href = normalizeOptionalWebUrl(value ?? null);
+  } catch {
+    return value;
+  }
+  return href ? <a className="table-link" href={href} rel="noreferrer" target="_blank">{label}</a> : "Not set";
+}
+
 export function ProductDetailDashboard({
+  inventorySetupFlow = false,
+  listState,
   notice,
   product,
+  saveProductStatusAction,
+  savedInventory = false,
   selectedTab,
   uploadDocumentAction,
+  warehouseReturn,
 }: {
+  inventorySetupFlow?: boolean;
+  listState?: string;
   notice?: string;
   product: ProductDetailDashboardProduct | null;
+  saveProductStatusAction: ProductStatusAction;
+  savedInventory?: boolean;
   selectedTab: string;
-  uploadDocumentAction: (formData: FormData) => Promise<void>;
+  uploadDocumentAction: ProductDocumentUploadAction;
+  warehouseReturn?: string;
 }) {
   const [tabSelection, setTabSelection] = useState(() => ({
     productId: product?.id,
@@ -209,8 +255,8 @@ export function ProductDetailDashboard({
     return (
       <section className="dashboard-panel">
         <div className="form-alert">Product was not found.</div>
-        <Link className="secondary-action secondary-action--light" href="/?module=products">
-          Back to Product Dashboard
+        <Link className="secondary-action secondary-action--light" href={productListHref(listState)}>
+          Back to Products
         </Link>
       </section>
     );
@@ -218,19 +264,11 @@ export function ProductDetailDashboard({
 
   const finishSummary = summarizeProductFinishes(product.finishDetails);
 
-  const tabs = [
-    { key: "profile", label: "Profile" },
-    { key: "specs", label: "Specs" },
-    { key: "packing", label: "Packing / Boxes" },
-    { key: "images", label: "Images" },
-    { key: "inventory", label: "Inventory / Locations" },
-    { key: "demolished", label: "Demolished" },
-    { key: "parts", label: "Parts" },
-    { key: "documents", label: "Documents" },
-    { key: "channel", label: "Channel Data" },
-    { key: "vendors", label: "Vendors" },
-  ];
-  const activeTab = tabs.some((tab) => tab.key === currentTab) ? currentTab : "profile";
+  const tabs = PRODUCT_DETAIL_TABS;
+  const activeTab = tabs.find((tab) => tab.key === currentTab)?.key ?? "profile";
+  const editHref = (module: string, options?: Record<string, string>) =>
+    productEditHref(module, product.id, { listState, tab: activeTab, warehouseReturn }, options);
+  const marketingMaterials = isMarketingMaterialsCategory(product.category_name);
   const stockedBalances = product.inventoryBalances.filter(
     (balance) => balance.quantity_on_hand !== 0 || balance.quantity_allocated !== 0 || balance.quantity_available !== 0,
   );
@@ -239,9 +277,12 @@ export function ProductDetailDashboard({
   const unassignedQuantity = unassignedBalances.reduce((total, balance) => total + balance.quantity_on_hand, 0);
   const demolishedBalances = stockedBalances.filter(isDemolishedBalance);
   const physicalOnHand = inventoryBalances.reduce((total, balance) => total + balance.quantity_on_hand, 0);
-  const physicalAvailable = inventoryBalances.reduce((total, balance) => total + balance.quantity_available, 0);
-  const showCompleteSets = physicalOnHand !== product.sellable_on_hand_quantity || physicalAvailable !== Number(product.sellable_quantity ?? 0);
-  const productTabHref = (tabKey: string) => `/?module=products&product=${product.id}&product_tab=${tabKey}`;
+  const countsSets = !product.no_box_needed && product.packingBoxes.some((box) => box.is_required_for_sale);
+  const inventoryContext = { listState, tab: "inventory", warehouseReturn } as const;
+  const inventorySetupOptions = inventorySetupFlow ? { setup: "product" } : undefined;
+  const productTabHref = (tabKey: string) => tabKey === "inventory"
+    ? productInventoryReviewHref(product.id, inventoryContext, inventorySetupFlow)
+    : productDetailHref(product.id, listState, tabKey, warehouseReturn);
   const selectTab = (event: MouseEvent<HTMLAnchorElement>, tabKey: string) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
@@ -256,7 +297,9 @@ export function ProductDetailDashboard({
   const mainImage = product.images.find((image) => image.is_default_thumbnail)
     ?? product.images.find((image) => image.image_category === "stock")
     ?? product.images[0];
-  const channelImages = channelImageFileNames(product.images);
+  const channelImages = channelImageFileLists(product.images);
+  const specSheet = selectedSpecSheet(product.documents, product.channelData?.spec_sheet_url);
+  const incomingQuantity = Number(product.incoming_quantity ?? 0);
   const soldLast90Days = product.sold_last_90_days_shipped + product.sold_last_90_days_unshipped;
   const imageCategories: ProductImageCategory[] = ["stock", "detail", "lifestyle", "drawing", "other"];
   const normalizeSpecName = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -275,6 +318,26 @@ export function ProductDetailDashboard({
       label: row.label,
       value: row.format ? row.format(specValue(...row.names)) : specValue(...row.names),
     }));
+  const fixtureNetWeight = specValue(...PRODUCT_NET_WEIGHT_SPEC_NAMES);
+  const physicalBalances = inventoryBalances.filter((balance) => balance.quantity_on_hand > 0);
+  const countedWarehouses = activeTab === "inventory" && countsSets
+    ? inventorySetsByWarehouse(physicalBalances.map((balance) => ({
+      boxId: balance.product_packing_box_id,
+      warehouseId: balance.warehouse_id,
+      warehouseName: balance.warehouse_name,
+      warehouseInactive: !balance.warehouse_is_active,
+      onHand: balance.quantity_on_hand,
+      usableForSets: true,
+    })), product.packingBoxes.filter((box) => box.is_required_for_sale).map((box) => ({
+      id: box.id,
+      label: `Box ${box.box_sequence}${box.box_label ? ` / ${box.box_label}` : ""}`,
+      quantityPerSet: 1,
+    })))
+    : [];
+  const savedSets = countedWarehouses.reduce((total, warehouse) => total + warehouse.completeSets, 0);
+  const locationCount = new Set(physicalBalances.map((balance) => balance.warehouse_location_id)).size;
+  const savedQuantity = product.no_box_needed ? product.on_hand_quantity : savedSets;
+  const formatQuantity = (quantity: number | null) => quantity === null ? "—" : numberFormatter.format(quantity);
   const canopySpec = product.specAttributes.find((spec) =>
     ["canopy dimensions", "canopy shape / size", "canopy shape and size", "canopy size"].includes(spec.attribute_name.toLowerCase()),
   );
@@ -282,22 +345,24 @@ export function ProductDetailDashboard({
 
   return (
     <section className="dashboard-panel product-detail-dashboard">
-      <section className="record-hero">
+      <header className="record-hero product-record-header">
+        {mainImage ? <ProductImagePreview name={product.name} sku={product.sku} src={mainImage.public_url} /> : null}
         <div className="product-hero-content">
-          <Link className="subtle-link" href="/?module=products">
-            Product Dashboard
-          </Link>
-          <div className="record-title-row product-title-row">
-            <h2>{product.sku}</h2>
-            {mainImage ? <img alt={product.name} className="product-title-thumbnail" height={56} src={mainImage.public_url} width={56} /> : null}
-            <StatusBadge tone={product.status === "active" ? "good" : "warn"} value={product.status} />
-            <Link className="product-status-edit-link" href={`/?module=edit-product-profile&product=${product.id}&profile_section=profile#product-lifecycle-status`}>Change Status</Link>
-            <StatusBadge value={product.sellability_status} />
-            {product.brand_logo_url ? <img alt={`${product.brand_name} logo`} className="product-title-brand-logo" src={product.brand_logo_url} /> : <strong className="product-title-brand">{product.brand_name}</strong>}
+          <h1>{product.name}</h1>
+          <div className="product-record-meta">
+            <span>SKU <strong>{product.sku}</strong></span>
+            <span className="product-record-brand">
+              {product.brand_logo_url ? <img alt="" className="product-title-brand-logo" src={product.brand_logo_url} /> : null}
+              <strong>{product.brand_name}</strong>
+            </span>
+            <div className="product-record-status">
+              <StatusBadge tone={product.status === "active" ? "good" : "warn"} value={product.status} />
+              <StatusBadge value={product.sellability_status} />
+              <ProductLifecycleControl key={product.id} productId={product.id} saveAction={saveProductStatusAction} sellability={product.sellability_status} status={product.status} />
+            </div>
           </div>
-          <p>{product.name}</p>
         </div>
-      </section>
+      </header>
 
       {notice && !decodeURIComponent(notice).startsWith("Product document uploaded:") ? <div className="form-notice" role="status">{decodeURIComponent(notice)}</div> : null}
 
@@ -306,13 +371,21 @@ export function ProductDetailDashboard({
           <span>DN Base Price</span>
           <strong>{product.default_price === null ? "Not set" : money(product.default_price)}</strong>
         </div>
-        <div className="metric-card">
+        <div className="metric-card inventory-stock-card">
           <span>Stock Status</span>
-          <strong>
-            {numberFormatter.format(product.sellable_on_hand_quantity)} / {numberFormatter.format(product.allocated_quantity)}
-          </strong>
-          <span>On Hand / Allocation</span>
-          {showCompleteSets ? <span>Physical boxes: {numberFormatter.format(physicalOnHand)}</span> : null}
+          <InventoryStockMetrics
+            onHand={product.on_hand_quantity}
+            available={Number(product.sellable_quantity ?? 0)}
+            availableLabel="Available to sell"
+            secondary={{
+              label: "Reserved for unshipped orders",
+              quantity: product.order_reserved_quantity ?? 0,
+              href: product.reservation_orders.length ? `${productTabHref("inventory")}#product-order-reservations` : undefined,
+            }}
+          />
+          {product.legacy_capacity_reduction > 0 ? <span>{numberFormatter.format(product.legacy_capacity_reduction)} sets held for legacy reconciliation</span> : null}
+          {countsSets ? <span>Complete SKU sets</span> : null}
+          {countsSets && physicalOnHand !== product.on_hand_quantity ? <span>Physical boxes: {numberFormatter.format(physicalOnHand)}</span> : null}
           {unassignedQuantity > 0 ? (
             <span className="stock-unassigned-count">
               Location Unassigned: {numberFormatter.format(unassignedQuantity)} {product.no_box_needed ? "units" : "boxes"}
@@ -321,8 +394,10 @@ export function ProductDetailDashboard({
         </div>
         <div className="metric-card">
           <span>Arriving</span>
-          <strong>{numberFormatter.format(Number(product.incoming_quantity ?? 0))}</strong>
-          <span>ETA: {product.next_incoming_eta ? dateLabel(product.next_incoming_eta) : "Not assigned"}</span>
+          <strong>{numberFormatter.format(incomingQuantity)}</strong>
+          <span>{incomingQuantity === 0
+            ? "No incoming stock"
+            : product.next_incoming_eta ? `ETA: ${dateLabel(product.next_incoming_eta)}` : "ETA not set"}</span>
         </div>
         <div className="metric-card">
           <span>Sold in Last 90 Days</span>
@@ -331,7 +406,7 @@ export function ProductDetailDashboard({
         </div>
       </section>
 
-      <nav className="tab-nav" aria-label="Product detail tabs">
+      <nav className="tab-strip product-detail-tabs" aria-label="Product detail tabs">
         {tabs.map((tab) => (
           <Link aria-current={activeTab === tab.key ? "page" : undefined} href={productTabHref(tab.key)} key={tab.key} onClick={(event) => selectTab(event, tab.key)}>
             {tab.label}
@@ -341,13 +416,13 @@ export function ProductDetailDashboard({
 
       {activeTab === "profile" ? (
         <section className="detail-section">
-          <div className="two-column-grid">
+          <div className="two-column-grid product-profile-grid">
             <div className="info-card">
               <div className="card-heading">
                 <h3>Product Profile</h3>
-                <Link className="text-action" href={`/?module=edit-product-profile&product=${product.id}&profile_section=profile`}>
-                  Edit
-                </Link>
+                <a className="text-action" href={editHref("edit-product-profile", { profile_section: "profile" })}>
+                  Edit Product Profile
+                </a>
               </div>
               <dl className="detail-list">
                 <div>
@@ -376,79 +451,86 @@ export function ProductDetailDashboard({
                 </div>
                 <div>
                   <dt>Product Category</dt>
-                  <dd>{product.category_name ?? "Not set"}</dd>
+                  <dd className="product-profile-category">{productCategoryLabel(product.category_name ?? "Not set")}</dd>
                 </div>
-                <div><dt>Subcategory</dt><dd>{product.subcategory_name ?? "Not set"}</dd></div>
-                <div><dt>Product Type</dt><dd>{product.type_name ?? "Not set"}</dd></div>
+                <div><dt>Subcategory</dt><dd>{productCategoryLabel(product.subcategory_name ?? "Not set")}</dd></div>
+                <div><dt>Product Type</dt><dd>{productCategoryLabel(product.type_name ?? "Not set")}</dd></div>
                 <div>
                   <dt>Main Materials</dt>
                   <dd>{product.materials.length ? product.materials.join(", ") : "Not set"}</dd>
                 </div>
-                <div>
-                  <dt>Eligibility</dt>
-                  <dd>{label(product.customer_eligibility_tag)}</dd>
-                </div>
-                <div>
-                  <dt>Primary Showroom Count</dt>
-                  <dd>{product.counts_toward_primary_showroom_default === false ? "Excluded" : "Included"}</dd>
-                </div>
+                {!marketingMaterials ? (
+                  <>
+                    <div><dt>Fixture Net Weight</dt><dd>{fixtureNetWeight}</dd></div>
+                    <div>
+                      <dt>Eligibility</dt>
+                      <dd>{label(product.customer_eligibility_tag)}</dd>
+                    </div>
+                    <div>
+                      <dt>Count Toward Primary Showroom</dt>
+                      <dd>{product.counts_toward_primary_showroom_default === false ? "Excluded" : "Included"}</dd>
+                    </div>
+                  </>
+                ) : null}
               </dl>
             </div>
-            <div className="info-card">
-              <div className="card-heading">
-                <h3>Pricing / Finish</h3>
-                <Link className="text-action" href={`/?module=edit-product-pricing-finishes&product=${product.id}`}>
-                  Edit
-                </Link>
+            <div className="product-profile-secondary">
+              <div className="info-card">
+                <div className="card-heading">
+                  <h3>Pricing / Finish</h3>
+                  <Link className="text-action" href={editHref("edit-product-pricing-finishes")}>
+                    Edit Pricing / Finish
+                  </Link>
+                </div>
+                <dl className="detail-list">
+                  <div>
+                    <dt>DN Base Price</dt>
+                    <dd>{product.default_price === null ? "Not set" : money(product.default_price)}</dd>
+                  </div>
+                  <div>
+                    <dt>IMAP</dt>
+                    <dd>{product.imap_price === null ? "Not set" : money(product.imap_price)}</dd>
+                  </div>
+                  <div>
+                    <dt>MSRP</dt>
+                    <dd>{product.msrp_price === null ? "Not set" : money(product.msrp_price)}</dd>
+                  </div>
+                  <div>
+                    <dt>Non-Stocking Price</dt>
+                    <dd>{product.non_stocking_price === null ? "Not set" : money(product.non_stocking_price)}</dd>
+                  </div>
+                  <div>
+                    <dt>Currency</dt>
+                    <dd>{product.currency}</dd>
+                  </div>
+                  <div>
+                    <dt>IMAP Multiplier</dt>
+                    <dd>{product.imap_multiplier ?? "Not set"}</dd>
+                  </div>
+                  <div>
+                    <dt>MSRP Multiplier</dt>
+                    <dd>{product.msrp_multiplier ?? "Not set"}</dd>
+                  </div>
+                  <div>
+                    <dt>Non-Stocking Multiplier</dt>
+                    <dd>{product.non_stocking_multiplier ?? "Not set"}</dd>
+                  </div>
+                  <div>
+                    <dt>Finishes</dt>
+                    <dd>{product.finishes.length > 0 ? product.finishes.join(", ") : "Not set"}</dd>
+                  </div>
+                </dl>
               </div>
-              <dl className="detail-list">
-                <div>
-                  <dt>DN Base Price</dt>
-                  <dd>{product.default_price === null ? "Not set" : money(product.default_price)}</dd>
+              <div className="info-card">
+                <div className="card-heading">
+                  <h3>Description</h3>
+                  <Link className="text-action" href={`/?module=edit-product-description&product=${product.id}`}>
+                    Edit
+                  </Link>
                 </div>
-                <div>
-                  <dt>IMAP</dt>
-                  <dd>{product.imap_price === null ? "Not set" : money(product.imap_price)}</dd>
-                </div>
-                <div>
-                  <dt>MSRP</dt>
-                  <dd>{product.msrp_price === null ? "Not set" : money(product.msrp_price)}</dd>
-                </div>
-                <div>
-                  <dt>Non-Stocking Price</dt>
-                  <dd>{product.non_stocking_price === null ? "Not set" : money(product.non_stocking_price)}</dd>
-                </div>
-                <div>
-                  <dt>Currency</dt>
-                  <dd>{product.currency}</dd>
-                </div>
-                <div>
-                  <dt>IMAP Multiplier</dt>
-                  <dd>{product.imap_multiplier ?? "Not set"}</dd>
-                </div>
-                <div>
-                  <dt>MSRP Multiplier</dt>
-                  <dd>{product.msrp_multiplier ?? "Not set"}</dd>
-                </div>
-                <div>
-                  <dt>Non-Stocking Multiplier</dt>
-                  <dd>{product.non_stocking_multiplier ?? "Not set"}</dd>
-                </div>
-                <div>
-                  <dt>Finishes</dt>
-                  <dd>{product.finishes.length > 0 ? product.finishes.join(", ") : "Not set"}</dd>
-                </div>
-              </dl>
+                <p className="long-text">{product.description ?? "No product description saved yet."}</p>
+              </div>
             </div>
-          </div>
-          <div className="info-card">
-            <div className="card-heading">
-              <h3>Description</h3>
-              <Link className="text-action" href={`/?module=edit-product-description&product=${product.id}`}>
-                Edit
-              </Link>
-            </div>
-            <p className="long-text">{product.description ?? "No product description saved yet."}</p>
           </div>
         </section>
       ) : null}
@@ -459,8 +541,8 @@ export function ProductDetailDashboard({
             <div className="info-card">
               <div className="card-heading">
                 <h3>Dimensions and Weight</h3>
-                <a className="text-action" href={`/?module=edit-product-specs&product=${product.id}&spec_section=dimensions`}>
-                  Edit
+                <a className="text-action" href={editHref("edit-product-specs", { spec_section: "dimensions" })}>
+                  Edit Dimensions and Weight
                 </a>
               </div>
               <dl className="detail-list">
@@ -482,7 +564,7 @@ export function ProductDetailDashboard({
                 )) : null}
                 {specRows([
                   { label: "Shade Dimension", names: ["shade dimension", "shade dimensions", "shade size"] },
-                  { label: "Net Weight", names: ["net weight", "product net weight"] },
+                  { label: "Net Weight", names: PRODUCT_NET_WEIGHT_SPEC_NAMES },
                 ]).map((row) => (
                   <div key={row.label}>
                     <dt>{row.label}</dt>
@@ -494,8 +576,8 @@ export function ProductDetailDashboard({
             <div className="info-card">
               <div className="card-heading">
                 <h3>Electrical / Bulbs</h3>
-                <a className="text-action" href={`/?module=edit-product-specs&product=${product.id}&spec_section=electrical`}>
-                  Edit
+                <a className="text-action" href={editHref("edit-product-specs", { spec_section: "electrical" })}>
+                  Edit Electrical / Bulbs
                 </a>
               </div>
               <dl className="detail-list">
@@ -525,8 +607,8 @@ export function ProductDetailDashboard({
             <div className="info-card">
               <div className="card-heading">
                 <h3>Hanging / Suspension</h3>
-                <a className="text-action" href={`/?module=edit-product-specs&product=${product.id}&spec_section=hanging`}>
-                  Edit
+                <a className="text-action" href={editHref("edit-product-specs", { spec_section: "hanging" })}>
+                  Edit Hanging / Suspension
                 </a>
               </div>
               <dl className="detail-list">
@@ -579,8 +661,8 @@ export function ProductDetailDashboard({
             <div className="info-card">
               <div className="card-heading">
                 <h3>Integrated LED</h3>
-                <a className="text-action" href={`/?module=edit-product-specs&product=${product.id}&spec_section=led`}>
-                  Edit
+                <a className="text-action" href={editHref("edit-product-specs", { spec_section: "led" })}>
+                  Edit Integrated LED
                 </a>
               </div>
               <dl className="detail-list">
@@ -603,8 +685,8 @@ export function ProductDetailDashboard({
           <div className="info-card">
             <div className="card-heading">
               <h3>Safety / Identifiers</h3>
-              <a className="text-action" href={`/?module=edit-product-specs&product=${product.id}&spec_section=safety`}>
-                Edit
+              <a className="text-action" href={editHref("edit-product-specs", { spec_section: "safety" })}>
+                Edit Safety / Identifiers
               </a>
             </div>
             <dl className="detail-list">
@@ -682,28 +764,58 @@ export function ProductDetailDashboard({
       ) : null}
 
       {activeTab === "documents" ? (
-        <ProductDocumentsContent documents={product.documents} productId={product.id} uploadAction={uploadDocumentAction} />
+        <ProductDocumentsContent documents={product.documents} productId={product.id} productSku={product.sku} specSheet={specSheet} uploadAction={uploadDocumentAction} />
       ) : null}
 
-      {activeTab === "vendors" ? <ProductVendorRows productId={product.id} vendors={product.vendors} /> : null}
+      {activeTab === "vendors" ? <ProductVendorRows key={product.id} listState={listState} productId={product.id} vendors={product.vendors} /> : null}
 
       {activeTab === "inventory" ? (
         <section className="detail-section">
+          <div className="list-header-panel list-header-panel--compact">
+            <h3 className="product-stock-view-heading">Inventory / Locations</h3>
+            <div className="list-actions inventory-review-actions">
+              <Link className="primary-action" href={editHref("edit-product-inventory", inventorySetupOptions)}>Edit Inventory / Locations</Link>
+              <Link className="secondary-action secondary-action--light" href={editHref("edit-product-inventory", { ...inventorySetupOptions, inventory_action: "move" })}>Move Stock</Link>
+            </div>
+          </div>
+          {savedInventory ? <div className="form-notice" role="status">
+            {locationCount
+              ? `Inventory saved. ${formatQuantity(savedQuantity)} ${product.no_box_needed ? (savedQuantity === 1 ? "unit" : "units") : (savedQuantity === 1 ? "complete set" : "complete sets")} across ${formatQuantity(locationCount)} ${locationCount === 1 ? "location" : "locations"}.`
+              : "Inventory saved. No physical balances are on hand."}
+          </div> : null}
+          {inventorySetupFlow ? <ProductSetupGuide currentStep="inventory" productId={product.id} returnContext={inventoryContext} /> : null}
+          <section aria-labelledby="saved-inventory-reconciliation" className="info-card">
+            <h3 id="saved-inventory-reconciliation">Saved inventory reconciliation</h3>
+            <dl className="inventory-total-summary inventory-total-summary--counted">
+              {product.no_box_needed ? <div><dt>Physical units</dt><dd>{formatQuantity(product.on_hand_quantity)}</dd></div> : <>
+                <div><dt>Physical boxes</dt><dd>{formatQuantity(physicalOnHand)}</dd></div>
+                <div><dt>Complete SKU sets</dt><dd>{formatQuantity(savedSets)}</dd></div>
+              </>}
+              <div><dt>{product.no_box_needed ? "Reserved units" : "Reserved complete sets"}</dt><dd>{formatQuantity(product.order_reserved_quantity)}</dd></div>
+              <div><dt>{product.no_box_needed ? "Available units" : "Available complete sets"}</dt><dd>{formatQuantity(product.order_reserved_quantity === null ? null : product.sellable_quantity)}</dd></div>
+            </dl>
+            {countsSets ? <p className="inventory-summary-note">A complete set needs every required box type in the same warehouse.</p> : null}
+            {countedWarehouses.length ? <ul className="inventory-review-warehouse-counts">
+              {countedWarehouses.map((warehouse) => (
+                <li key={warehouse.warehouseId}>
+                  <strong>{warehouse.warehouseName}{warehouse.warehouseInactive ? " (inactive)" : ""}</strong>
+                  {" · "}{formatQuantity(warehouse.completeSets)} {warehouse.completeSets === 1 ? "complete set" : "complete sets"}
+                  {" · "}{warehouse.requiredBoxes.map((box) => `${box.label}: ${formatQuantity(box.total)}`).join(" · ")}
+                </li>
+              ))}
+            </ul> : null}
+          </section>
           {unassignedBalances.length > 0 ? (
             <div className="inventory-unassigned-warning" role="status">
-              <strong>Location Unassigned:</strong> {unassignedBalances.map((balance) => `${balance.box_sequence ? `Box ${balance.box_sequence}: ` : ""}${numberFormatter.format(balance.quantity_on_hand)}`).join(", ")} units have no assigned physical location. {unassignedBalances.some((balance) => balance.inventory_condition === "regular") ? "Regular units are available for sales and allocations." : "These units are on hold."}
+              <strong>Location Unassigned:</strong> {unassignedBalances.map((balance) => `${balance.box_sequence ? `Box ${balance.box_sequence}: ` : ""}${numberFormatter.format(balance.quantity_on_hand)} (${label(balance.inventory_condition)})`).join(", ")}.
             </div>
           ) : null}
           <section className="list-header-panel list-header-panel--compact">
             <span>{numberFormatter.format(inventoryBalances.length)} inventory balances</span>
-            <div className="list-actions">
-              <Link className="text-action" href={`/?module=edit-product-inventory&product=${product.id}`}>
-                Edit Inventory
-              </Link>
-            </div>
           </section>
+          {countsSets ? <p className="inventory-summary-note">Location rows show individual boxes. The stock summary uses complete SKU sets across the required boxes.</p> : null}
           <div className="table-wrap">
-            <table>
+            <table aria-label="Saved inventory locations">
               <thead>
                 <tr>
                   <th>Box</th>
@@ -713,8 +825,8 @@ export function ProductDetailDashboard({
                   <th>Section</th>
                   <th>Condition</th>
                   <th>On Hand</th>
-                  <th>Allocated</th>
-                  <th>Available</th>
+                  <th>{product.order_reserved_quantity === null ? "Allocated" : "Legacy hold"}</th>
+                  <th>{product.order_reserved_quantity === null ? "Available" : "Pickable balance after legacy hold"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -729,14 +841,14 @@ export function ProductDetailDashboard({
                       key={balance.id}
                     >
                       <td>
-                        {balance.box_sequence
+                        {product.no_box_needed ? "Units" : balance.box_sequence
                           ? `Box ${balance.box_sequence}${balance.box_label ? ` / ${balance.box_label}` : ""}`
                           : "Unassigned to box"}
                       </td>
                       <td>{balance.warehouse_name}</td>
                       <td>{balance.zone_code ?? "Not assigned"}</td>
                       <td>{balance.aisle_code ?? "Not assigned"}</td>
-                      <td>{isUnassignedInventoryBalance(balance) ? "Location Unassigned" : balance.location_code}</td>
+                      <td>{isUnassignedInventoryBalance(balance) ? "Location Unassigned" : [balance.location_code, balance.warehouse_location_name !== balance.location_code ? balance.warehouse_location_name : null].filter(Boolean).join(" · ")}</td>
                       <td>{label(balance.inventory_condition)}</td>
                       <td>{numberFormatter.format(balance.quantity_on_hand)}</td>
                       <td>{numberFormatter.format(balance.quantity_allocated)}</td>
@@ -747,14 +859,20 @@ export function ProductDetailDashboard({
               </tbody>
             </table>
           </div>
+          {product.warehouse_reservations ? <WarehouseStockAvailability stock={product.warehouse_reservations} orders={product.reservation_orders} /> : null}
+          {inventorySetupFlow ? <div className="form-actions product-step-actions">
+            <Link className="primary-action" href={editHref("edit-product-parts", { setup: "product", setup_completed: "inventory", part_action: "add" })}>Continue to Parts</Link>
+          </div> : null}
         </section>
       ) : null}
 
       {activeTab === "demolished" ? (
         <section className="detail-section">
           <section className="list-header-panel list-header-panel--compact">
-            <span>{numberFormatter.format(demolishedBalances.length)} demolished balances</span>
+            <h3 className="product-stock-view-heading">Damaged / Unsellable</h3>
+            <span>{numberFormatter.format(demolishedBalances.length)} {demolishedBalances.length === 1 ? "balance" : "balances"}</span>
           </section>
+          <p className="inventory-summary-note">Includes stock marked Demolished / Trash or stored in the demolished stock zone.</p>
           <div className="table-wrap">
             <table>
               <thead>
@@ -765,12 +883,12 @@ export function ProductDetailDashboard({
                   <th>Aisle</th>
                   <th>Section</th>
                   <th>Condition</th>
-                  <th>Disposed</th>
+                  <th>Quantity</th>
                 </tr>
               </thead>
               <tbody>
                 {demolishedBalances.length === 0 ? (
-                  <tr><td colSpan={7}>No demolished items found.</td></tr>
+                  <tr><td colSpan={7}>No damaged or unsellable stock in this view.</td></tr>
                 ) : demolishedBalances.map((balance) => (
                   <tr className="product-inventory-row--demolished" key={balance.id}>
                     <td>{balance.box_sequence
@@ -792,7 +910,7 @@ export function ProductDetailDashboard({
 
       {activeTab === "parts" ? (
         <section className="detail-section">
-          <ProductDetailPartsTable parts={product.parts} productId={product.id} />
+          <ProductDetailPartsTable listState={listState} parts={product.parts} productId={product.id} />
           {product.usedInParents.length > 0 ? (
             <div className="info-card">
               <div className="card-heading">
@@ -823,7 +941,7 @@ export function ProductDetailDashboard({
                         </td>
                         <td>{part.parent_name}</td>
                         <td>{part.part_name ?? part.component_name}</td>
-                        <td>{part.product_type_name ?? "Not classified"}</td>
+                        <td>{productCategoryLabel(part.product_type_name ?? "Not classified")}</td>
                         <td>{part.is_required ? "Yes" : "No"}</td>
                         <td>{part.notes ?? "Not set"}</td>
                       </tr>
@@ -837,17 +955,24 @@ export function ProductDetailDashboard({
       ) : null}
 
       {activeTab === "channel" ? (
-        <section className="detail-section">
+        <section className="detail-section product-channel-detail">
           <div className="section-title section-title--plain"><strong>Channel Data</strong></div>
           {!product.channelDataAvailable ? <div className="form-alert">Channel Data is not available yet. Run the product channel data migration first.</div> : null}
           <div className="two-column-grid">
             {[
               { key: "catalog", title: "Catalog & Search", rows: [["Base Item Number", product.channelData?.base_item_number], ["Short Description", product.channelData?.short_description], ["Keywords", product.channelData?.keywords], ["Compatible Items", product.channelData?.compatible_items]] },
-              { key: "media", title: "Media & Documents", rows: [["Stocking Images", channelImages.stock], ["Detail Images", channelImages.detail], ["Lifestyle Images", channelImages.lifestyle], ["Spec Sheet Name", latestSpecSheetName(product.documents)], ["Spec Sheet URL", product.channelData?.spec_sheet_url], ["Marketing Video URL", product.channelData?.marketing_video_url], ["Customer Service Video URL", product.channelData?.customer_service_video_url]] },
+              { key: "media", title: "Media & Documents", rows: [
+                ["Stocking Images", <ChannelFileNames files={channelImages.stock} />],
+                ["Detail Images", <ChannelFileNames files={channelImages.detail} />],
+                ["Lifestyle Images", <ChannelFileNames files={channelImages.lifestyle} />],
+                ["Spec Sheet", specSheet ? <a className="table-link" href={specSheet.href} rel="noreferrer" target="_blank">{specSheet.name}</a> : null],
+                ["Marketing Video URL", <ChannelMediaLink label="Open marketing video" value={product.channelData?.marketing_video_url} />],
+                ["Customer Service Video URL", <ChannelMediaLink label="Open customer service video" value={product.channelData?.customer_service_video_url} />],
+              ] },
               { key: "shipping", title: "Shipping & Compliance", rows: [["Shipping Method", product.channelData?.shipping_method], ["Country of Origin", product.channelData?.country_of_origin], ["Warranty", product.channelData?.warranty], ["Prop 65", product.channelData?.prop_65]] },
               { key: "fixture", title: "Fixture Details", rows: [["Finish", finishSummary.name], ["Finish Category", finishSummary.category], ["Finish Subcategory", finishSummary.subcategory], ["Surface Process", finishSummary.surfaceProcess], ["Finish Description", finishSummary.description], ["Outdoor", product.channelData?.outdoor], ["Downrod Included", product.hangingConfig?.mounting_type === "Rod Hung" ? product.hangingConfig.downrod_included ?? true : null], ["Glass Description", product.channelData?.glass_description], ["Shade Size / Materials", product.channelData?.shade_description], ["Backplate Dimension", product.channelData?.backplate_dimension], ["Min Height (in)", product.channelData?.min_height_in], ["Max Height (in)", product.channelData?.max_height_in]] },
               { key: "placement", title: "Interior Placement Guide", rows: [["Overall Description", product.channelData?.interior_placement_description], ["Interior Styles Pairing", product.channelData?.interior_styles_pairing], ["Best Rooms to Place", product.channelData?.best_rooms_to_place], ["Ideal Ceiling Heights", product.channelData?.ideal_ceiling_heights]] },
-            ].map((group) => <div className={group.key === "placement" ? "info-card interior-placement-guide full-width-field" : "info-card"} key={group.key}><div className="card-heading"><h3>{group.title}</h3>{product.channelDataAvailable ? <Link className="text-action" href={`/?module=edit-product-channel-data&product=${product.id}&channel_section=${group.key}`}>Edit</Link> : null}</div>
+            ].map((group) => <div className={group.key === "placement" ? "info-card interior-placement-guide full-width-field" : "info-card"} key={group.key}><div className="card-heading"><h3>{group.title}</h3>{product.channelDataAvailable ? <Link className="text-action" href={editHref("edit-product-channel-data", { channel_section: group.key })}>Edit {group.title}</Link> : null}</div>
               <dl className="detail-list">{group.rows.map(([name, value]) => <div key={String(name)}><dt>{name}</dt><dd>{value === true ? "Yes" : value === false ? "No" : value ?? "Not set"}</dd></div>)}</dl>
             </div>)}
           </div>
@@ -859,11 +984,12 @@ export function ProductDetailDashboard({
           <div className="info-card">
             <div className="card-heading">
               <h3>Packing Specification</h3>
-              <Link className="text-action" href={`/?module=edit-product-boxes&product=${product.id}&packing_only=1`}>
-                Edit
+              <Link className="text-action" href={editHref("edit-product-boxes", { packing_only: "1" })}>
+                Edit Packing Specification
               </Link>
             </div>
             <dl className="detail-list">
+              {!marketingMaterials ? <div><dt>Fixture Net Weight</dt><dd>{fixtureNetWeight}</dd></div> : null}
               <div><dt>Box Required</dt><dd>{product.no_box_needed ? "No box needed" : "Packing box required"}</dd></div>
               <div><dt>Pieces Per Carton (Pcs/Ctn)</dt><dd>{numberFormatter.format(product.pieces_per_carton)}</dd></div>
               {specRows([
@@ -881,7 +1007,7 @@ export function ProductDetailDashboard({
           <section className="list-header-panel list-header-panel--compact">
             <span>{numberFormatter.format(product.packingBoxes.length)} packing boxes</span>
             <div className="list-actions">
-              <Link className="text-action" href={`/?module=add-product-box&product=${product.id}`}>
+              <Link className="text-action" href={editHref("add-product-box")}>
                 Add Box
               </Link>
             </div>
@@ -893,7 +1019,6 @@ export function ProductDetailDashboard({
                   <th>Box</th>
                   <th>Label</th>
                   <th>Dimensions (W × D × H)</th>
-                  <th>Net Weight</th>
                   <th>Gross Weight</th>
                   <th>Inch Volume</th>
                   <th>CBM</th>
@@ -904,7 +1029,7 @@ export function ProductDetailDashboard({
               <tbody>
                 {product.packingBoxes.length === 0 ? (
                   <tr>
-                    <td colSpan={9}>No packing boxes found.</td>
+                    <td colSpan={8}>No packing boxes found.</td>
                   </tr>
                 ) : (
                   product.packingBoxes.map((box) => (
@@ -912,12 +1037,11 @@ export function ProductDetailDashboard({
                       <td>Box {box.box_sequence}</td>
                       <td>{box.box_label ?? "Not set"}</td>
                       <td>{dimensionLabel(box)}</td>
-                      <td>{box.net_weight === null ? "Not set" : `${numberFormatter.format(box.net_weight)} lb`}</td>
                       <td>{box.gross_weight === null ? "Not set" : `${numberFormatter.format(box.gross_weight)} lb`}</td>
                       <td>{box.inch_volume === null ? "Not set" : numberFormatter.format(box.inch_volume)}</td>
                       <td>{box.cbm === null ? "Not set" : numberFormatter.format(box.cbm)}</td>
                       <td>{box.is_required_for_sale ? "Yes" : "No"}</td>
-                      <td><Link className="text-action" href={`/?module=edit-product-boxes&product=${product.id}&box_id=${box.id}`}>Edit</Link></td>
+                      <td><Link className="text-action" href={editHref("edit-product-boxes", { box_id: box.id })}>Edit Box {box.box_sequence}</Link></td>
                     </tr>
                   ))
                 )}

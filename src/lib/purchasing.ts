@@ -4,54 +4,156 @@ export const DEFAULT_CONTAINER_STATUSES = ["Draft", "Booked", "Loaded", "On Wate
 
 export type PurchaseOrderQaStatus = "not_inspected" | "pass" | "failed";
 
-type InspectionPointResult = { inspection_point_id: string | null; pass_fail_status: string; round_number?: number | null };
+type InspectionPointResult = {
+  inspection_point_id: string | null;
+  pass_fail_status: string;
+  round_number?: number | null;
+  corrective_action?: string | null;
+  responsible_person?: string | null;
+  not_applicable_reason?: string | null;
+};
 
-export function latestCompletedPointResults<T extends InspectionPointResult>(results: T[]): Map<string, T> {
-  const latest = new Map<string, T>();
-  for (const result of results) {
-    if (!result.inspection_point_id || (result.pass_fail_status !== "pass" && result.pass_fail_status !== "fail")) continue;
-    const previous = latest.get(result.inspection_point_id);
-    if (!previous || (result.round_number ?? 1) > (previous.round_number ?? 1)) latest.set(result.inspection_point_id, result);
-  }
-  return latest;
+export function hasInspectionCorrection(round: InspectionPointResult | undefined) {
+  return Boolean(round?.corrective_action?.trim() && round?.responsible_person?.trim());
 }
 
-export function inspectionAreaSummary(
-  pointIds: string[],
-  results: InspectionPointResult[],
-) {
-  const latest = latestCompletedPointResults(results);
-  const statuses = pointIds.map((pointId) => latest.get(pointId)?.pass_fail_status);
-  const passed = statuses.filter((status) => status === "pass").length;
-  const failed = statuses.filter((status) => status === "fail").length;
+export function inspectionPointIssue<T extends InspectionPointResult>(rounds: T[]) {
+  const sorted = [...rounds].sort((a, b) => (a.round_number ?? 1) - (b.round_number ?? 1));
+  const firstFailure = sorted.find((round) => round.pass_fail_status === "fail");
+  if (!firstFailure) return null;
+  const latestFailure = sorted.filter((round) => round.pass_fail_status === "fail").at(-1)!;
+  const latestRound = sorted.at(-1);
+  const retest = latestRound !== latestFailure ? latestRound : undefined;
+  const passed = retest?.pass_fail_status === "pass";
+  const correctionRecorded = hasInspectionCorrection(retest);
+  const resolved = passed && correctionRecorded;
+  const status = resolved ? "Resolved" : correctionRecorded ? "Retest pending" : "Failed — awaiting correction";
+  return { firstFailure, latestFailure, retest, passed, correctionRecorded, resolved, status };
+}
+
+export function effectivePointStatuses(results: InspectionPointResult[]) {
+  const byPoint = new Map<string, InspectionPointResult[]>();
+  for (const result of results) {
+    if (!result.inspection_point_id) continue;
+    const rounds = byPoint.get(result.inspection_point_id) ?? [];
+    rounds.push(result);
+    byPoint.set(result.inspection_point_id, rounds);
+  }
+  return new Map([...byPoint].map(([id, rounds]) => {
+    const issue = inspectionPointIssue(rounds);
+    return [id, issue ? issue.resolved ? "pass" : "fail"
+      : rounds.some((round) => round.pass_fail_status === "pass") ? "pass"
+        : rounds.some((round) => round.pass_fail_status === "not_applicable" && round.not_applicable_reason?.trim()) ? "not_applicable" : "na"];
+  }));
+}
+
+export function inspectionApplicabilityUnconfirmed(plan: InspectionPlan | undefined, pointId: string, effectiveStatus?: string) {
+  return plan?.[pointId]?.status === "unconfirmed" && effectiveStatus !== "not_applicable";
+}
+
+function inspectionAreaPointStatuses(pointIds: string[], effective: ReturnType<typeof effectivePointStatuses>, plan?: InspectionPlan) {
+  return pointIds.flatMap((id) => {
+    const status = effective.get(id);
+    const applicable = status === "fail" || !plan || plan[id]?.status === "required";
+    return applicable && status !== "not_applicable" ? [{ id, status }] : [];
+  });
+}
+
+function summarizeInspectionArea(points: ReturnType<typeof inspectionAreaPointStatuses>) {
+  const passed = points.filter(({ status }) => status === "pass").length;
+  const failed = points.filter(({ status }) => status === "fail").length;
   const inspected = passed + failed;
-  const overall = failed ? "Failed" : pointIds.length > 0 && inspected === pointIds.length ? "Pass" : "Pending";
-  return { total: pointIds.length, inspected, passed, failed, overall };
+  const total = points.length;
+  const overall = failed ? "Failed" : total > 0 && inspected === total ? "Pass" : "Pending";
+  return { total, inspected, pending: total - inspected, passed, failed, overall };
+}
+
+export function inspectionAreaSummary(pointIds: string[], results: InspectionPointResult[], plan?: InspectionPlan) {
+  return summarizeInspectionArea(inspectionAreaPointStatuses(pointIds, effectivePointStatuses(results), plan));
+}
+
+export function inspectionAreaRecordingProgress(pointIds: string[], results: InspectionPointResult[], plan?: InspectionPlan) {
+  const effective = effectivePointStatuses(results);
+  const points = inspectionAreaPointStatuses(pointIds, effective, plan);
+  const summary = summarizeInspectionArea(points);
+  const initialResults = new Set(results.filter((round) => (round.round_number ?? 1) === 1 &&
+    (round.pass_fail_status === "pass" || round.pass_fail_status === "fail")).map((round) => round.inspection_point_id));
+  const failureHistory = new Set(results.filter((round) => round.pass_fail_status === "fail").map((round) => round.inspection_point_id));
+  const initialRecorded = points.filter(({ id }) => initialResults.has(id)).length;
+  const unconfirmedCount = pointIds.filter((id) => inspectionApplicabilityUnconfirmed(plan, id, effective.get(id))).length;
+  const status = summary.failed ? "Action needed" : unconfirmedCount ? "Applicability unconfirmed" :
+    summary.total === 0 ? "Not applicable" : summary.overall === "Pass" && initialRecorded === summary.total ? "Passed" :
+      initialRecorded ? "In progress" : "Pending";
+  return {
+    summary,
+    initialRecorded,
+    status,
+    unconfirmedCount,
+    retestsPassed: points.filter(({ id, status }) => status === "pass" && failureHistory.has(id)).length,
+    needsCorrectionDetails: points.filter(({ id, status }) => status === "fail" &&
+      inspectionPointIssue(results.filter((round) => round.inspection_point_id === id))?.passed).length,
+  };
+}
+
+export function inspectionProductSummary(areas: ReturnType<typeof inspectionAreaSummary>[], sampledQuantity: number | null) {
+  const counts = areas.reduce((sum, area) => ({
+    total: sum.total + area.total,
+    inspected: sum.inspected + area.inspected,
+    pending: sum.pending + area.pending,
+    passed: sum.passed + area.passed,
+    failed: sum.failed + area.failed,
+  }), { total: 0, inspected: 0, pending: 0, passed: 0, failed: 0 });
+  const overall = counts.failed > 0 ? "Failed" : counts.total > 0 && counts.pending === 0 ? "Pass" : "Pending";
+  const incomplete = sampledQuantity === null || counts.total === 0 || counts.pending > 0;
+  return { ...counts, overall, incomplete };
+}
+
+export function inspectionProductResultLabel(
+  summary: Pick<ReturnType<typeof inspectionProductSummary>, "overall">,
+  readiness: { blocked: boolean; unresolved: readonly string[] },
+  finalized: boolean,
+) {
+  if (summary.overall === "Failed" || readiness.unresolved.length) return "Failed · Inspection incomplete";
+  if (summary.overall !== "Pass" || readiness.blocked) return "Inspection incomplete";
+  return finalized ? "QA Pass" : "Checklist passed · Ready to finalize";
 }
 
 export function purchaseOrderLineQaStatuses(
   lineIds: string[],
   pointIds: string[],
   results: (InspectionPointResult & { vendor_purchase_order_line_id: string | null })[],
+  plans?: Record<string, InspectionPlan>,
 ): Map<string, PurchaseOrderQaStatus> {
-  const requiredPoints = new Set(pointIds);
-  const resultsByLine = new Map<string, Map<string, InspectionPointResult>>();
+  const resultsByLine = new Map<string, InspectionPointResult[]>();
   for (const result of results) {
-    if (!result.vendor_purchase_order_line_id || !result.inspection_point_id || !requiredPoints.has(result.inspection_point_id) || (result.pass_fail_status !== "pass" && result.pass_fail_status !== "fail")) continue;
-    const lineResults = resultsByLine.get(result.vendor_purchase_order_line_id) ?? new Map<string, InspectionPointResult>();
-    const previous = lineResults.get(result.inspection_point_id);
-    if (!previous || (result.round_number ?? 1) > (previous.round_number ?? 1)) lineResults.set(result.inspection_point_id, result);
+    if (!result.vendor_purchase_order_line_id) continue;
+    const lineResults = resultsByLine.get(result.vendor_purchase_order_line_id) ?? [];
+    lineResults.push(result);
     resultsByLine.set(result.vendor_purchase_order_line_id, lineResults);
   }
   return new Map(lineIds.map((lineId) => {
-    const lineResults = resultsByLine.get(lineId);
-    const status: PurchaseOrderQaStatus = [...requiredPoints].some((pointId) => lineResults?.get(pointId)?.pass_fail_status === "fail")
+    const lineResults = effectivePointStatuses(resultsByLine.get(lineId) ?? []);
+    const plan = plans?.[lineId];
+    const requirementsMet = pointIds.length > 0 && pointIds.every((pointId) => {
+      const result = lineResults.get(pointId);
+      if (result === "not_applicable") return true;
+      const requirement = plan?.[pointId]?.status;
+      return plan && (!requirement || requirement === "excluded") ? true : requirement !== "unconfirmed" && result === "pass";
+    });
+    const status: PurchaseOrderQaStatus = [...lineResults.values()].includes("fail")
       ? "failed"
-      : requiredPoints.size > 0 && [...requiredPoints].every((pointId) => lineResults?.get(pointId)?.pass_fail_status === "pass")
+      : requirementsMet
         ? "pass"
         : "not_inspected";
     return [lineId, status];
   }));
+}
+
+export function factoryInspectionStatus(statuses: Iterable<PurchaseOrderQaStatus>, results: InspectionPointResult[]) {
+  const lines = [...statuses];
+  if (lines.includes("failed")) return "failed";
+  if (lines.length > 0 && lines.every((status) => status === "pass")) return "passed";
+  return results.some((result) => ["pass", "fail", "not_applicable"].includes(result.pass_fail_status)) ? "partial" : "draft";
 }
 
 export type ContainerStatusOption = { code: string; label: string };
@@ -88,3 +190,4 @@ export function availableContainerStatusOptions(options: ContainerStatusOption[]
 export function expectedImportTariff(subtotal: number, tariffRatePercent = DEFAULT_IMPORT_TARIFF_RATE_PERCENT) {
   return Math.round(subtotal * (tariffRatePercent / 100) * 100) / 100;
 }
+import type { InspectionPlan } from "./inspection-requirements";

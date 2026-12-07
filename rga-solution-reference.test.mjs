@@ -7,18 +7,18 @@ const detailSource = readFileSync(
   "utf8",
 );
 
-test("RGA detail shows linked solution references", () => {
+test("RGA Details shows linked resolution records and the stored item status", () => {
+  const resolution = readFileSync(new URL("./src/components/rga/rga-resolution-details.tsx", import.meta.url), "utf8");
   assert.match(detailSource, /export async function RgaDetailPage/);
-  assert.match(detailSource, /Solution Record/);
-  assert.match(detailSource, /\.from\("rga_replacement_order"\)/);
-  assert.match(detailSource, /\.from\("sales_order"\)/);
-  assert.match(detailSource, /\.from\("credit_memo"\)/);
-  assert.match(detailSource, /Replacement Order/);
-  assert.match(detailSource, /Credit Memo/);
+  assert.match(detailSource, /title="RGA Details"/);
+  assert.match(detailSource, /<h3>Resolution<\/h3>/);
+  assert.match(detailSource, /value=\{line\.status\}/);
+  assert.match(resolution, /\.from\("rga_replacement_order"\)/);
+  assert.match(resolution, /\.from\("credit_memo"\)/);
+  assert.match(resolution, /Replacement Order/);
   assert.match(
-    detailSource,
-    /href=\{`\/\?customer=\$\{rga\.customer_account_id\}&tab=credit-memo`\}/,
+    resolution,
+    /withOrderNavigation\("\/\?module=credit-memo-document", \{ credit_memo: memo\.id, \.\.\.context \}\)/,
   );
-  assert.match(detailSource, /\{creditMemo\.credit_memo_number\}/);
-  assert.match(detailSource, /Not created yet/);
+  assert.match(resolution, /\{memo\.credit_memo_number\}/);
 });

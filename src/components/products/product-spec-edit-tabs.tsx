@@ -1,138 +1,97 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useId, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { productEditHref, type ProductEditReturn } from "@/lib/product-navigation";
+import type { ProductSpecStatus } from "@/lib/product-spec-status";
+import type { ProductSpecSectionKey } from "@/lib/product-spec-workflow";
 
-type SpecTab = { key: string; label: string };
-type SavedControl = { name: string; occurrence: number; value: string; checked?: boolean };
-
-const PENDING_SAVE_KEY = "product-spec-pending-save";
-
-function draftKey(productId: string, section: string) {
-  return `product-spec-draft:${productId}:${section}`;
-}
-
-function editableControls(form: HTMLFormElement) {
-  return Array.from(form.elements).filter(
-    (element): element is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement =>
-      (element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement) &&
-      Boolean(element.name) &&
-      !(element instanceof HTMLInputElement && ["hidden", "submit", "button"].includes(element.type)),
-  );
-}
-
-function rememberDraft(form: HTMLFormElement, key: string) {
-  const occurrences = new Map<string, number>();
-  const controls: SavedControl[] = editableControls(form).map((element) => {
-    const occurrence = occurrences.get(element.name) ?? 0;
-    occurrences.set(element.name, occurrence + 1);
-    return {
-      name: element.name,
-      occurrence,
-      value: element.value,
-      ...(element instanceof HTMLInputElement && ["checkbox", "radio"].includes(element.type)
-        ? { checked: element.checked }
-        : {}),
-    };
-  });
-  window.sessionStorage.setItem(key, JSON.stringify(controls));
-}
-
-function restoreDraft(form: HTMLFormElement, key: string) {
-  const saved = window.sessionStorage.getItem(key);
-  if (!saved) return;
-  let controls: SavedControl[];
-  try {
-    controls = JSON.parse(saved) as SavedControl[];
-    if (!Array.isArray(controls)) return;
-  } catch {
-    return;
-  }
-  const byName = new Map<string, Array<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>>();
-  for (const element of editableControls(form)) {
-    byName.set(element.name, [...(byName.get(element.name) ?? []), element]);
-  }
-  for (const control of controls) {
-    const element = byName.get(control.name)?.[control.occurrence];
-    if (!element) continue;
-    if (element instanceof HTMLInputElement && control.checked !== undefined) {
-      element.checked = control.checked;
-    } else {
-      element.value = control.value;
-    }
-    element.dispatchEvent(new Event("input", { bubbles: true }));
-    element.dispatchEvent(new Event("change", { bubbles: true }));
-  }
-}
-
-export function ProductSpecEditTabs({
-  tabs,
-  currentSection,
-  productId,
-  setupFlow,
-}: {
-  tabs: SpecTab[];
-  currentSection: string;
+type SpecTab = { key: ProductSpecSectionKey; label: string; optional?: boolean };
+type SpecNavigationContext = {
+  currentSection: ProductSpecSectionKey;
   productId: string;
+  returnContext: ProductEditReturn;
   setupFlow: boolean;
-}) {
+};
+
+function formValues(form: HTMLFormElement) {
+  return JSON.stringify([...new FormData(form)].filter(([name]) => !name.startsWith("$ACTION_")));
+}
+
+function useSpecSectionNavigation({ currentSection, productId, returnContext, setupFlow }: SpecNavigationContext) {
   const router = useRouter();
-  const key = draftKey(productId, currentSection);
+  const baseline = useRef<string | null>(null);
 
   useEffect(() => {
-    const form = document.getElementById("product-spec-edit-form") as HTMLFormElement | null;
-    if (!form) return;
-    const pending = window.sessionStorage.getItem(PENDING_SAVE_KEY);
-    if (pending) {
-      try {
-        const saved = JSON.parse(pending) as { key: string; productId: string };
-        if (saved.productId === productId) {
-          if (!new URLSearchParams(window.location.search).has("error")) {
-            window.sessionStorage.removeItem(saved.key);
-          }
-          window.sessionStorage.removeItem(PENDING_SAVE_KEY);
-        }
-      } catch {
-        window.sessionStorage.removeItem(PENDING_SAVE_KEY);
+    const form = document.querySelector<HTMLFormElement>("#product-spec-edit-form");
+    baseline.current = form ? formValues(form) : null;
+  }, [productId, currentSection]);
+
+  return (target: ProductSpecSectionKey, form: HTMLFormElement | null, skip = false) => {
+    if (target === currentSection || form?.querySelector('button[aria-busy="true"]')) return;
+    const dirty = form && (baseline.current !== formValues(form) || Array.from(form.elements).some((field) => field instanceof HTMLInputElement && field.validity.badInput));
+    const switchSubmitter = form?.querySelector<HTMLButtonElement>("[name=spec_next_section]");
+    if (dirty && !skip && switchSubmitter && form.checkValidity()) {
+      if (window.confirm("Save changes to this section and switch sections?")) {
+        switchSubmitter.value = target;
+        form.requestSubmit(switchSubmitter);
       }
+      return;
     }
-    restoreDraft(form, key);
-    const remember = () => rememberDraft(form, key);
-    const onSubmit = () => {
-      remember();
-      window.sessionStorage.setItem(PENDING_SAVE_KEY, JSON.stringify({ key, productId }));
-    };
-    form.addEventListener("input", remember);
-    form.addEventListener("change", remember);
-    form.addEventListener("submit", onSubmit);
-    return () => {
-      form.removeEventListener("input", remember);
-      form.removeEventListener("change", remember);
-      form.removeEventListener("submit", onSubmit);
-    };
-  }, [key, productId]);
+    if (dirty && !window.confirm(skip ? "Skip this section and discard unsaved changes?" : "Leave this section and discard unsaved changes?")) return;
+    router.push(productEditHref("edit-product-specs", productId, returnContext, {
+      spec_section: target,
+      ...(setupFlow ? { setup: "product" } : {}),
+    }));
+  };
+}
+
+export function ProductSpecEditTabs({ tabs, statuses, ...context }: SpecNavigationContext & {
+  tabs: readonly SpecTab[];
+  statuses: Record<ProductSpecSectionKey, ProductSpecStatus>;
+}) {
+  const statusId = useId();
+  const navigate = useSpecSectionNavigation(context);
 
   return (
-    <nav className="tab-nav spec-edit-tabs" aria-label="Spec edit sections">
+    <nav className="tab-nav spec-edit-tabs product-spec-progress-tabs" aria-label="Spec edit sections">
       {tabs.map((tab) => (
         <button
-          aria-current={currentSection === tab.key ? "page" : undefined}
+          aria-current={context.currentSection === tab.key ? "page" : undefined}
+          aria-label={tab.label}
+          aria-describedby={`${statusId}-${tab.key}`}
           form="product-spec-edit-form"
           key={tab.key}
-          name="spec_next_section"
-          onClick={(event) => {
-            const form = document.getElementById("product-spec-edit-form") as HTMLFormElement | null;
-            if (!form || form.checkValidity()) return;
-            event.preventDefault();
-            rememberDraft(form, key);
-            router.push(`/?module=edit-product-specs&product=${encodeURIComponent(productId)}&spec_section=${tab.key}${setupFlow ? "&setup=product" : ""}`);
-          }}
-          type="submit"
-          value={tab.key}
+          onClick={(event) => navigate(tab.key, event.currentTarget.form)}
+          type="button"
         >
-          {tab.label}
+          <span>{tab.label}</span>
+          <small className="product-spec-tab-status" data-status={statuses[tab.key]} id={`${statusId}-${tab.key}`}>
+            {statuses[tab.key]}{tab.optional ? " · Optional" : null}
+            {context.currentSection === tab.key ? " · Current" : null}
+          </small>
         </button>
       ))}
     </nav>
+  );
+}
+
+export function ProductSpecSectionActions({ previous, skipTo, ...context }: SpecNavigationContext & {
+  previous?: SpecTab;
+  skipTo?: SpecTab;
+}) {
+  const navigate = useSpecSectionNavigation(context);
+
+  return (
+    <>
+      {previous ? (
+        <button aria-label={`Previous: ${previous.label}`} className="secondary-action secondary-action--light"
+          onClick={(event) => navigate(previous.key, event.currentTarget.form)} type="button">Previous</button>
+      ) : null}
+      {skipTo ? (
+        <button className="secondary-action secondary-action--light"
+          onClick={(event) => navigate(skipTo.key, event.currentTarget.form, true)} type="button">Skip to {skipTo.label}</button>
+      ) : null}
+    </>
   );
 }

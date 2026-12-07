@@ -38,7 +38,7 @@ export function ProductDataAuditReport({ tab, field, searched, result, error }: 
     </form>
     {error ? <p className="form-alert" role="alert">{error}</p> : null}
     {result ? <>
-      <p className="product-data-audit-summary"><strong>{result.products.length}</strong> of {result.totalScanned} products {selectedTab.id === "location" && field === "unassigned" ? "have" : "are missing"} <strong>{result.fieldLabel}</strong>.</p>
+      <p className="product-data-audit-summary"><strong>{result.products.length}</strong> of {result.totalScanned} non-deleted products {selectedTab.id === "location" && field === "unassigned" ? "have" : "are missing"} <strong>{result.fieldLabel}</strong>.</p>
       {result.products.length ? <div className="table-wrap"><table className="product-data-audit-table">
         <thead><tr><th>SKU</th><th>Product Name</th><th>Brand</th><th>Review</th></tr></thead>
         <tbody>{result.products.map((item) => <tr key={item.id}>

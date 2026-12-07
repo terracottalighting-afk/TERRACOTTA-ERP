@@ -1,5 +1,6 @@
 import "server-only";
 import { buildBackorderedItems, type BackorderLine } from "@/lib/backordered-items";
+import { getWarehouseReservationSummary } from "@/lib/warehouse-reservation-data";
 import { createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
 
 type Order = {
@@ -36,7 +37,8 @@ export async function getBackorderedItems(customerId?: string) {
   const orders = await allRows<Order>((from, to) => {
     let query = db.from("sales_order")
       .select("id,customer_account_id,customer_name_snapshot,customer_po_number,sales_order_number,order_date,status,total_amount")
-      .in("status", ["open", "partially_shipped"]);
+      .in("status", ["open", "partially_shipped", "pending_invoicing", "partial_closed"])
+      .neq("order_type", "quote");
     if (customerId) query = query.eq("customer_account_id", customerId);
     return query.order("id").range(from, to);
   });
@@ -66,12 +68,17 @@ export async function getBackorderedItems(customerId?: string) {
   }
 
   const reservationBoxes = new Map<string, Map<string, number>>();
+  const reservedWarehouseSets = new Map<string, number>();
   for (const lineIds of batches(openLines.map((line) => line.id))) {
-    const allocated = await allRows<{ sales_order_line_id: string; product_packing_box_id: string | null; quantity_allocated: number | string }>((from, to) => db.from("inventory_allocation")
-      .select("id,sales_order_line_id,product_packing_box_id,quantity_allocated").in("sales_order_line_id", lineIds)
+    const allocated = await allRows<{ sales_order_line_id: string; product_packing_box_id: string | null; quantity_allocated: number | string; warehouse_id: string | null; warehouse_location_id: string | null; inventory_balance_id: string | null }>((from, to) => db.from("inventory_allocation")
+      .select("id,sales_order_line_id,product_packing_box_id,quantity_allocated,warehouse_id,warehouse_location_id,inventory_balance_id").in("sales_order_line_id", lineIds)
       .eq("allocation_type", "on_hand").in("allocation_status", ["active", "picked"])
       .order("id").range(from, to));
     for (const row of allocated) {
+      if (row.warehouse_id && !row.product_packing_box_id && !row.inventory_balance_id && !row.warehouse_location_id) {
+        reservedWarehouseSets.set(row.sales_order_line_id, (reservedWarehouseSets.get(row.sales_order_line_id) ?? 0) + Number(row.quantity_allocated));
+        continue;
+      }
       const boxes = reservationBoxes.get(row.sales_order_line_id) ?? new Map<string, number>();
       const boxId = row.product_packing_box_id ?? "unboxed";
       boxes.set(boxId, (boxes.get(boxId) ?? 0) + Number(row.quantity_allocated));
@@ -83,6 +90,11 @@ export async function getBackorderedItems(customerId?: string) {
     string,
     { sellable: number; eta: string | null; inHand: number; incoming: number }
   >();
+  const warehouseStock = await getWarehouseReservationSummary();
+  const availableByProduct = new Map<string, number>();
+  for (const row of warehouseStock ?? []) {
+    availableByProduct.set(row.productId, (availableByProduct.get(row.productId) ?? 0) + row.available);
+  }
   for (const ids of batches(productIds)) {
     const [productsResult, balances, etaResult] = await Promise.all([
       db.from("product").select("id,no_box_needed").in("id", ids),
@@ -107,7 +119,7 @@ export async function getBackorderedItems(customerId?: string) {
         : required.length ? Math.min(...required.map((id) => byBox?.get(id) ?? 0)) : 0;
       const summary = summaryByProduct.get(product.id);
       stockByProduct.set(product.id, {
-        sellable,
+        sellable: warehouseStock === null ? sellable : availableByProduct.get(product.id) ?? 0,
         eta: summary?.next_incoming_eta ?? null,
         inHand: Number(summary?.total_quantity_on_hand ?? 0),
         incoming: Number(summary?.incoming_quantity ?? 0),
@@ -125,6 +137,8 @@ export async function getBackorderedItems(customerId?: string) {
       quantityOrdered: Number(line.quantity_ordered), quantityShipped: Number(line.quantity_shipped),
       quantityCancelled: Number(line.quantity_cancelled), quantityCleared: Number(line.quantity_cleared),
       reservedOnHand: (() => {
+        const reservation = reservedWarehouseSets.get(line.id);
+        if (reservation !== undefined) return reservation;
         const boxes = reservationBoxes.get(line.id);
         const required = requiredBoxesByProduct.get(line.product_id) ?? [];
         return required.length
@@ -132,7 +146,7 @@ export async function getBackorderedItems(customerId?: string) {
           : boxes?.get("unboxed") ?? 0;
       })() };
   });
-  const products = buildBackorderedItems(prepared, stockByProduct);
+  const products = buildBackorderedItems(prepared, stockByProduct, { useUnreservedStock: warehouseStock === null });
   if (!customerId) return products;
   return products.flatMap((product) => {
     const customerPos = product.customerPos.filter((po) => orderById.get(po.orderId)?.customer_account_id === customerId);

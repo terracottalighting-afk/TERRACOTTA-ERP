@@ -26,44 +26,43 @@ export async function AddLocationForm({
   }
 
   const customer = await loadCustomer(customerId);
+  const locationsHref = `/?customer=${encodeURIComponent(customerId)}&tab=locations`;
 
   return (
-    <section className="dashboard-panel">
-      <section className="form-header">
+    <section className="dashboard-panel customer-account-editor customer-location-editor">
+      <header className="record-hero customer-account-editor-header">
         <div>
-          <span className="eyebrow">Customer Locations</span>
-          <h2>Add Location</h2>
+          <h1>Add Location</h1>
           <p>{customer.name}</p>
         </div>
-        <Link
-          className="secondary-action secondary-action--light"
-          href={`/?customer=${customerId}&tab=locations`}
-        >
-          Back to Account
-        </Link>
-      </section>
+      </header>
 
       {error ? (
-        <div className="form-alert">
+        <div className="form-alert" role="alert">
           {error === "missing_required"
             ? "Location name is required."
             : decodeURIComponent(error)}
         </div>
       ) : null}
 
-      <form action={saveAction} className="customer-form">
+      <form action={saveAction} className="customer-form customer-account-editor-form">
         <input name="customer_id" type="hidden" value={customerId} />
         <fieldset>
-          <legend>Location / Address</legend>
+          <legend>Location details</legend>
           <div className="form-grid">
             <label>
               Location Name
               <input name="location_name" required />
             </label>
             <label>
-              Location Contact Email
+              Contact Email
               <input name="location_contact_email" type="email" />
             </label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Address</legend>
+          <div className="form-grid">
             <label>
               Address Line 1
               <input name="address_line_1" />
@@ -76,12 +75,13 @@ export async function AddLocationForm({
               City
               <input name="city" />
             </label>
-            <LocationRegionFields />
-            <label>
-              Postal Code
-              <input name="postal_code" />
-            </label>
-            <LocationRoleFields />
+            <LocationRegionFields defaultPostalCode="" />
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Location use</legend>
+          <div className="form-grid checkbox-cluster">
+            <LocationRoleFields requireShippingForDefault />
           </div>
         </fieldset>
         <div className="form-actions">
@@ -90,7 +90,7 @@ export async function AddLocationForm({
           </button>
           <Link
             className="secondary-action secondary-action--light"
-            href={`/?customer=${customerId}&tab=locations`}
+            href={locationsHref}
           >
             Cancel
           </Link>

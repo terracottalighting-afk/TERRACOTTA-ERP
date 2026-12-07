@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { ContainerScheduleDisplay } from "@/components/purchasing/container-schedule-display";
+import { containerScheduleSummary, type ContainerSchedule } from "@/lib/container-schedule";
 import { EmptyState, StatusBadge } from "@/components/ui";
 import { dateLabel, money, numberFormatter } from "@/lib/formatters";
 
 export type PurchasingAgencyDashboardData = {
   agency: { id: string; business_type: "shipping" | "customs_broker"; agency_name: string; address: string | null; contact_name: string | null; contact_email: string | null; contact_phone: string | null; bank_name: string | null; bank_swift_code: string | null; bank_ach_routing_number: string | null; bank_account_number: string | null };
-  containers: { id: string; container_number: string; booking_number: string | null; vessel_name: string | null; loaded_date: string | null; eta: string | null; container_status: string; service_invoice_count: number }[];
+  containers: (ContainerSchedule & { id: string; container_number: string; booking_number: string | null; vessel_name: string | null; service_invoice_count: number })[];
   invoices: { id: string; erp_invoice_number: string; agency_invoice_number: string; container_id: string; container_number: string; booking_number: string | null; invoice_date: string; due_date: string; total_amount: number; invoice_status: "open" | "paid" }[];
 };
 
@@ -24,7 +26,7 @@ function Profile({ agency }: { agency: PurchasingAgencyDashboardData["agency"] }
 }
 
 function Containers({ containers }: { containers: PurchasingAgencyDashboardData["containers"] }) {
-  return <article className="data-section"><div className="section-title"><h3>Containers</h3><span>{containers.length}</span></div>{containers.length ? <div className="table-wrap"><table><thead><tr><th>Container Number</th><th>Booking Number</th><th>Vessel</th><th>Loaded Date</th><th>Expected Arrival</th><th>Service Invoices</th><th>Status</th></tr></thead><tbody>{containers.map((container) => <tr key={container.id}><td><Link className="text-action" href={`/?module=container-detail&container=${container.id}`}>{container.container_number}</Link></td><td>{container.booking_number || "Not set"}</td><td>{container.vessel_name || "Not set"}</td><td>{dateLabel(container.loaded_date)}</td><td>{dateLabel(container.eta)}</td><td>{numberFormatter.format(container.service_invoice_count)}</td><td><StatusBadge tone="neutral" value={container.container_status.replaceAll("_", " ")} /></td></tr>)}</tbody></table></div> : <EmptyState text="No containers are assigned to this agency." />}</article>;
+  return <article className="data-section"><div className="section-title"><h3>Containers</h3><span>{containers.length}</span></div>{containers.length ? <div className="table-wrap"><table><thead><tr><th>Container Number</th><th>Booking Number</th><th>Vessel</th><th>Loaded Date</th><th>Arrival / Delivery</th><th>Service Invoices</th><th>Status</th></tr></thead><tbody>{containers.map((container) => <tr key={container.id}><td><Link className="text-action" href={`/?module=container-detail&container=${container.id}`}>{container.container_number}</Link></td><td>{container.booking_number || "Not set"}</td><td>{container.vessel_name || "Not set"}</td><td>{dateLabel(container.loaded_date)}</td><td><ContainerScheduleDisplay schedule={containerScheduleSummary(container)} /></td><td>{numberFormatter.format(container.service_invoice_count)}</td><td><StatusBadge tone="neutral" value={container.container_status.replaceAll("_", " ")} /></td></tr>)}</tbody></table></div> : <EmptyState text="No containers are assigned to this agency." />}</article>;
 }
 
 function Invoices({ invoices }: { invoices: PurchasingAgencyDashboardData["invoices"] }) {

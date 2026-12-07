@@ -1,4 +1,6 @@
 import { dateLabel, fileSizeLabel, label, numberFormatter } from "@/lib/formatters";
+import type { SelectedSpecSheet } from "@/lib/product-channel-data";
+import { ProductDocumentUploadForm, type ProductDocumentUploadAction } from "./product-document-upload-fields";
 
 export type ProductDocument = {
   display_name: string | null;
@@ -14,51 +16,26 @@ export type ProductDocument = {
 export function ProductDocumentsContent({
   documents,
   productId,
-  setupFlow = false,
+  productSku,
+  specSheet,
   uploadAction,
 }: {
   documents: ProductDocument[];
   productId: string;
-  setupFlow?: boolean;
-  uploadAction: (formData: FormData) => Promise<void>;
+  productSku: string;
+  specSheet?: SelectedSpecSheet | null;
+  uploadAction: ProductDocumentUploadAction;
 }) {
   return (
     <section className="detail-section">
       <section className="list-header-panel list-header-panel--compact">
         <span>{numberFormatter.format(documents.length)} product documents</span>
+        {specSheet ? <a className="table-link" href={specSheet.href} rel="noreferrer" target="_blank">Selected spec sheet · {specSheet.name}</a> : null}
       </section>
-      <div className="info-card">
-        <div className="section-title section-title--plain">
-          <strong>Upload Product Document</strong>
-        </div>
-        <form action={uploadAction} className="attachment-upload-form attachment-upload-form--product">
-          <input name="product_id" type="hidden" value={productId} />
-          {setupFlow ? <input name="setup_flow" type="hidden" value="product" /> : null}
-          <label>
-            Document
-            <input name="document_file" required type="file" />
-          </label>
-          <label>
-            Type
-            <select name="document_type" defaultValue="spec_sheet">
-              <option value="spec_sheet">Product Spec Tear Sheet</option>
-              <option value="installation_instruction">Installation Instructions</option>
-              <option value="manual">Manual</option>
-              <option value="box_label">Box Label / White Label</option>
-              <option value="cad_drawing">CAD Drawing</option>
-              <option value="other">Other</option>
-            </select>
-          </label>
-          <label>
-            Display Name
-            <input name="display_name" placeholder="Optional display name" />
-          </label>
-          <button className="small-action" type="submit">Upload</button>
-        </form>
-      </div>
+      <ProductDocumentUploadForm action={uploadAction} key={productId} productId={productId} productSku={productSku} />
 
       <div className="table-wrap">
-        <table>
+        <table aria-label="Product documents">
           <thead>
             <tr>
               <th>Document</th>

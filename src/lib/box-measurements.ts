@@ -20,6 +20,19 @@ export function weightToPounds(value: number | null, unit: BoxWeightUnit): numbe
   return value === null ? null : Math.round(value * poundsPerUnit[unit] * 1000) / 1000;
 }
 
+export function parseBoxMeasurement(input: string, unit: BoxDimensionUnit | BoxWeightUnit) {
+  const value = input.trim();
+  if (!value) return { amount: null };
+  const numeric = Number(value);
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) || !Number.isFinite(numeric) || numeric <= 0) {
+    return { error: "Enter a number greater than zero." };
+  }
+  const amount = isBoxDimensionUnit(unit) ? dimensionToInches(numeric, unit) : weightToPounds(numeric, unit);
+  if (amount === null || amount <= 0) return { error: "Enter a larger value. This measurement rounds to zero." };
+  if (!Number.isFinite(amount) || amount > 999999999.999) return { error: "This measurement exceeds the supported range." };
+  return { amount };
+}
+
 export function convertMeasurementInput(value: string, factor: number): string {
   if (value.trim() === "") return "";
   const converted = Number(value) * factor;

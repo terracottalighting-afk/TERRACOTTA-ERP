@@ -9,33 +9,39 @@ type Brand = {
 
 export function InvoiceCommissionFields({
   brands,
+  defaultOverrides,
   defaultPayable,
   defaultPercent,
+  defaultReasons,
 }: {
   brands: Brand[];
+  defaultOverrides: Record<string, { payable: boolean; percent: number | null }>;
   defaultPayable: boolean;
   defaultPercent: number | null;
+  defaultReasons: Record<string, string>;
 }) {
   const [payableByBrand, setPayableByBrand] = useState<Record<string, boolean>>(
-    () => Object.fromEntries(brands.map((brand) => [brand.brand_id, defaultPayable])),
+    () => Object.fromEntries(
+      brands.map((brand) => [brand.brand_id, defaultOverrides[brand.brand_id]?.payable ?? defaultPayable]),
+    ),
   );
 
   return (
     <>
       <div className="table-wrap">
-        <table className="editable-table">
-          <thead>
-            <tr>
-              <th>Brand Invoice</th>
-              <th>Commission Payable</th>
-              <th>Commission Rate (%)</th>
+        <table className="editable-table invoice-commission-table" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" scope="col">Brand</th>
+              <th role="columnheader" scope="col">Pay commission</th>
+              <th role="columnheader" scope="col">Commission rate (%)</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {brands.map((brand) => (
-              <tr key={brand.brand_id}>
-                <td>{brand.brand_name}</td>
-                <td>
+              <tr key={brand.brand_id} role="row">
+                <td role="cell">{brand.brand_name}</td>
+                <td role="cell">
                   <input
                     name={`commission_payable_choice_${brand.brand_id}`}
                     type="hidden"
@@ -48,20 +54,23 @@ export function InvoiceCommissionFields({
                   <label className="inline-checkbox">
                     <input
                       checked={payableByBrand[brand.brand_id] ?? defaultPayable}
-                      onChange={(event) =>
+                      onChange={(event) => {
+                        const checked = event.target.checked;
                         setPayableByBrand((current) => ({
                           ...current,
-                          [brand.brand_id]: event.target.checked,
-                        }))
-                      }
+                          [brand.brand_id]: checked,
+                        }));
+                      }}
                       type="checkbox"
                     />
                     Pay commission
                   </label>
                 </td>
-                <td>
+                <td role="cell">
+                  <span aria-hidden="true" className="invoice-create-cell-label">Commission rate (%)</span>
                   <input
-                    defaultValue={defaultPercent ?? 0}
+                    aria-label={`Commission rate (%) for ${brand.brand_name}`}
+                    defaultValue={defaultOverrides[brand.brand_id]?.percent ?? defaultPercent ?? 0}
                     max={100}
                     min={0}
                     name={`commission_rate_${brand.brand_id}`}
@@ -80,6 +89,7 @@ export function InvoiceCommissionFields({
             <label className="full-width-field" key={brand.brand_id}>
               {brand.brand_name} commission decision-change note
               <textarea
+                defaultValue={defaultReasons[brand.brand_id] ?? ""}
                 name={`commission_change_reason_${brand.brand_id}`}
                 placeholder="Explain why the Pay commission decision changed from the original order"
                 required

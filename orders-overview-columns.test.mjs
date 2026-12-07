@@ -12,7 +12,7 @@ test("orders show shipped quantity plus separate shipping and lifecycle statuses
   assert.match(source, /<th>\{quoteMode \? "Items" : "Ordered"\}<\/th>\s*\{!quoteMode \? <th>Shipped<\/th> : null\}/);
   assert.doesNotMatch(source, /<th>Backorders<\/th>/);
   assert.doesNotMatch(source, /<th>Total<\/th>/);
-  assert.match(source, /\{!quoteMode \? <th>Shipping Status<\/th> : null\}\s*<th>Lifecycle Status<\/th>/);
+  assert.match(source, /\{!quoteMode \? <th scope="col">Shipping Status [\s\S]*?Fulfillment progress<\/small><\/th> : null\}\s*<th scope="col">Lifecycle Status [\s\S]*?Order workflow stage/);
   assert.match(source, /const shipped = lines\.reduce\(\(sum, line\) => sum \+ Number\(line\.quantity_shipped \?\? 0\), 0\)/);
   assert.match(source, /\{!quoteMode \? <td>\{numberFormatter\.format\(orderShipping\.get\(order\.id\)\?\.shipped \?\? 0\)\}<\/td> : null\}/);
   assert.match(source, /const tableColumnCount = \(quoteMode \? 8 : 9\) \+ \(!orderCustomer \? 1 : 0\)/);
@@ -30,7 +30,7 @@ test("quote lists use quote terminology and omit shipping-only columns", () => {
   assert.match(source, /\{quoteMode \? "Quote Date" : "Order Date"\}/);
   assert.match(source, /<th>\{quoteMode \? "Items" : "Ordered"\}<\/th>/);
   assert.match(source, /\{!quoteMode \? \([\s\S]*<th>[\s\S]*Ready to Ship[\s\S]*<\/th>[\s\S]*\) : null\}/);
-  assert.match(source, /\{!quoteMode \? <th>Shipping Status<\/th> : null\}/);
+  assert.match(source, /\{!quoteMode \? <th scope="col">Shipping Status [\s\S]*?<\/th> : null\}/);
   assert.match(source, /\{!quoteMode \? <td>\{numberFormatter\.format\(orderShipping\.get\(order\.id\)\?\.readyToShip/);
 });
 

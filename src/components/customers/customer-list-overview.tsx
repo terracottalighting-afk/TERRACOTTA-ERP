@@ -1,7 +1,11 @@
+"use client";
+
 import Link from "next/link";
+import { useCallback, useState } from "react";
 
 import { EmptyState, StatusBadge } from "@/components/ui";
 import { CustomerPageSizeSelect } from "@/components/customers/customer-page-size-select";
+import { ConfirmRemoveButton } from "@/components/ui/confirm-remove-button";
 
 type Lookup = Record<string, string>;
 
@@ -62,6 +66,10 @@ export function CustomerListOverview({
   salesAgencyOptions: SelectOption[];
   territoryOptions: SelectOption[];
 }) {
+  const [selectedCount, setSelectedCount] = useState(0);
+  const countSelected = useCallback((form: HTMLFormElement | null) => {
+    if (form) setSelectedCount(new FormData(form).getAll("customer_ids").length);
+  }, []);
   const isObsoleteList = listMode === "obsolete";
   const dashboardTypes = accountTypeOptions
     .filter((type) => type.name.toLowerCase() !== "other")
@@ -85,8 +93,7 @@ export function CustomerListOverview({
     return `/?${params.toString()}`;
   };
   const customerListUrl = (showAdvanced: boolean, pageNumber = 1) => {
-    const params = new URLSearchParams();
-    if (isObsoleteList) params.set("module", "obsolete-customers");
+    const params = new URLSearchParams({ module: isObsoleteList ? "obsolete-customers" : "customers" });
     params.set("customer_page_size", String(pageSize));
     if (pageNumber > 1) params.set("customer_page", String(pageNumber));
     if (query) params.set("q", query);
@@ -95,73 +102,68 @@ export function CustomerListOverview({
     if (filters.status) params.set("customer_status", filters.status);
     if (filters.territoryId) params.set("customer_territory", filters.territoryId);
     if (showAdvanced) params.set("customer_advanced", "1");
-    const search = params.toString();
-    return search ? `/?${search}` : "/";
+    return `/?${params.toString()}`;
   };
 
   return (
-    <section className="dashboard-panel">
+    <section className={`dashboard-panel${isObsoleteList ? "" : " accounts-list"}`} aria-label={isObsoleteList ? "Obsolete accounts" : "Account list"}>
       {!isObsoleteList ? (
-        <div className="account-dashboard-cards" aria-label="Account types">
-          <Link className={`product-dashboard-card${!filters.accountTypeId ? " product-dashboard-card--active" : ""}`} aria-current={!filters.accountTypeId ? "page" : undefined} href={`/?module=customers&customer_page_size=${pageSize}`}>
-            <span className="product-dashboard-card-title">All Accounts</span>
-            <span className="account-dashboard-card-count">Total: {accountCounts.total}</span>
-          </Link>
-          {dashboardTypes.map((type) => (
-            <Link key={type.id} className={`product-dashboard-card${filters.accountTypeId === type.id ? " product-dashboard-card--active" : ""}`} aria-current={filters.accountTypeId === type.id ? "page" : undefined} href={`/?module=customers&customer_account_type=${encodeURIComponent(type.id)}&customer_page_size=${pageSize}`}>
-              <span className="product-dashboard-card-title">{type.name}</span>
-              <span className="account-dashboard-card-count">Total: {accountCounts.byType[type.id] ?? 0}</span>
-            </Link>
-          ))}
+        <div className="accounts-actions">
+          <span className="accounts-result-count">{totalCount} matching {totalCount === 1 ? "account" : "accounts"}</span>
+          <div className="account-list-actions">
+            <span className="accounts-selection-count" role="status">{selectedCount} selected</span>
+            <ConfirmRemoveButton
+              confirmLabel="Delete Selected"
+              disabled={selectedCount === 0}
+              form="customer-delete-form"
+              label="Delete Selected"
+              message={`This will move ${selectedCount} ${selectedCount === 1 ? "account" : "accounts"} to Obsolete Accounts.`}
+              title="Delete selected accounts?"
+            />
+            <Link className="primary-action" href="/?module=add-customer">Create Account</Link>
+          </div>
         </div>
       ) : null}
-      <section className="list-header">
-        <div>
-          <span className="eyebrow">
-            {isObsoleteList ? "Customer History" : "Account Category"}
-          </span>
-          <h2>
-            {query
-              ? `Search Results for "${query}"`
-              : isObsoleteList
-                ? "Obsolete Accounts"
-                : filters.status
-                  ? `${accountStatusOptions.find((status) => status.id === filters.status)?.name ?? "Selected Status"} Accounts`
-                : filters.accountTypeId
-                  ? (accountTypes[filters.accountTypeId] ?? "Account Type") + " Accounts"
-                  : "All Accounts"}
-          </h2>
-        </div>
-        <div className="list-actions account-list-actions">
-          <span>{customers.length} shown</span>
-          {!isObsoleteList ? (
-            <button
-              className="danger-action"
-              form="customer-delete-form"
-              type="submit"
-            >
-              Delete Selected
-            </button>
-          ) : null}
-          {!isObsoleteList ? (
-            <Link className="primary-action" href="/?module=add-customer">
-              Create Account
-            </Link>
-          ) : null}
-        </div>
-      </section>
       {!isObsoleteList ? (
-        <nav className="dashboard-tabs account-dashboard-status-tabs" aria-label="Customer statuses">
-          {dashboardStatuses.map((status) => (
-            <Link key={status.id} className={`dashboard-tab${filters.status === status.id ? " dashboard-tab--active" : ""}`} aria-current={filters.status === status.id ? "page" : undefined} href={statusUrl(status.id)}>{status.name}</Link>
-          ))}
-          <Link className={`dashboard-tab${!filters.status ? " dashboard-tab--active" : ""}`} aria-current={!filters.status ? "page" : undefined} href={statusUrl()}>All Statuses</Link>
+        <nav aria-labelledby="account-type-label" className="accounts-filter-group">
+          <h2 id="account-type-label">Account type</h2>
+          <div className="accounts-type-cards">
+            <Link aria-current={!filters.accountTypeId ? "page" : undefined} href={`/?module=customers&customer_page_size=${pageSize}`}>
+              <span>All Accounts</span>
+              <span className="accounts-type-count">{accountCounts.total}</span>
+            </Link>
+            {dashboardTypes.map((type) => (
+              <Link key={type.id} aria-current={filters.accountTypeId === type.id ? "page" : undefined} href={`/?module=customers&customer_account_type=${encodeURIComponent(type.id)}&customer_page_size=${pageSize}`}>
+                <span>{type.name}</span>
+                <span className="accounts-type-count">{accountCounts.byType[type.id] ?? 0}</span>
+              </Link>
+            ))}
+          </div>
+        </nav>
+      ) : (
+        <section className="list-header">
+          <div>
+            <span className="eyebrow">Customer History</span>
+            <h2>{query ? `Search Results for "${query}"` : "Obsolete Accounts"}</h2>
+          </div>
+          <div className="list-actions account-list-actions">
+            <span>{customers.length} shown</span>
+          </div>
+        </section>
+      )}
+      {!isObsoleteList ? (
+        <nav className="accounts-filter-group" aria-labelledby="account-status-label">
+          <h2 id="account-status-label">Status</h2>
+          <div className="accounts-status-options">
+            <Link aria-current={!filters.status ? "page" : undefined} href={statusUrl()}>All statuses</Link>
+            {dashboardStatuses.map((status) => (
+              <Link key={status.id} aria-current={filters.status === status.id ? "page" : undefined} href={statusUrl(status.id)}>{status.name}</Link>
+            ))}
+          </div>
         </nav>
       ) : null}
-      <form className="list-search-form">
-        {isObsoleteList ? (
-          <input name="module" type="hidden" value="obsolete-customers" />
-        ) : null}
+      <form className="list-search-form" aria-label="Search accounts">
+        <input name="module" type="hidden" value={isObsoleteList ? "obsolete-customers" : "customers"} />
         {filters.accountTypeId ? <input name="customer_account_type" type="hidden" value={filters.accountTypeId} /> : null}
         {filters.agencyId ? <input name="customer_agency" type="hidden" value={filters.agencyId} /> : null}
         {filters.status ? <input name="customer_status" type="hidden" value={filters.status} /> : null}
@@ -171,7 +173,7 @@ export function CustomerListOverview({
           <CustomerPageSizeSelect pageSize={pageSize} />
           <div className="account-search-controls">
             <input
-              aria-label="Search customers"
+              aria-label="Name, account number, or legacy account number"
               defaultValue={query}
               id="customer-list-search"
               name="q"
@@ -185,7 +187,7 @@ export function CustomerListOverview({
       </form>
 
       {filters.advanced ? <form className="advanced-filter-panel" id="advanced-search">
-        {isObsoleteList ? <input name="module" type="hidden" value="obsolete-customers" /> : null}
+        <input name="module" type="hidden" value={isObsoleteList ? "obsolete-customers" : "customers"} />
         <input name="customer_advanced" type="hidden" value="1" />
         <div className="advanced-filter-title"><h3>Advanced Search</h3><Link className="advanced-search-link" href={customerListUrl(false)}>Hide</Link></div>
         <div className="advanced-filter-grid">
@@ -195,7 +197,7 @@ export function CustomerListOverview({
           <label>Account Type<select defaultValue={filters.accountTypeId ?? ""} name="customer_account_type"><option value="">All account types</option>{accountTypeOptions.map((accountType) => <option key={accountType.id} value={accountType.id}>{accountType.name}</option>)}</select></label>
           <label>Account Status<select defaultValue={filters.status ?? ""} name="customer_status"><option value="">All current statuses</option>{accountStatusOptions.map((status) => <option key={status.id} value={status.id}>{status.name}</option>)}</select></label>
         </div>
-        <div className="advanced-filter-actions"><button className="primary-action" type="submit">Apply Filters</button><Link className="secondary-action secondary-action--light" href={isObsoleteList ? "/?module=obsolete-customers" : "/"}>Clear Filters</Link></div>
+        <div className="advanced-filter-actions"><button className="primary-action" type="submit">Apply Filters</button><Link className="secondary-action secondary-action--light" href={isObsoleteList ? "/?module=obsolete-customers" : "/?module=customers"}>Clear Filters</Link></div>
       </form> : null}
 
       {notice ? (
@@ -216,26 +218,35 @@ export function CustomerListOverview({
           }
         />
       ) : (
-        <form action={deleteAction} id="customer-delete-form">
+        <form action={deleteAction} id="customer-delete-form" onChange={(event) => countSelected(event.currentTarget)} ref={countSelected}>
           <input name="q" type="hidden" value={query} />
           <input
             name="return_module"
             type="hidden"
             value={isObsoleteList ? "obsolete-customers" : "customers"}
           />
-          <div className="table-wrap">
-            <table>
+          <div aria-label="Account table" className="table-wrap accounts-table-wrap" role="region" tabIndex={0}>
+            <table className="accounts-table">
+              <colgroup>
+                {!isObsoleteList ? <col className="accounts-col-select" /> : null}
+                <col />
+                <col className="accounts-col-number" />
+                <col className="accounts-col-number" />
+                <col className="accounts-col-type" />
+                <col className="accounts-col-business" />
+                <col className="accounts-col-status" />
+              </colgroup>
               <thead>
                 <tr>
                   {!isObsoleteList ? (
-                    <th className="select-column">Select</th>
+                    <th className="select-column" scope="col">Select</th>
                   ) : null}
-                  <th>Customer</th>
-                  <th>Account No.</th>
-                  <th>Legacy Account No.</th>
-                  <th>Account Type</th>
-                  <th>Business Type</th>
-                  <th>Status</th>
+                  <th scope="col">Customer</th>
+                  <th scope="col">Account No.</th>
+                  <th scope="col">Legacy Account No.</th>
+                  <th scope="col">Account Type</th>
+                  <th scope="col">Business Type</th>
+                  <th scope="col">Status</th>
                 </tr>
               </thead>
               <tbody>

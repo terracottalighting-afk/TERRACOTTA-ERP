@@ -1,5 +1,6 @@
+import { OrderReturnLink } from "@/components/orders/order-navigation";
+import { orderDetailHref, withOrderNavigation } from "@/lib/order-navigation";
 import Link from "next/link";
-import { ModulePlaceholder } from "@/components/ui";
 import { numberFormatter } from "@/lib/formatters";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -9,6 +10,7 @@ type CreateRgaOrder = {
   customer_po_number: string | null;
   id: string;
   order_type: string;
+  sales_order_number: string;
 };
 
 export async function CreateRgaPage({
@@ -16,21 +18,35 @@ export async function CreateRgaPage({
   error,
   loadOrder,
   orderId,
+  orderList,
+  returnCustomerId,
+  dashboardState,
+  selectorQuery,
+  selectorPage,
 }: {
   createAction: (formData: FormData) => Promise<void>;
   error?: string;
   loadOrder: (orderId: string) => Promise<CreateRgaOrder | null>;
-  orderId?: string;
+  orderId: string;
+  orderList?: string;
+  returnCustomerId?: string;
+  dashboardState?: string;
+  selectorQuery?: string;
+  selectorPage?: string;
 }) {
-  if (!orderId)
-    return <ModulePlaceholder moduleName="Select an order to create an RGA" />;
+  const selectorHref = withOrderNavigation("/?module=create-rga", {
+    rga_return: dashboardState, rga_order_q: selectorQuery, rga_order_page: selectorPage,
+  });
 
   const [order, supabase] = await Promise.all([
     loadOrder(orderId),
     Promise.resolve(createSupabaseAdminClient()),
   ]);
   if (!order || order.order_type === "quote")
-    return <ModulePlaceholder moduleName="Original sales order not found" />;
+    return <section className="dashboard-panel">
+      <p>Original sales order not found.</p>
+      <Link className="context-parent-link" href={selectorHref}>Select another order</Link>
+    </section>;
 
   const { data: availableLines, error: availableLinesError } = await supabase
     .from("rga_available_sales_order_lines")
@@ -41,23 +57,25 @@ export async function CreateRgaPage({
     .order("product_sku_snapshot");
   if (availableLinesError) throw new Error(availableLinesError.message);
 
+  const backHref = orderDetailHref(order.id, orderList, "rga", returnCustomerId);
+  const cancelHref = dashboardState ? selectorHref : backHref;
   return (
     <section className="dashboard-panel">
       <section className="record-hero">
         <div>
-          <Link
-            className="context-parent-link"
-            href={`/?module=orders&order=${order.id}`}
-          >
-            Back to Order
-          </Link>
+          {dashboardState ? (
+            <div className="rga-create-return-links">
+              <Link className="context-parent-link" href={selectorHref}>Back to order selection</Link>
+              <Link className="context-parent-link" href={`/?${dashboardState}`}>Back to RGA Dashboard</Link>
+            </div>
+          ) : <OrderReturnLink href={backHref} number={order.sales_order_number} />}
           <div className="record-title-row">
-            <h2>Create RGA</h2>
+            <h2>Create RGA for {order.sales_order_number}</h2>
           </div>
           <p>
             <Link
               className="context-parent-link"
-              href={`/?customer=${order.customer_account_id}`}
+              href={withOrderNavigation("/?customer=" + order.customer_account_id, { from_order: order.id, from_order_tab: "rga", order_list: orderList, return_customer: returnCustomerId })}
             >
               {order.customer_name_snapshot}
             </Link>{" "}
@@ -79,6 +97,11 @@ export async function CreateRgaPage({
       ) : (
         <form action={createAction} className="customer-form">
           <input name="order_id" type="hidden" value={order.id} />
+          {dashboardState ? <input name="rga_return" type="hidden" value={dashboardState} /> : null}
+          {selectorQuery ? <input name="rga_order_q" type="hidden" value={selectorQuery} /> : null}
+          {selectorPage ? <input name="rga_order_page" type="hidden" value={selectorPage} /> : null}
+          {orderList ? <input name="order_list" type="hidden" value={orderList} /> : null}
+          {returnCustomerId ? <input name="return_customer" type="hidden" value={returnCustomerId} /> : null}
           <fieldset>
             <legend>RGA Request</legend>
             <div className="form-grid rga-request-grid">
@@ -213,7 +236,7 @@ export async function CreateRgaPage({
             </button>
             <Link
               className="secondary-action"
-              href={`/?module=orders&order=${order.id}`}
+              href={cancelHref}
             >
               Cancel
             </Link>

@@ -40,6 +40,15 @@ test("no net pieces leaves the sales index undefined", () => {
   assert.equal(report.territories[0].amountPercent, null);
 });
 
+test("calendar days per net piece uses the inclusive length of each selected period", () => {
+  const sales = [{ kind: "sale", amount: 400, pieces: 4, territory: "East", accountType: "Dealer", primaryShowroom: false }];
+  for (const [period, days] of [["1y", 365], ["3m", 91]]) {
+    const { from, to } = productPerformanceRange(period, undefined, undefined, "2026-12-05");
+    assert.equal(buildProductPerformanceSummary(sales, from, to).daysPerPiece, days / 4);
+  }
+  assert.equal(buildProductPerformanceSummary(sales, "2024-02-28", "2024-03-01").daysPerPiece, 3 / 4);
+});
+
 test("RGA defect credits reverse pieces while price-only credits do not", () => {
   assert.equal(creditedPieces("defect", "rga-line-id", 2), 2);
   assert.equal(creditedPieces("return", null, 1), 1);

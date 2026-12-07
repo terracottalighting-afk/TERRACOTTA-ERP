@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { TerritoryAssignmentForm } from "@/components/customers/territory-assignment-form";
 
 import { ModulePlaceholder } from "@/components/ui";
 import { createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
@@ -29,5 +29,17 @@ export async function SalesRepSubTerritoryEditor({ error, salesRepId, saveAction
   const eligibleTerritories = (territories as Territory[]).filter((territory) => !assignedIds.has(territory.id));
   const returnUrl = `/?module=sales-rep&rep=${salesRep.id}`;
 
-  return <section className="dashboard-panel"><section className="form-header"><div><span className="eyebrow">Sales Coverage</span><h2>Add Sub-Territory</h2><p>Assign base territories from the parent agency to {salesRep.name}.</p></div><Link className="secondary-action secondary-action--light" href={returnUrl}>Cancel</Link></section>{error ? <div className="form-alert">{decodeURIComponent(error)}</div> : null}<form action={saveAction} className="customer-form"><input name="sales_rep_id" type="hidden" value={salesRep.id} /><fieldset><legend>Available Agency Territories</legend><p className="fieldset-note">Territories already assigned to another rep at this agency are not available.</p><div className="territory-assignment-grid">{eligibleTerritories.map((territory) => <label className="checkbox-label" key={territory.id}><input name="territory_ids" type="checkbox" value={territory.id} /><span><strong>{territory.name}</strong><small>{territory.territory_code}{territory.description ? ` - ${territory.description}` : ""}</small></span></label>)}</div>{!eligibleTerritories.length ? <p className="fieldset-note">There are no unassigned agency territories available for this sales rep.</p> : null}</fieldset><div className="form-actions"><button className="primary-action" disabled={!eligibleTerritories.length} type="submit">Add Selected Sub-Territories</button><Link className="secondary-action secondary-action--light" href={returnUrl}>Cancel</Link></div></form></section>;
+  return <section className="dashboard-panel">
+    <section className="form-header"><div><span className="eyebrow">Sales Coverage</span><h2>Add Sub-Territory</h2><p>Assign base territories from the parent agency to {salesRep.name}.</p></div></section>
+    {error ? <div className="form-alert" role="alert">{error}</div> : null}
+    <TerritoryAssignmentForm
+      description="Territories already assigned to another rep at this agency are unavailable."
+      emptyMessage="There are no unassigned agency territories available for this sales rep."
+      legend="Available Agency Territories"
+      owner={{ field: "sales_rep_id", id: salesRep.id }}
+      returnUrl={returnUrl}
+      saveAction={saveAction}
+      territories={eligibleTerritories}
+    />
+  </section>;
 }

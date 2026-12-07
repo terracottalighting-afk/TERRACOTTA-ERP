@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { customerFreightTermsHref } from "@/components/customers/customer-breadcrumb";
+import { money } from "@/lib/formatters";
+
 type FreightLevelOption = {
   freeFreightAllowance: number;
   freightRatePercent: number;
@@ -30,7 +33,52 @@ type FreightPolicy = {
   default_ltl_carrier_account_number?: string | null;
 };
 
+function DropshipRateField({
+  adminRate,
+  initialRate,
+  initialOverride,
+  legend,
+  overrideLabel,
+  overrideName,
+  rateLabel,
+  rateName,
+}: {
+  adminRate: number;
+  initialRate?: number | null;
+  initialOverride: boolean;
+  legend: string;
+  overrideLabel: string;
+  overrideName: string;
+  rateLabel: string;
+  rateName: string;
+}) {
+  const [overridesAdminRate, setOverridesAdminRate] = useState(initialOverride);
+  const [rate, setRate] = useState(initialRate?.toString() ?? "");
+
+  return (
+    <fieldset className="dropship-override-panel">
+      <legend>{legend}</legend>
+      <label className="settings-toggle">
+        <input checked={overridesAdminRate} name={overrideName} onChange={(event) => setOverridesAdminRate(event.target.checked)} type="checkbox" />
+        {overrideLabel}
+      </label>
+      {overridesAdminRate ? (
+        <>
+          <label className="dropship-account-rate">
+            {rateLabel}
+            <input aria-describedby={`${rateName}-help`} min="0" name={rateName} onChange={(event) => setRate(event.target.value)} step="0.01" type="number" value={rate} />
+          </label>
+          <p className="fieldset-note" id={`${rateName}-help`}>Leave blank to use the admin rate of {adminRate}%.</p>
+        </>
+      ) : (
+        <p className="fieldset-note">Using admin rate: <strong>{adminRate}%</strong></p>
+      )}
+    </fieldset>
+  );
+}
+
 export function EditDropshipSettingsForm({
+  accountFreightLevel,
   adminDropshipSettings,
   customerId,
   customerName,
@@ -39,6 +87,7 @@ export function EditDropshipSettingsForm({
   freightPolicy,
   saveAction,
 }: {
+  accountFreightLevel: { level_name: string; free_freight_allowance: number; freight_rate_percent: number } | null;
   adminDropshipSettings: { ratePercent: number; residentialSurchargeRatePercent: number };
   customerId: string;
   customerName: string;
@@ -47,14 +96,6 @@ export function EditDropshipSettingsForm({
   freightPolicy: FreightPolicy | null;
   saveAction: (formData: FormData) => void | Promise<void>;
 }) {
-  const [overrideDropship, setOverrideDropship] = useState(
-    freightPolicy?.dropship_rate_percent !== null &&
-      freightPolicy?.dropship_rate_percent !== undefined,
-  );
-  const [overrideResidential, setOverrideResidential] = useState(
-    freightPolicy?.residential_surcharge_rate_percent !== null &&
-      freightPolicy?.residential_surcharge_rate_percent !== undefined,
-  );
   const initialFreightLevel = freightPolicy?.dropship_freight_level_id ??
     (freightPolicy?.dropship_freight_allowance_amount !== null &&
     freightPolicy?.dropship_freight_allowance_amount !== undefined &&
@@ -63,11 +104,13 @@ export function EditDropshipSettingsForm({
       ? "custom"
       : "");
   const [dropshipFreightLevel, setDropshipFreightLevel] = useState(initialFreightLevel);
-  const defaultDropshipFreightTerms = freightPolicy?.dropship_freight_terms ??
-    (freightPolicy?.freight_terms === "collect" || freightPolicy?.freight_terms === "prepaid"
-      ? freightPolicy.freight_terms
-      : "prepaid");
+  const savedLevelId = freightPolicy?.dropship_freight_level_id;
+  const savedLevelUnavailable = savedLevelId && !freightLevels.some((level) => level.id === savedLevelId);
+  const inheritedTerms = freightPolicy?.freight_terms === "collect" ? "collect" : "prepaid";
+  const defaultDropshipFreightTerms = freightPolicy?.dropship_freight_terms === "collect" || freightPolicy?.dropship_freight_terms === "prepaid"
+    ? freightPolicy.dropship_freight_terms : "";
   const [dropshipFreightTerms, setDropshipFreightTerms] = useState(defaultDropshipFreightTerms);
+  const effectiveTerms = dropshipFreightTerms || inheritedTerms;
   const hasAccountCollectSettings = Boolean(
     freightPolicy?.freight_terms === "collect" &&
       (freightPolicy?.default_ground_carrier ||
@@ -75,66 +118,54 @@ export function EditDropshipSettingsForm({
         freightPolicy?.default_ltl_carrier ||
         freightPolicy?.default_ltl_carrier_account_number),
   );
+  const hasDropshipCollectDetails = Boolean(
+    freightPolicy?.dropship_default_ground_carrier ||
+    freightPolicy?.dropship_default_ground_carrier_account_number ||
+    freightPolicy?.dropship_default_ltl_carrier ||
+    freightPolicy?.dropship_default_ltl_carrier_account_number,
+  );
+  const returnHref = customerFreightTermsHref(customerId);
 
   return (
-    <section className="dashboard-panel">
-      <section className="form-header">
+    <section className="dashboard-panel customer-account-editor dropship-settings-card">
+      <header className="record-hero customer-account-editor-header">
         <div>
-          <span className="eyebrow">Customer Freight</span>
-          <h2>Edit Dropship Settings</h2>
+          <h1>Edit Dropship Settings</h1>
           <p>{customerName}</p>
         </div>
-        <Link className="secondary-action secondary-action--light" href={`/?customer=${customerId}&tab=overview&overview_section=freight#freight`}>
-          Back to Account
-        </Link>
-      </section>
+        <Link className="table-link" href={returnHref}>Back to Freight Terms</Link>
+      </header>
 
-      {error ? <div className="form-alert">{decodeURIComponent(error)}</div> : null}
+      {error ? <div className="form-alert" role="alert">{error}</div> : null}
+      {!freightPolicy ? (
+        <p className="form-alert">
+          <Link className="table-link" href={`/?module=edit-freight&customer=${customerId}`}>Set account Freight Terms</Link> before saving dropship overrides.
+        </p>
+      ) : null}
 
-      <form action={saveAction} className="customer-form dropship-settings-editor">
+      <form action={saveAction} className="customer-form customer-account-editor-form">
         <input name="customer_id" type="hidden" value={customerId} />
 
-        <fieldset className="dropship-override-panel">
-          <legend>Dropship Fee</legend>
-          <div className="dropship-override-heading">
-            <label className="settings-toggle">
-              <input checked={overrideDropship} name="override_dropship_settings" onChange={(event) => setOverrideDropship(event.target.checked)} type="checkbox" />
-              Use account-level Dropship Fee override
-            </label>
-            <p>When off, the admin Dropship Rate setting applies.</p>
-          </div>
-          <div className="dropship-override-fields dropship-override-fields--single">
-            <label>
-              Admin Dropship Rate (%)
-              <input readOnly type="number" value={adminDropshipSettings.ratePercent} />
-            </label>
-            {overrideDropship ? <label>
-              Account Dropship Rate (%)
-              <input defaultValue={freightPolicy?.dropship_rate_percent?.toString() ?? ""} min="0" name="dropship_rate_percent" required step="0.01" type="number" />
-            </label> : null}
-          </div>
-        </fieldset>
-
-        <fieldset className="dropship-override-panel">
-          <legend>Residential Surcharge</legend>
-          <div className="dropship-override-heading">
-            <label className="settings-toggle">
-              <input checked={overrideResidential} name="override_residential_surcharge" onChange={(event) => setOverrideResidential(event.target.checked)} type="checkbox" />
-              Use account-level Residential Surcharge override
-            </label>
-            <p>When off, the admin Residential Surcharge Rate setting applies.</p>
-          </div>
-          <div className="dropship-override-fields dropship-override-fields--single">
-            <label>
-              Admin Residential Surcharge Rate (%)
-              <input readOnly type="number" value={adminDropshipSettings.residentialSurchargeRatePercent} />
-            </label>
-            {overrideResidential ? <label>
-              Account Residential Surcharge Rate (%)
-              <input defaultValue={freightPolicy?.residential_surcharge_rate_percent?.toString() ?? ""} min="0" name="residential_surcharge_rate_percent" required step="0.01" type="number" />
-            </label> : null}
-          </div>
-        </fieldset>
+        <DropshipRateField
+          adminRate={adminDropshipSettings.ratePercent}
+          initialRate={freightPolicy?.dropship_rate_percent}
+          initialOverride={freightPolicy?.dropship_is_active != null || freightPolicy?.dropship_rate_percent != null}
+          legend="Dropship Fee"
+          overrideLabel="Override admin dropship fee rate for this account"
+          overrideName="override_dropship_settings"
+          rateLabel="Account Dropship Fee Rate (%)"
+          rateName="dropship_rate_percent"
+        />
+        <DropshipRateField
+          adminRate={adminDropshipSettings.residentialSurchargeRatePercent}
+          initialRate={freightPolicy?.residential_surcharge_rate_percent}
+          initialOverride={freightPolicy?.residential_surcharge_is_active != null || freightPolicy?.residential_surcharge_rate_percent != null}
+          legend="Residential Surcharge"
+          overrideLabel="Override admin residential surcharge rate for this account"
+          overrideName="override_residential_surcharge"
+          rateLabel="Account Residential Surcharge Rate (%)"
+          rateName="residential_surcharge_rate_percent"
+        />
 
         <fieldset className="dropship-override-panel">
           <legend>Dropship Freight Terms</legend>
@@ -142,14 +173,15 @@ export function EditDropshipSettingsForm({
             <label>
               Freight Terms
               <select name="dropship_freight_terms" onChange={(event) => setDropshipFreightTerms(event.target.value)} value={dropshipFreightTerms}>
-                <option value="prepaid">Prepay</option>
-                <option value="collect">Collect</option>
+                <option value="">Use account setting ({inheritedTerms === "collect" ? "Collect" : "Prepaid"})</option>
+                <option value="prepaid">Override with Prepaid</option>
+                <option value="collect">Override with Collect</option>
               </select>
             </label>
-            <p>Defaults from the account Freight Terms when it is Prepay or Collect. Customer Pickup is not available for Drop Ship orders.</p>
+            <p>Customer Pickup is unavailable for dropship orders. If the account uses Customer Pickup, inherited dropship terms are Prepaid.</p>
           </div>
-          {dropshipFreightTerms === "collect" ? (
-            hasAccountCollectSettings ? (
+          {effectiveTerms === "collect" ? (
+            hasAccountCollectSettings && !hasDropshipCollectDetails ? (
               <div className="collect-account-summary">
                 <strong>Account Collect Carrier Details</strong>
                 <span>Ground: {freightPolicy?.default_ground_carrier ?? "Not set"}{freightPolicy?.default_ground_carrier_account_number ? ` | Account ${freightPolicy.default_ground_carrier_account_number}` : ""}</span>
@@ -184,16 +216,19 @@ export function EditDropshipSettingsForm({
             <label>
               Freight Level
               <select name="dropship_freight_level_id" onChange={(event) => setDropshipFreightLevel(event.target.value)} value={dropshipFreightLevel}>
-                <option value="">Use Account Freight Level</option>
+                <option value="">Use account setting ({accountFreightLevel?.level_name ?? "no level configured"})</option>
+                {savedLevelUnavailable ? <option value={savedLevelId}>Saved override (unavailable)</option> : null}
                 {freightLevels.map((level) => (
                   <option key={level.id} value={level.id}>
-                    {level.levelName} - FFA ${level.freeFreightAllowance.toFixed(2)} / {level.freightRatePercent}%
+                    {level.levelName} override · {money(level.freeFreightAllowance)} FFA / {level.freightRatePercent}%
                   </option>
                 ))}
-                <option value="custom">Custom</option>
+                <option value="custom">Custom override</option>
               </select>
             </label>
-            <p>Use a different level only when Dropship orders need a separate freight allowance or rate.</p>
+            {accountFreightLevel ? (
+              <p>Inherited account level: {accountFreightLevel.level_name} · {money(accountFreightLevel.free_freight_allowance)} FFA / {accountFreightLevel.freight_rate_percent}%</p>
+            ) : null}
           </div>
           {dropshipFreightLevel === "custom" ? (
             <div className="dropship-override-fields">
@@ -210,8 +245,8 @@ export function EditDropshipSettingsForm({
         </fieldset>
 
         <div className="form-actions">
-          <button className="primary-action" type="submit">Save Dropship Settings</button>
-          <Link className="secondary-action secondary-action--light" href={`/?customer=${customerId}&tab=overview&overview_section=freight#freight`}>Cancel</Link>
+          <button className="primary-action" disabled={!freightPolicy} type="submit">Save Dropship Settings</button>
+          <Link className="secondary-action secondary-action--light" href={returnHref}>Cancel</Link>
         </div>
       </form>
     </section>

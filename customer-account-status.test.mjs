@@ -10,28 +10,30 @@ const editor = readFileSync(
   new URL("src/components/customers/edit-account-profile-form.tsx", import.meta.url),
   "utf8",
 );
+const statusControl = readFileSync(
+  new URL("src/components/customers/customer-status-control.tsx", import.meta.url),
+  "utf8",
+);
 
-test("customer detail exposes account status and a direct change-status link", () => {
+test("customer detail exposes account status and opens a focused status dialog", () => {
   assert.match(router, /<dt>Account Status<\/dt>/);
   assert.match(router, /label\(dashboard\.customer\.status\)/);
-  assert.match(router, />\s*Change Status\s*<\/Link>/);
-  assert.match(router, /#account-status/);
+  assert.match(router, /<CustomerStatusControl/);
+  assert.match(statusControl, /aria-haspopup="dialog"/);
+  assert.match(statusControl, /<dialog\b/);
+  assert.match(statusControl, /useState\(status\)/);
+  assert.match(statusControl, /options\.map/);
 });
 
-test("account status editor uses active Admin Customer Settings options", () => {
-  const updateAccountProfileAction = router.slice(
+test("status changes validate configured choices and update only the account status", () => {
+  const updateStatus = router.slice(
+    router.indexOf("async function updateCustomerStatusAction"),
     router.indexOf("async function updateAccountProfileAction"),
-    router.indexOf("async function validateProductClassification"),
   );
-  assert.match(editor, /Account Status/);
-  assert.match(editor, /id="account-status"/);
-  assert.match(editor, /statusOptions\.map/);
-  assert.match(updateAccountProfileAction, /createSupabaseUntypedAdminClient/);
-  assert.match(updateAccountProfileAction, /from\("customer_status_setting"\)/);
-  assert.match(updateAccountProfileAction, /\.eq\("status_code", status\)/);
-  assert.match(updateAccountProfileAction, /\.eq\("is_active", true\)/);
-  assert.doesNotMatch(
-    updateAccountProfileAction,
-    /const status = \[\s*"pending",\s*"active",\s*"inactive"/,
-  );
+  assert.match(updateStatus, /from\("customer_status_setting"\)/);
+  assert.match(updateStatus, /\.eq\("status_code", status\)/);
+  assert.match(updateStatus, /\.eq\("is_active", true\)/);
+  assert.match(updateStatus, /\.update\(\{ status \}\)\.eq\("id", customerId\)\.eq\("status", savedStatus\)/);
+  assert.match(updateStatus, /revalidatePath\("\/"\)/);
+  assert.doesNotMatch(editor, /name="status"/);
 });

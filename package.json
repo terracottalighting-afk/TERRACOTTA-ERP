@@ -15,10 +15,11 @@
     "@supabase/ssr": "latest",
     "@supabase/supabase-js": "latest",
     "exceljs": "^4.4.0",
-    "next": "latest",
+    "next": "16.4.6",
     "playwright-core": "^1.64.0",
     "react": "latest",
     "react-dom": "latest",
+    "sharp": "0.35.5",
     "xlsx": "^0.18.5",
     "zod": "latest"
   },
@@ -27,7 +28,7 @@
     "@types/react": "latest",
     "@types/react-dom": "latest",
     "eslint": "^9.0.0",
-    "eslint-config-next": "latest",
+    "eslint-config-next": "16.4.6",
     "supabase": "latest",
     "typescript": "^6.0.0"
   },

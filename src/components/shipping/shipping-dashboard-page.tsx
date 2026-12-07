@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import Link from "next/link";
+import { ShippedOrderSearch } from "@/components/shipping/shipped-order-search";
 import { EmptyState, StatusBadge } from "@/components/ui";
 import {
   dateLabel,
@@ -12,18 +13,43 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { groupShippingBackorders } from "@/lib/shipping-backorder-groups";
 import { groupShippingBackordersBySku } from "@/lib/shipping-backorder-sku-groups";
 import { groupReadyShippingOrders } from "@/lib/shipping-ready-groups";
+import { countShippedOrders, getShippedOrderPage, shippedSearchFields, type ShippedOrderFilters } from "@/lib/shipping-shipped-orders";
 import { summarizeShippingPolicy } from "@/lib/order-shipping-policy";
+import { getOrderLineWarehouseReservations } from "@/lib/warehouse-reservation-data";
+
+const backordersHref = "/?module=shipping&shipping_tab=backorders";
+const shippedOrdersHref = "/?module=shipping&shipping_tab=shipped";
+
+function validShipDate(value?: string) {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value
+    ? value : undefined;
+}
+
+function searchText(value?: string) {
+  return typeof value === "string" ? value.trim() : undefined;
+}
 
 export async function ShippingDashboardPage({
   error,
   notice,
   setShippingPriorityAction,
   shippingTab,
+  shippedFrom,
+  shippedFilters = {},
+  shippedPage,
+  shippedPageSize,
+  shippedSort,
 }: {
   error?: string;
   notice?: string;
   setShippingPriorityAction: (formData: FormData) => Promise<void>;
   shippingTab?: string;
+  shippedFrom?: string;
+  shippedFilters?: ShippedOrderFilters;
+  shippedPage?: string;
+  shippedPageSize?: string;
+  shippedSort?: string;
 }) {
   const activeTab = [
     "ready",
@@ -53,11 +79,12 @@ export async function ShippingDashboardPage({
     ? await supabase
         .from("sales_order_line")
         .select(
-          "sales_order_id, product_id, product_sku_snapshot, product_name_snapshot, quantity_ordered, quantity_shipped, quantity_cancelled, quantity_cleared",
+          "id, sales_order_id, product_id, product_sku_snapshot, product_name_snapshot, quantity_ordered, quantity_shipped, quantity_cancelled, quantity_cleared",
         )
         .in("sales_order_id", orderIds)
     : { data: [], error: null };
   if (linesError) throw new Error(linesError.message);
+  const reservations = await getOrderLineWarehouseReservations((lines ?? []).map((line) => line.id));
 
   const productIds = [...new Set((lines ?? []).map((line) => line.product_id))];
   const { data: inventory, error: inventoryError } = productIds.length
@@ -97,38 +124,47 @@ export async function ShippingDashboardPage({
     : { data: [], error: null };
   if (incomingError) throw new Error(incomingError.message);
 
-  const { data: shippedOrders, error: shippedOrdersError } = await supabase
-    .from("sales_order")
-    .select(
-      "id, sales_order_number, customer_name_snapshot, customer_po_number, created_at, order_date, order_type, ship_to_display_name_snapshot, status",
-    )
-    .in("status", ["partially_shipped", "shipped", "pending_invoicing", "partial_closed", "closed"])
-    .in("order_type", [
-      "regular",
-      "display",
-      "rga_replacement",
-      "catalog_marketing",
-    ])
-    .order("updated_at", { ascending: false })
-    .limit(100);
-  if (shippedOrdersError) throw new Error(shippedOrdersError.message);
-  const shippedOrderIds = (shippedOrders ?? []).map((order) => order.id);
-  const { data: shippedPackingLists, error: shippedPackingListsError } = shippedOrderIds.length
-    ? await supabase
-        .from("packing_list")
-        .select("sales_order_id, ship_date")
-        .in("sales_order_id", shippedOrderIds)
-        .not("ship_date", "is", null)
-    : { data: [], error: null };
-  if (shippedPackingListsError) throw new Error(shippedPackingListsError.message);
-  const shippedDateByOrderId = new Map<string, string>();
-  for (const packingList of shippedPackingLists ?? []) {
-    if (!packingList.ship_date) continue;
-    const currentDate = shippedDateByOrderId.get(packingList.sales_order_id);
-    if (!currentDate || packingList.ship_date > currentDate) {
-      shippedDateByOrderId.set(packingList.sales_order_id, packingList.ship_date);
-    }
+  const shippedCutoff = activeTab === "shipped" ? validShipDate(shippedFrom) : undefined;
+  const filters: ShippedOrderFilters = {
+    query: searchText(shippedFilters.query),
+    sku: searchText(shippedFilters.sku),
+    customer: searchText(shippedFilters.customer),
+    po: searchText(shippedFilters.po),
+    from: validShipDate(shippedFilters.from),
+    to: validShipDate(shippedFilters.to),
+  };
+  const hasSearchFilters = Object.values(filters).some(Boolean);
+  const pageSize = shippedPageSize === "25" ? 25 : shippedPageSize === "50" ? 50 : 10;
+  const oldestFirst = shippedSort === "oldest";
+  const parsedPage = Number(shippedPage);
+  const requestedPage = Number.isSafeInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+  const shipped = activeTab === "shipped"
+    ? await getShippedOrderPage(supabase, { cutoff: shippedCutoff, filters, oldestFirst, requestedPage, pageSize })
+    : null;
+  const shippedTotal = shipped && !hasSearchFilters ? shipped.total : await countShippedOrders(supabase, shippedCutoff);
+
+  function shippedViewParams({ oldest = oldestFirst, cutoff = shippedCutoff ?? "" } = {}) {
+    const params = new URLSearchParams({ module: "shipping", shipping_tab: "shipped" });
+    if (cutoff) params.set("shipping_shipped_from", cutoff);
+    if (oldest) params.set("shipping_shipped_sort", "oldest");
+    if (pageSize !== 10) params.set("shipping_shipped_page_size", String(pageSize));
+    return params;
   }
+
+  function shippedHref({ page = 1, oldest = oldestFirst, cutoff = shippedCutoff ?? "", search = filters } = {}) {
+    const params = shippedViewParams({ oldest, cutoff });
+    for (const key of Object.keys(shippedSearchFields) as (keyof ShippedOrderFilters)[]) {
+      const value = search[key];
+      if (value) params.set(shippedSearchFields[key], value);
+    }
+    if (page > 1) params.set("shipping_shipped_page", String(page));
+    return `/?${params}`;
+  }
+  const pageNumbers = shipped
+    ? [...new Set([1, shipped.page - 2, shipped.page - 1, shipped.page, shipped.page + 1, shipped.page + 2, shipped.totalPages])]
+        .filter((page) => page >= 1 && page <= shipped.totalPages)
+        .sort((a, b) => a - b)
+    : [];
 
   const availableByProduct = new Map(
     (inventory ?? []).map((item) => [
@@ -179,15 +215,15 @@ export async function ShippingDashboardPage({
         0,
       );
       const shippingPolicy = summarizeShippingPolicy(
-        orderLines.map((line, index) => ({
-          id: `${line.sales_order_id}-${line.product_id}-${index}`,
-          productId: line.product_id,
+        orderLines.map((line) => ({
+          id: line.id,
+          productId: reservations ? line.id : line.product_id,
           quantityCancelled: line.quantity_cancelled,
           quantityCleared: line.quantity_cleared,
           quantityOrdered: line.quantity_ordered,
           quantityShipped: line.quantity_shipped,
         })),
-        availableByProduct,
+        reservations ? new Map(orderLines.map((line) => [line.id, reservations.get(line.id)?.sets ?? 0])) : availableByProduct,
         order.allow_partial_shipping,
       );
       const remainingQuantity = shippingPolicy.remainingQuantity;
@@ -207,7 +243,7 @@ export async function ShippingDashboardPage({
           Number(line.quantity_cancelled ?? 0) -
           Number(line.quantity_cleared ?? 0),
       );
-      const available = availableByProduct.get(line.product_id) ?? 0;
+      const available = reservations ? reservations.get(line.id)?.sets ?? 0 : availableByProduct.get(line.product_id) ?? 0;
       const incomingItem = incomingByProduct.get(line.product_id) ?? {
         quantity: 0,
         eta: null,
@@ -256,13 +292,16 @@ export async function ShippingDashboardPage({
         >
           <span>Ready to Ship</span>
           <strong>{numberFormatter.format(queueRows.length)}</strong>
+          {activeTab === "ready" ? <span className="shipping-view-selected" aria-hidden="true">✓ Selected</span> : null}
         </Link>
         <Link
           aria-current={activeTab === "backorders" ? "page" : undefined}
-          href="/?module=shipping&shipping_tab=backorders"
+          href={backordersHref}
         >
           <span>Backorders</span>
           <strong>{numberFormatter.format(backorderGroups.length)}</strong>
+          <small>Orders with at least one line short of sellable stock</small>
+          {activeTab === "backorders" ? <span className="shipping-view-selected" aria-hidden="true">✓ Selected</span> : null}
         </Link>
         <Link
           aria-current={activeTab === "backorder-skus" ? "page" : undefined}
@@ -270,17 +309,21 @@ export async function ShippingDashboardPage({
         >
           <span>SKUs on Backorder</span>
           <strong>{numberFormatter.format(backorderSkuGroups.length)}</strong>
+          <small>Distinct products across backordered lines</small>
+          {activeTab === "backorder-skus" ? <span className="shipping-view-selected" aria-hidden="true">✓ Selected</span> : null}
         </Link>
         <Link
           aria-current={activeTab === "shipped" ? "page" : undefined}
-          href="/?module=shipping&shipping_tab=shipped"
+          href={shipped ? shippedHref({ page: shipped.page }) : shippedOrdersHref}
         >
           <span>Shipped Orders</span>
-          <strong>{numberFormatter.format((shippedOrders ?? []).length)}</strong>
+          <strong>{numberFormatter.format(shippedTotal)}</strong>
+          <small>{shippedCutoff ? `Since ${dateLabel(shippedCutoff)}` : "All dates"}</small>
+          {activeTab === "shipped" ? <span className="shipping-view-selected" aria-hidden="true">✓ Selected</span> : null}
         </Link>
       </nav>
       <h2 className="shipping-list-title">{activeTabLabel}</h2>
-      {activeTab === "ready" ? (
+      {activeTab === "ready" && queueRows.length > 0 ? (
         <>
           <div className="table-wrap">
             <table className="data-table">
@@ -374,13 +417,6 @@ export async function ShippingDashboardPage({
                     ))}
                   </Fragment>
                 ))}
-                {queueRows.length === 0 ? (
-                  <tr>
-                    <td colSpan={11}>
-                      <EmptyState text="No orders currently have items ready to ship." />
-                    </td>
-                  </tr>
-                ) : null}
               </tbody>
             </table>
           </div>
@@ -398,6 +434,12 @@ export async function ShippingDashboardPage({
           </p>
         </>
       ) : null}
+      {activeTab === "ready" && queueRows.length === 0 ? (
+        <div className="shipping-ready-empty">
+          <EmptyState text="No orders currently have items ready to ship." />
+          <Link className="table-link" href={backordersHref}>View Backorders</Link>
+        </div>
+      ) : null}
       {activeTab === "backorders" ? (
         <>
           {backorderGroups.length ? (
@@ -409,12 +451,16 @@ export async function ShippingDashboardPage({
                 <span>PO Number</span>
                 <span>Order Amount</span>
                 <span>Order Date</span>
-                <span>Backordered Items</span>
+                <span>Backordered Qty</span>
                 <span>Lifecycle Status</span>
               </div>
               {backorderGroups.map((group, index) => (
                 <details className="backorder-order-group" key={group.order.id} open={index === 0}>
-                  <summary className="backorder-order-summary">
+                  <summary
+                    aria-controls={`backorder-order-items-${group.order.id}`}
+                    aria-label={`Backordered items for order ${group.order.sales_order_number}`}
+                    className="backorder-order-summary"
+                  >
                     <span className="backorder-toggle" aria-hidden="true" />
                     <Link className="table-link" href={`/?module=orders&order=${group.order.id}`}>
                       {group.order.sales_order_number}
@@ -429,7 +475,7 @@ export async function ShippingDashboardPage({
                       value={group.order.status}
                     />
                   </summary>
-                  <div className="backorder-items-panel">
+                  <div className="backorder-items-panel" id={`backorder-order-items-${group.order.id}`}>
                     <div className="table-wrap">
                       <table className="data-table backorder-items-table">
                         <thead>
@@ -450,7 +496,7 @@ export async function ShippingDashboardPage({
                               <td><strong>{numberFormatter.format(line.backorderQuantity)}</strong></td>
                               <td>{numberFormatter.format(line.available)}</td>
                               <td>{numberFormatter.format(line.incomingQuantity)}</td>
-                              <td>{dateLabel(line.eta)}</td>
+                              <td>{line.eta ? dateLabel(line.eta) : "No ETA"}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -489,7 +535,7 @@ export async function ShippingDashboardPage({
                 <span>Prices</span>
                 <span>Pieces on Backorder</span>
                 <span>On Hand</span>
-                <span>Allocated</span>
+                <span>{reservations ? "Reserved sets" : "Allocated"}</span>
                 <span>ETA</span>
                 <span>Status</span>
               </div>
@@ -515,7 +561,11 @@ export async function ShippingDashboardPage({
                     key={group.productId}
                     open={index === 0}
                   >
-                    <summary className="backorder-sku-summary">
+                    <summary
+                      aria-controls={`backorder-sku-orders-${group.productId}`}
+                      aria-label={`Backordered orders for SKU ${group.sku}`}
+                      className="backorder-sku-summary"
+                    >
                       <span className="backorder-toggle" aria-hidden="true" />
                       <strong>{group.sku}</strong>
                       <span>{group.productName}</span>
@@ -546,13 +596,13 @@ export async function ShippingDashboardPage({
                           ),
                         )}
                       </span>
-                      <span>{dateLabel(productInventory?.next_incoming_eta)}</span>
+                      <span>{productInventory?.next_incoming_eta ? dateLabel(productInventory.next_incoming_eta) : "No ETA"}</span>
                       <StatusBadge
                         tone={product?.status === "active" ? "good" : "neutral"}
                         value={product?.status ?? "Not set"}
                       />
                     </summary>
-                    <div className="backorder-items-panel">
+                    <div className="backorder-items-panel" id={`backorder-sku-orders-${group.productId}`}>
                       <div className="table-wrap">
                         <table className="data-table backorder-items-table">
                           <thead>
@@ -634,8 +684,17 @@ export async function ShippingDashboardPage({
           </p>
         </>
       ) : null}
-      {activeTab === "shipped" ? (
+      {shipped ? (
         <>
+          <ShippedOrderSearch
+            baseParams={[...shippedViewParams()]}
+            filters={filters}
+            pageSize={pageSize}
+            cutoff={shippedCutoff}
+            clearHref={shippedHref({ cutoff: "", search: {} })}
+            resetQueryHref={shippedHref({ search: { ...filters, query: undefined } })}
+            clearDateScopeHref={shippedHref({ cutoff: "" })}
+          />
           <div className="table-wrap">
             <table className="data-table">
               <thead>
@@ -644,13 +703,17 @@ export async function ShippingDashboardPage({
                   <th>Customer</th>
                   <th>Customer PO</th>
                   <th>Ship-to</th>
-                  <th>Shipped Date</th>
+                  <th aria-sort={oldestFirst ? "ascending" : "descending"} scope="col">
+                    <Link className="table-link" aria-label={`Shipped Date, sort ${oldestFirst ? "newest" : "oldest"} first`} href={shippedHref({ oldest: !oldestFirst })}>
+                      Shipped Date <span aria-hidden="true">{oldestFirst ? "↑" : "↓"}</span>
+                    </Link>
+                  </th>
                   <th>Type</th>
                   <th>Status</th>
                 </tr>
               </thead>
               <tbody>
-                {(shippedOrders ?? []).map((order) => (
+                {shipped.orders.map((order) => (
                   <tr key={order.id}>
                     <td>
                       <Link
@@ -663,29 +726,45 @@ export async function ShippingDashboardPage({
                     <td>{order.customer_name_snapshot}</td>
                     <td>{order.customer_po_number}</td>
                     <td>{order.ship_to_display_name_snapshot}</td>
-                    <td>{dateLabel(shippedDateByOrderId.get(order.id))}</td>
+                    <td>{dateLabel(order.shipDate)}</td>
                     <td>{label(order.order_type)}</td>
                     <td>
                       <StatusBadge tone="good" value={order.status} />
                     </td>
                   </tr>
                 ))}
-                {(shippedOrders ?? []).length === 0 ? (
+                {shipped.orders.length === 0 ? (
                   <tr>
                     <td colSpan={7}>
-                      <EmptyState text="No shipped orders found." />
+                      <EmptyState text={hasSearchFilters || shippedCutoff
+                        ? "No matching shipped orders. Try a different search or clear the filters."
+                        : "No shipped orders found."} />
                     </td>
                   </tr>
                 ) : null}
               </tbody>
             </table>
           </div>
-          <p className="open-order-summary">
-            Orders with shipments:{" "}
-            <strong>
-              {numberFormatter.format((shippedOrders ?? []).length)}
-            </strong>
-          </p>
+          <div className="pagination-footer shipping-shipped-pagination">
+            <div className="shipping-shipped-footer-summary" role="status">
+              <span>{shipped.total
+                ? `Showing ${numberFormatter.format(shipped.start + 1)}–${numberFormatter.format(shipped.start + shipped.orders.length)} of ${numberFormatter.format(shipped.total)} ${shipped.total === 1 ? "order" : "orders"}`
+                : "Showing 0 of 0 orders"}</span>
+              <span>Shipped date range: {shipped.earliestShipDate && shipped.latestShipDate
+                ? `${dateLabel(shipped.earliestShipDate)} – ${dateLabel(shipped.latestShipDate)}`
+                : "No recorded dates"}</span>
+            </div>
+            <nav aria-label="Shipped order pages" className="pagination-nav">
+              {shipped.page > 1 ? <Link className="pagination-link" href={shippedHref({ page: shipped.page - 1 })}>Previous</Link> : <button className="pagination-link" type="button" disabled>Previous</button>}
+              {pageNumbers.map((page, index) => (
+                <span className="pagination-page-wrap" key={page}>
+                  {index > 0 && page > pageNumbers[index - 1] + 1 ? <span className="pagination-ellipsis" aria-hidden="true">…</span> : null}
+                  {page === shipped.page ? <span aria-current="page" className="pagination-current">{numberFormatter.format(page)}</span> : <Link aria-label={`Page ${page}`} className="pagination-link" href={shippedHref({ page })}>{numberFormatter.format(page)}</Link>}
+                </span>
+              ))}
+              {shipped.page < shipped.totalPages ? <Link className="pagination-link" href={shippedHref({ page: shipped.page + 1 })}>Next</Link> : <button className="pagination-link" type="button" disabled>Next</button>}
+            </nav>
+          </div>
         </>
       ) : null}
     </section>

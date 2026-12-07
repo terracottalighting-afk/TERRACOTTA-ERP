@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { AgencyBreadcrumb } from "@/components/customers/agency-header";
 import { ModulePlaceholder } from "@/components/ui";
 import { createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
 
@@ -22,7 +23,67 @@ export async function SalesRepEditor({ agencyId, createAction, error, salesRepId
     salesRep = data as SalesRep;
   }
   const isEditing = Boolean(salesRep);
-  const returnUrl = `/?module=sales-rep${isEditing ? `&rep=${salesRep!.id}` : `-agency&agency=${selectedAgency.id}`}`;
+  const returnUrl = salesRep
+    ? `/?module=sales-rep&rep=${salesRep.id}`
+    : `/?module=sales-rep-agency&agency=${selectedAgency.id}`;
 
-  return <section className="dashboard-panel"><section className="form-header"><div><span className="eyebrow">Sales Coverage</span><h2>{isEditing ? `Edit ${salesRep!.name}` : "Add Sales Rep"}</h2><p>{selectedAgency.name}</p></div><Link className="secondary-action secondary-action--light" href={returnUrl}>Cancel</Link></section>{error ? <div className="form-alert">{decodeURIComponent(error)}</div> : null}<form action={isEditing ? saveAction : createAction} className="customer-form"><input name="agency_id" type="hidden" value={selectedAgency.id} />{isEditing ? <input name="sales_rep_id" type="hidden" value={salesRep!.id} /> : null}<fieldset><legend>Sales Rep Profile</legend><div className="form-grid"><label>Name<input defaultValue={salesRep?.name ?? ""} name="name" required /></label><label>Role / Title<input defaultValue={salesRep?.role_title ?? ""} name="role_title" /></label><label>Email<input defaultValue={salesRep?.email ?? ""} name="email" type="email" /></label><label>Phone<input defaultValue={salesRep?.phone ?? ""} name="phone" /></label><label className="checkbox-label"><input defaultChecked={salesRep?.is_principal ?? false} name="is_principal" type="checkbox" /><span><strong>Agency Principal</strong><small>Mark this rep as the agency principal.</small></span></label><label>Notes<textarea defaultValue={salesRep?.notes ?? ""} name="notes" rows={3} /></label></div></fieldset><fieldset><legend>Sales Rep Address</legend><div className="form-grid"><label className="form-grid-span">Address Line 1<input defaultValue={salesRep?.address_line_1 ?? ""} name="address_line_1" /></label><label className="form-grid-span">Address Line 2<input defaultValue={salesRep?.address_line_2 ?? ""} name="address_line_2" /></label><label>City<input defaultValue={salesRep?.city ?? ""} name="city" /></label><label>State / Province<input defaultValue={salesRep?.state_province ?? ""} name="state_province" /></label><label>ZIP / Postal Code<input defaultValue={salesRep?.postal_code ?? ""} name="postal_code" /></label>{isEditing ? <label>Status<select defaultValue={salesRep?.status ?? "active"} name="status"><option value="active">Active</option><option value="inactive">Inactive</option></select></label> : null}</div></fieldset><div className="form-actions"><button className="primary-action" type="submit">{isEditing ? "Save Sales Rep Changes" : "Add Sales Rep"}</button><Link className="secondary-action secondary-action--light" href={returnUrl}>Cancel</Link></div></form></section>;
+  return (
+    <>
+      {!isEditing ? (
+        <header className="workspace-header module-dashboard-header sales-rep-create-breadcrumb">
+          <AgencyBreadcrumb agency={selectedAgency} section={{ href: `${returnUrl}&agency_tab=sales-reps`, label: "Sales Reps" }} title="Add Sales Rep" />
+        </header>
+      ) : null}
+      <section className={isEditing ? "dashboard-panel" : "dashboard-panel sales-rep-agency-editor"}>
+        {salesRep ? (
+          <section className="form-header">
+            <div><span className="eyebrow">Sales Coverage</span><h2>Edit {salesRep.name}</h2><p>{selectedAgency.name}</p></div>
+            <Link className="secondary-action secondary-action--light" href={returnUrl}>Cancel</Link>
+          </section>
+        ) : (
+          <header className="sales-rep-create-heading">
+            <h1>Add Sales Rep</h1>
+            <p>{selectedAgency.name}</p>
+          </header>
+        )}
+        {error ? <div className="form-alert" role="alert">{decodeURIComponent(error)}</div> : null}
+        <form action={isEditing ? saveAction : createAction} className={isEditing ? "customer-form" : "customer-form sales-rep-agency-edit-form"}>
+          <input name="agency_id" type="hidden" value={selectedAgency.id} />
+          {salesRep ? <input name="sales_rep_id" type="hidden" value={salesRep.id} /> : null}
+          <fieldset>
+            <legend>Sales Rep Profile</legend>
+            <div className="form-grid">
+              <label>Name<input defaultValue={salesRep?.name ?? ""} name="name" required /></label>
+              <label>Role / Title<input defaultValue={salesRep?.role_title ?? ""} name="role_title" /></label>
+              <label>Email<input defaultValue={salesRep?.email ?? ""} name="email" type="email" /></label>
+              <label>Phone<input defaultValue={salesRep?.phone ?? ""} name="phone" /></label>
+              <div className={isEditing ? undefined : "sales-rep-principal-field"}>
+                <label className="checkbox-label">
+                  <input aria-describedby="sales-rep-principal-help" defaultChecked={salesRep?.is_principal ?? false} name="is_principal" type="checkbox" />
+                  <strong>Agency Principal</strong>
+                </label>
+                <p className="field-help" id="sales-rep-principal-help">Mark this rep as the agency principal.</p>
+              </div>
+              <label className={isEditing ? undefined : "sales-rep-notes-field"}>Notes<textarea defaultValue={salesRep?.notes ?? ""} name="notes" rows={3} /></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Sales Rep Address</legend>
+            <div className="form-grid">
+              <label className="form-grid-span">Address Line 1<input defaultValue={salesRep?.address_line_1 ?? ""} name="address_line_1" /></label>
+              <label className="form-grid-span">Address Line 2<input defaultValue={salesRep?.address_line_2 ?? ""} name="address_line_2" /></label>
+              <label>City<input defaultValue={salesRep?.city ?? ""} name="city" /></label>
+              <label>State / Province<input defaultValue={salesRep?.state_province ?? ""} name="state_province" /></label>
+              <label>ZIP / Postal Code<input defaultValue={salesRep?.postal_code ?? ""} name="postal_code" /></label>
+              {salesRep ? <label>Status<select defaultValue={salesRep.status ?? "active"} name="status"><option value="active">Active</option><option value="inactive">Inactive</option></select></label> : null}
+            </div>
+          </fieldset>
+          <div className="form-actions">
+            <button className="primary-action" type="submit">{isEditing ? "Save Sales Rep Changes" : "Save Sales Rep"}</button>
+            <Link className="secondary-action secondary-action--light" href={returnUrl}>Cancel</Link>
+          </div>
+        </form>
+      </section>
+    </>
+  );
 }

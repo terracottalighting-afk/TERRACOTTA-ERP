@@ -49,15 +49,24 @@ export function ProductHangingFields({ initialMountingType, initialDownrodInclud
         <option value="no">No</option>
       </select>
     </label>
-    {mountingType === "Chain Hung" ? <label>Chain Length (in)
-      <input defaultValue={normalizeInchLength(chainLength) ?? chainLength ?? ""} inputMode="decimal" name="hanging_chain_length" />
+    {mountingType === "Chain Hung" ? <label>Chain Length
+      <span className="spec-fixed-unit-field">
+        <input defaultValue={normalizeInchLength(chainLength) ?? chainLength ?? ""} inputMode="decimal" name="hanging_chain_length" />
+        <span className="spec-unit-suffix">in</span>
+      </span>
     </label> : null}
     {["Chain Hung", "Rod Hung", "Cable Hung"].includes(mountingType) ? <>
-      <label>Min Height (in)
-        <input defaultValue={minHeight ?? ""} min="0" name="hanging_min_height_in" step="0.01" type="number" />
+      <label>Min Height
+        <span className="spec-fixed-unit-field">
+          <input defaultValue={minHeight ?? ""} min="0" name="hanging_min_height_in" step="0.01" type="number" />
+          <span className="spec-unit-suffix">in</span>
+        </span>
       </label>
-      <label>Max Height (in)
-        <input defaultValue={maxHeight ?? ""} min="0" name="hanging_max_height_in" step="0.01" type="number" />
+      <label>Max Height
+        <span className="spec-fixed-unit-field">
+          <input defaultValue={maxHeight ?? ""} min="0" name="hanging_max_height_in" step="0.01" type="number" />
+          <span className="spec-unit-suffix">in</span>
+        </span>
       </label>
     </> : null}
     {mountingType === "Rod Hung" ? <div className="full-width-field">
@@ -65,11 +74,17 @@ export function ProductHangingFields({ initialMountingType, initialDownrodInclud
       {rodRows.map((rod, index) => <div className="hanging-rod-row" key={rod.id}>
         <input name="hanging_rod_row_id" type="hidden" value={rod.id} />
         <strong className="hanging-rod-label">Rod {index + 1}</strong>
-        <label>Rod Length (in)
-          <input min="0.01" name={`hanging_rod_length_${rod.id}`} onChange={(event) => setRodRows((rows) => rows.map((row) => row.id === rod.id ? { ...row, length: event.target.value } : row))} step="0.01" type="number" value={rod.length} />
+        <label>Rod Length
+          <span className="spec-fixed-unit-field">
+            <input min="0.01" name={`hanging_rod_length_${rod.id}`} onChange={(event) => setRodRows((rows) => rows.map((row) => row.id === rod.id ? { ...row, length: event.target.value } : row))} step="0.01" type="number" value={rod.length} />
+            <span className="spec-unit-suffix">in</span>
+          </span>
         </label>
-        <label>Rod Diameter (in)
-          <input min="0.01" name={`hanging_rod_diameter_${rod.id}`} onChange={(event) => setRodRows((rows) => rows.map((row) => row.id === rod.id ? { ...row, diameter: event.target.value } : row))} step="0.01" type="number" value={rod.diameter} />
+        <label>Rod Diameter
+          <span className="spec-fixed-unit-field">
+            <input min="0.01" name={`hanging_rod_diameter_${rod.id}`} onChange={(event) => setRodRows((rows) => rows.map((row) => row.id === rod.id ? { ...row, diameter: event.target.value } : row))} step="0.01" type="number" value={rod.diameter} />
+            <span className="spec-unit-suffix">in</span>
+          </span>
         </label>
         <label>Number of Rods
           <input min="1" name={`hanging_rod_quantity_${rod.id}`} onChange={(event) => setRodRows((rows) => rows.map((row) => row.id === rod.id ? { ...row, quantity: event.target.value } : row))} step="1" type="number" value={rod.quantity} />

@@ -1,4 +1,9 @@
+import { OrderBreadcrumb } from "@/components/orders/order-navigation";
+import { updateOrderLineAllocationHold } from "@/components/orders/order-allocation-actions";
+import { ReservationReleaseForm } from "@/components/orders/reservation-release-form";
+import { orderDetailHref, orderListHref, orderListState, withOrderNavigation } from "@/lib/order-navigation";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { StatusBadge } from "@/components/ui";
 import {
   addressSnapshotLines,
@@ -6,10 +11,14 @@ import {
   label,
   money,
   numberFormatter,
+  timestampLabel,
 } from "@/lib/formatters";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { createSupabaseAdminClient, createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
 import { summarizeShippingPolicy } from "@/lib/order-shipping-policy";
 import { canCreateShipmentForOrderStatus } from "@/lib/order-lifecycle";
+import { getOrderLineWarehouseReservations, getOrderPickLocations, getOrderReservationHistory, getOrderWarehouseAvailability, type OrderPickLocation } from "@/lib/warehouse-reservation-data";
+import { getOrderReservationAccess } from "@/lib/order-reservation-access";
+import { reservationNotice } from "@/lib/order-allocation";
 
 type SalesOrderDetail = {
   allow_partial_shipping: boolean;
@@ -52,13 +61,49 @@ type SalesOrderDetail = {
 
 type ConvertQuoteAction = (formData: FormData) => Promise<void>;
 
+function OrderPickLocations({ id, sku, rows }: { id: string; sku: string; rows: OrderPickLocation[] | undefined | null }) {
+  const columns = ["Warehouse", "Zone", "Aisle", "Section", "Box type", "Condition", "Physical on hand"];
+  return <section className="order-pick-locations" id={id} aria-labelledby={`${id}-heading`}>
+    <header className="order-pick-locations-header">
+      <h4 id={`${id}-heading`}>Pickable stock locations</h4>
+      <span className="order-pick-locations-sku">{sku}</span>
+    </header>
+    <div className="order-pick-locations-body">
+      {rows?.length ? <>
+        <p className="order-stock-note">Physical counts show boxes or unboxed units at each location. Available sets and reservations are tracked for the whole fulfillment warehouse.</p>
+        <table className="order-pick-location-table" role="table" aria-labelledby={`${id}-heading`}>
+          <thead role="rowgroup"><tr role="row">
+            {columns.map((column) => <th key={column} scope="col" role="columnheader">{column}</th>)}
+          </tr></thead>
+          <tbody role="rowgroup">{rows.map((row) => <tr key={row.id} role="row">
+            {[row.warehouse, row.zone ?? "—", row.aisle ?? "—", row.section, row.box ?? "Unboxed", label(row.condition), numberFormatter.format(row.onHand)]
+              .map((value, index) => <td key={columns[index]} role="cell">
+                <span aria-hidden="true" className="order-pick-mobile-label">{columns[index]}</span>{value}
+              </td>)}
+          </tr>)}</tbody>
+        </table>
+      </> : <p className="order-stock-note">{rows === null
+        ? "Stock locations could not be loaded. Refresh the order to try again."
+        : "No pickable stock for this item in its fulfillment warehouse."}</p>}
+    </div>
+  </section>;
+}
+
 export async function OrderDetailPage({
   convertQuoteToOrderAction,
+  createdRgaId,
+  error: actionError,
+  notice,
   order,
+  orderList,
   orderTab,
   returnCustomerId,
 }: {
   convertQuoteToOrderAction: ConvertQuoteAction;
+  createdRgaId?: string;
+  error?: string;
+  notice?: string;
+  orderList?: string;
   order: SalesOrderDetail;
   orderTab?: string;
   returnCustomerId?: string;
@@ -91,6 +136,58 @@ export async function OrderDetailPage({
   if (packingListsError) throw new Error(packingListsError.message);
   if (invoicesError) throw new Error(invoicesError.message);
   if (rgasError) throw new Error(rgasError.message);
+
+  const reservations = order.order_type !== "quote" && order.lines.length
+    ? await getOrderLineWarehouseReservations(order.lines.map((line) => line.id))
+    : null;
+  const warehouseChoices = reservations && canCreateShipmentForOrderStatus(order.status)
+    && order.lines.some((line) => !reservations.get(line.id)?.warehouseId
+      && line.quantity_ordered > line.quantity_shipped + line.quantity_cancelled + line.quantity_cleared)
+    ? await supabase.from("warehouse").select("id, name").eq("is_active", true).order("name")
+    : null;
+  if (warehouseChoices?.error) throw new Error(warehouseChoices.error.message);
+  const canManageReservations = Boolean(reservations && canCreateShipmentForOrderStatus(order.status));
+  const hasAllocationQuantities = Boolean(reservations && [...reservations.values()].some((entry) => entry.awaitingAllocation !== null));
+  const assignedWarehouses = [...new Set([...reservations?.values() ?? []]
+    .flatMap((entry) => entry.warehouseId ? [entry.warehouseId] : []))];
+  const orderProductIds = [...new Set(order.lines.map((line) => line.product_id))];
+  const [reservationHistory, warehouseAvailability, reservationAccess, pickLocations] = await Promise.all([
+    hasAllocationQuantities ? getOrderReservationHistory(order.id) : null,
+    getOrderWarehouseAvailability(orderProductIds, assignedWarehouses),
+    canManageReservations && (Boolean(warehouseChoices?.data?.length) || hasAllocationQuantities)
+      ? getOrderReservationAccess(supabase) : null,
+    getOrderPickLocations(orderProductIds, assignedWarehouses).catch((error: unknown) => {
+      console.error("Could not load order pick locations", error);
+      return null;
+    }),
+  ]);
+  const reservationAccessError = reservationAccess ? reservationAccess.error : "Reservation changes are unavailable for this order.";
+  const warehouseAssignmentError = reservationAccess?.developmentTest
+    ? "Assigning a fulfillment warehouse requires an authorized ERP staff session." : reservationAccessError;
+  const latestReservationEvent = reservationHistory?.[0];
+  const latestReservationState = latestReservationEvent ? reservations?.get(latestReservationEvent.lineId) : undefined;
+  const visibleNotice = notice?.startsWith("reservation-event:")
+    ? reservationNotice(notice.slice("reservation-event:".length), latestReservationEvent,
+      latestReservationState && { reserved: latestReservationState.sets, awaiting: latestReservationState.awaitingAllocation })
+    : /^(?:\d+ sets? released(?: from this reservation)?\.?|Automatic allocation resumed\.)$/.test(notice ?? "") ? undefined : notice;
+
+  async function assignFulfillmentWarehouse(formData: FormData) {
+    "use server";
+    const lineId = String(formData.get("line_id") ?? "");
+    const warehouseId = String(formData.get("warehouse_id") ?? "");
+    const returnHref = orderDetailHref(order.id, orderList, "profile", returnCustomerId);
+    const access = await getOrderReservationAccess(createSupabaseAdminClient());
+    if (access.error) redirect(withOrderNavigation(returnHref, { error: access.error }));
+    if (access.developmentTest) redirect(withOrderNavigation(returnHref, { error: "Assigning a fulfillment warehouse requires an authorized ERP staff session." }));
+    if (!order.lines.some((line) => line.id === lineId)
+      || !warehouseChoices?.data?.some((warehouse) => warehouse.id === warehouseId))
+      redirect(`${returnHref}&error=Choose%20an%20active%20warehouse.`);
+    const { error } = await createSupabaseUntypedAdminClient().from("sales_order_line")
+      .update({ fulfillment_warehouse_id: warehouseId }).eq("id", lineId).eq("sales_order_id", order.id)
+      .is("fulfillment_warehouse_id", null);
+    if (error) redirect(`${returnHref}&error=${encodeURIComponent(error.message)}`);
+    redirect(returnHref);
+  }
 
   const rgaIds = (rgas ?? []).map((rga) => rga.id);
   const [{ data: replacementLinks, error: replacementLinksError }, { data: creditMemos, error: creditMemosError }] = await Promise.all([
@@ -175,14 +272,16 @@ export async function OrderDetailPage({
   const shippingPolicy = summarizeShippingPolicy(
     order.lines.map((line) => ({
       id: line.id,
-      productId: line.product_id,
+      productId: reservations ? line.id : line.product_id,
       quantityCancelled: line.quantity_cancelled,
       quantityCleared: line.quantity_cleared,
       quantityOrdered: line.quantity_ordered,
       quantityShipped: line.quantity_shipped,
     })),
     new Map(
-      order.lines.map((line) => [line.product_id, line.available_inventory]),
+      order.lines.map((line) => reservations
+        ? [line.id, reservations.get(line.id)?.sets ?? 0]
+        : [line.product_id, line.available_inventory]),
     ),
     order.allow_partial_shipping,
   );
@@ -193,16 +292,22 @@ export async function OrderDetailPage({
     shippingPolicy.canShip;
   const shippingStatus = shippingPolicy.remainingQuantity === 0
     ? "Complete"
+    : !isQuote && order.credit_hold_status === "on_credit_hold"
+      ? "On credit hold"
+      : !isQuote && !canCreateShipmentForOrderStatus(order.status)
+        ? label(order.status)
     : shippingPolicy.allRemainingItemsReady
       ? "Ready to ship"
       : order.allow_partial_shipping && shippingPolicy.readyQuantity > 0
         ? "Partial Ready"
         : "On Backorder";
-  const customerOrdersHref = returnCustomerId
-    ? `/?customer=${returnCustomerId}&tab=shipments`
-    : `/?customer=${order.customer_account_id}&tab=orders${isQuote ? "&order_mode=quotes" : ""}`;
-  const sectionEditHref = (section: "header" | "coverage" | "ship_to" | "bill_to" | "lines" | "notes") => `/?module=orders&order=${order.id}&order_action=edit&order_edit_section=${section}`;
-  const hasPendingShipment = latestShipment?.status === "pending" || latestShipment?.status === "in_progress";
+  const listHref = orderListHref(orderList, isQuote);
+  const detailHref = (tab?: string) => orderDetailHref(order.id, orderList, tab, returnCustomerId);
+  const sectionEditHref = (section: "header" | "coverage" | "ship_to" | "bill_to" | "lines" | "notes") =>
+    withOrderNavigation(detailHref("profile"), { order_action: "edit", order_edit_section: section });
+  const pendingShipment = latestShipment?.status === "pending" || latestShipment?.status === "in_progress"
+    ? latestShipment
+    : null;
   const replacementRgaNumber =
     order.order_type === "rga_replacement" ? (order.notes?.match(/\b(RGA\d{8}-\d{4})\b/i)?.[1] ?? null) : null;
   const replacementReferenceRga = replacementRgaNumber
@@ -212,17 +317,18 @@ export async function OrderDetailPage({
         .eq("rga_number", replacementRgaNumber)
         .maybeSingle()
       : { data: null, error: null };
-  const hasShippedItems = order.lines.some(
-    (line) => Number(line.quantity_shipped) > 0,
-  );
-  const orderDocumentLabel = hasShippedItems
-    ? "Order Status"
-    : "Order Acknowledgement";
   const activeTab = isQuote
     ? "profile"
     : ["profile", "shipments", "rga"].includes(orderTab ?? "")
       ? orderTab!
       : "profile";
+  const relatedHref = (href: string) => withOrderNavigation(href, {
+    from_order: order.id,
+    from_order_tab: activeTab,
+    order_list: orderListState(orderList),
+    return_customer: returnCustomerId,
+  });
+  const createdRga = (rgas ?? []).find((rga) => rga.id === createdRgaId);
   const rgaOperationalStatus = (rga: NonNullable<typeof rgas>[number]) => {
     if (rga.requested_resolution_type === "replacement" && rga.status === "authorized") {
       const replacementOrder = replacementByRgaId.get(rga.id);
@@ -234,28 +340,18 @@ export async function OrderDetailPage({
   };
 
   return (
-    <section className="dashboard-panel">
+    <section className="dashboard-panel order-detail-panel">
+      <OrderBreadcrumb listHref={listHref} orderNumber={order.sales_order_number} />
       <section className="record-hero">
         <div>
-          {returnCustomerId ? (
-            <Link className="context-parent-link" href={customerOrdersHref}>
-              Back to Packing Lists
-            </Link>
-          ) : isQuote ? (
-            <Link className="context-parent-link" href={customerOrdersHref}>
-              Quote List
-            </Link>
-          ) : (
-            <Link className="context-parent-link" href={customerOrdersHref}>
-              Order List
-            </Link>
-          )}
+          {returnCustomerId ? <Link className="context-parent-link" href={"/?customer=" + returnCustomerId + "&tab=shipments"}>Back to Packing Lists</Link> : null}
           <div className="record-title-row">
             <h2>{order.sales_order_number}</h2>
             <StatusBadge tone={canEdit ? "good" : "neutral"} value={order.status} />
             {isQuote && order.status === "open" ? (
               <form action={convertQuoteToOrderAction} className="inline-status-action">
                 <input name="order_id" type="hidden" value={order.id} />
+                {orderList ? <input name="order_list" type="hidden" value={orderList} /> : null}
                 <button className="status-badge status-badge--good status-badge--button" type="submit">
                   Convert to Order
                 </button>
@@ -264,7 +360,7 @@ export async function OrderDetailPage({
             {order.credit_hold_status === "on_credit_hold" ? <StatusBadge tone="warn" value="Credit Hold" /> : null}
           </div>
           <p>
-            <Link className="context-parent-link" href={`/?customer=${order.customer_account_id}`}>
+            <Link className="context-parent-link" href={relatedHref(`/?customer=${order.customer_account_id}`)}>
               {order.customer_name_snapshot}
             </Link>{" "}
             | Customer PO {order.customer_po_number}
@@ -280,28 +376,28 @@ export async function OrderDetailPage({
         </div>
         <div className="record-hero-actions">
           {!isQuote ? (
-            <>
+            <div className="order-document-action">
               <Link
+                aria-describedby="order-document-options"
                 className="secondary-action"
-                href={`/?module=order-acknowledgement&order=${order.id}`}
+                href={relatedHref("/?module=order-acknowledgement&order=" + order.id)}
                 target="_blank"
               >
-                Download/Email {orderDocumentLabel}
+                View Order Status
               </Link>
-            </>
+              <small id="order-document-options">Print / Save PDF or open an email draft</small>
+            </div>
           ) : null}
-          {!isQuote && hasPendingShipment && latestShipment ? (
-            <Link className="primary-action" href={`/?module=shipment-create&order=${order.id}&shipment=${latestShipment.id}`}>
-              Continue Shipment
-            </Link>
-          ) : null}
-          {!isQuote && !hasPendingShipment && canShip ? (
-            <Link className="primary-action" href={`/?module=shipment-create&order=${order.id}`}>
-              Ship Order
+          {!isQuote && (pendingShipment || canShip) ? (
+            <Link
+              className="primary-action ship-order-action"
+              href={relatedHref(`/?module=shipment-create&order=${order.id}${pendingShipment ? `&shipment=${pendingShipment.id}` : ""}`)}
+            >
+              {pendingShipment ? "Continue Shipment" : "Ship Order"}
             </Link>
           ) : null}
           {isQuote ? (
-            <Link className="secondary-action quote-export-link" href={`/?module=quote-document&quote=${order.id}`} target="_blank">
+            <Link className="secondary-action quote-export-link" href={relatedHref(`/?module=quote-document&quote=${order.id}`)} target="_blank">
               Export
             </Link>
           ) : null}
@@ -309,17 +405,22 @@ export async function OrderDetailPage({
       </section>
 
       {!isQuote ? <nav className="dashboard-tabs" aria-label="Order sections">
-        <Link className={activeTab === "profile" ? "dashboard-tab dashboard-tab--active" : "dashboard-tab"} href={`/?module=orders&order=${order.id}&order_tab=profile`}>Order Profile</Link>
-        <Link className={activeTab === "shipments" ? "dashboard-tab dashboard-tab--active" : "dashboard-tab"} href={`/?module=orders&order=${order.id}&order_tab=shipments`}>Shipment &amp; Invoices</Link>
-        <Link className={activeTab === "rga" ? "dashboard-tab dashboard-tab--active" : "dashboard-tab"} href={`/?module=orders&order=${order.id}&order_tab=rga`}>RGA</Link>
+        <Link aria-current={activeTab === "profile" ? "page" : undefined} className={activeTab === "profile" ? "dashboard-tab dashboard-tab--active" : "dashboard-tab"} href={detailHref("profile")}>Order Profile</Link>
+        <Link aria-current={activeTab === "shipments" ? "page" : undefined} className={activeTab === "shipments" ? "dashboard-tab dashboard-tab--active" : "dashboard-tab"} href={detailHref("shipments")}>Shipment &amp; Invoices</Link>
+        <Link aria-current={activeTab === "rga" ? "page" : undefined} className={activeTab === "rga" ? "dashboard-tab dashboard-tab--active" : "dashboard-tab"} href={detailHref("rga")}>RGA</Link>
       </nav> : null}
 
+      {visibleNotice || createdRga ? <p className="form-notice" role="status">
+        {visibleNotice ?? "RGA created."}
+        {createdRga ? <> <Link className="table-link" href={relatedHref("/?module=rga-detail&rga=" + createdRga.id)}>View {createdRga.rga_number}</Link></> : null}
+      </p> : null}
+      {actionError ? <p className="form-alert" role="alert">{actionError}</p> : null}
       {activeTab === "profile" ? <>
       {isQuote ? (
         <section className="data-section">
           <div className="section-title"><h3>Quote Profile</h3>{canEdit ? <Link className="text-action" href={sectionEditHref("header")}>Edit</Link> : null}</div>
           <dl className="quote-profile-summary">
-            <div><dt>Quote Date</dt><dd>{order.order_date}</dd></div>
+            <div><dt>Quote Date</dt><dd>{dateLabel(order.order_date)}</dd></div>
             <div><dt>Status</dt><dd>{label(order.status)}</dd></div>
             <div><dt>Quoted Amount</dt><dd>{money(Number(order.total_amount ?? 0))}</dd></div>
           </dl>
@@ -330,21 +431,22 @@ export async function OrderDetailPage({
         {!isQuote ? (
           <article className="info-panel">
             <div className="panel-title-row"><h3>Order Header</h3>{canEditHeader ? <Link className="text-action" href={sectionEditHref("header")}>Edit</Link> : null}</div>
-            <dl>
+            <dl className="order-detail-facts">
               <div><dt>Customer PO</dt><dd>{order.customer_po_number}</dd></div>
-              <div><dt>Order Date</dt><dd>{order.order_date}</dd></div>
+              <div><dt>Order Date</dt><dd>{dateLabel(order.order_date)}</dd></div>
               <div><dt>Order Type</dt><dd>{label(order.order_type)}</dd></div>
               <div><dt>Order Status</dt><dd>{label(order.status)}</dd></div>
               {order.status_reason ? <div><dt>{order.status === "pending" ? "Pending Reason" : "Hold Reason"}</dt><dd>{order.status_reason}</dd></div> : null}
               <div><dt>Order Total</dt><dd>{money(Number(order.total_amount ?? 0))}</dd></div>
-              <div><dt>Partial Shipping</dt><dd>{order.allow_partial_shipping ? "Yes" : "No"}</dd></div>
+              <div><dt>Partial shipments</dt><dd>{order.allow_partial_shipping ? "Allowed" : "Wait for all items"}</dd></div>
               <div><dt>Shipping Status</dt><dd>{shippingStatus}</dd></div>
+              <div><dt>Ship to</dt><dd>{order.ship_to_display_name_snapshot || "Not set"}</dd></div>
             </dl>
           </article>
         ) : null}
         <article className="info-panel">
           <div className="panel-title-row"><h3>Sales Coverage</h3>{canEdit ? <Link className="text-action" href={sectionEditHref("coverage")}>Edit</Link> : null}</div>
-          <dl>
+          <dl className="order-detail-coverage">
             <div>
               <dt>Territory</dt>
               <dd>
@@ -365,6 +467,144 @@ export async function OrderDetailPage({
         </article>
       </section>
 
+      <section className="detail-section">
+        <article className="data-section">
+          <div className="section-title">
+            <div>
+              <h3 id="order-item-lines">Item Lines</h3>
+              <p className="order-stock-note" id="order-stock-note">{reservations
+                ? "Available counts complete sets still free to reserve in the fulfillment warehouse. Awaiting allocation is outstanding demand without a reservation."
+                : "Companywide availability combines stock available for sale across warehouses."}</p>
+            </div>
+            {canEdit ? <Link className="text-action" href={sectionEditHref("lines")}>Edit</Link> : null}
+          </div>
+          <div aria-labelledby="order-item-lines" className="table-wrap" role="region" tabIndex={0}>
+            <table className="data-table order-detail-item-table order-reservation-table" role="table">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader" scope="col">SKU</th><th role="columnheader" scope="col">Product</th>
+                  <th role="columnheader" scope="col">Ordered</th><th role="columnheader" scope="col">Shipped</th>
+                  {reservations ? <th className="order-item-reserved" role="columnheader" scope="col">Reserved</th> : null}
+                  {hasAllocationQuantities ? <th className="order-item-awaiting" role="columnheader" scope="col">Awaiting allocation</th> : null}
+                  <th aria-describedby="order-stock-note" role="columnheader" scope="col">{reservations ? "Available" : "Companywide availability"}</th>
+                  <th className="order-item-price" role="columnheader" scope="col">Unit price</th>
+                  <th className="order-item-discount" role="columnheader" scope="col">Discount</th>
+                  <th className="order-item-price" role="columnheader" scope="col">Line total</th>
+                </tr>
+              </thead>
+              {order.lines.map((line) => {
+                const entry = reservations?.get(line.id);
+                const events = reservationHistory?.filter((event) => event.lineId === line.id) ?? [];
+                const hasOutstandingDemand = line.quantity_ordered > line.quantity_shipped + line.quantity_cancelled + line.quantity_cleared;
+                const allocationSnapshot = reservationHistory && canManageReservations && entry?.warehouseId
+                  && entry.awaitingAllocation !== null
+                  && hasOutstandingDemand && (entry.sets > 0 || entry.allocationCeiling !== null) ? {
+                    orderId: order.id,
+                    lineId: line.id,
+                    warehouseId: entry.warehouseId,
+                    reservedSets: entry.sets,
+                    awaitingAllocation: entry.awaitingAllocation,
+                    allocationCeiling: entry.allocationCeiling,
+                    orderList,
+                    returnCustomerId,
+                  } : null;
+                const canAssign = Boolean(!entry?.warehouseId && warehouseChoices?.data?.length && hasOutstandingDemand);
+                const showManagement = allocationSnapshot || canAssign || events.length > 0;
+                const reservationPanelId = `reservation-${line.id}`;
+                const locationPanelId = `pick-locations-${line.id}`;
+                const warehouseSkuKey = entry?.warehouseId ? `${entry.warehouseId}:${line.product_id}` : null;
+                const detailColSpan = 8 + Number(Boolean(reservations)) + Number(hasAllocationQuantities);
+                const fullyShipped = Number(line.quantity_ordered) > 0 && Number(line.quantity_shipped) >= Number(line.quantity_ordered);
+                return <tbody className="order-reservation-line" key={line.id} role="rowgroup">
+                  <tr className={["order-item-summary", fullyShipped && "order-item-line--fully-shipped"].filter(Boolean).join(" ")} role="row">
+                    <th className="order-item-sku" role="rowheader" scope="row"><Link className="table-link" href={line.product_sku_snapshot.startsWith("PT ")
+                      ? `/?module=product-parts&part=${line.product_id}` : `/?module=products&product=${line.product_id}`}>
+                      {line.product_sku_snapshot}
+                    </Link></th>
+                    <td className="order-item-product" role="cell">
+                      {line.product_name_snapshot}
+                      {line.brand_name_snapshot ? <span className="order-item-brand">{line.brand_name_snapshot}</span> : null}
+                    </td>
+                    <td role="cell"><span aria-hidden="true" className="order-item-mobile-label">Ordered</span>{line.quantity_ordered}</td>
+                    <td role="cell"><span aria-hidden="true" className="order-item-mobile-label">Shipped</span>{line.quantity_shipped}{fullyShipped ? <small className="order-line-shipped-status">Fully shipped</small> : null}</td>
+                    {reservations ? <td className="order-item-reserved" role="cell">
+                      <span aria-hidden="true" className="order-item-mobile-label">Reserved</span>
+                      {entry?.sets ?? 0}
+                      {showManagement ? <details className="order-item-details">
+                        <summary aria-controls={reservationPanelId}>Manage Reservation</summary>
+                      </details> : null}
+                    </td> : null}
+                    {hasAllocationQuantities ? <td className="order-item-awaiting" role="cell">
+                      <span aria-hidden="true" className="order-item-mobile-label">Awaiting allocation</span>
+                      {entry?.awaitingAllocation ?? 0}
+                      {canManageReservations && entry?.allocationCeiling != null && hasOutstandingDemand ? <small className="order-line-shipped-status order-line-allocation-hold">Manual allocation hold</small> : null}
+                    </td> : null}
+                    <td className="order-item-availability" role="cell">
+                      <span aria-hidden="true" className="order-item-mobile-label">{reservations ? "Available" : "Companywide availability"}</span>
+                      {reservations ? (warehouseSkuKey ? <>
+                        <strong>{warehouseAvailability.get(warehouseSkuKey) ?? 0}</strong>
+                        <details className="order-item-details">
+                          <summary aria-controls={locationPanelId}>View locations</summary>
+                        </details>
+                      </> : <small>Warehouse unassigned</small>) : line.available_inventory}
+                    </td>
+                    <td className="order-item-price" role="cell"><span aria-hidden="true" className="order-item-mobile-label">Unit price</span>{money(Number(line.unit_price))}</td>
+                    <td className="order-item-discount" role="cell"><span aria-hidden="true" className="order-item-mobile-label">Discount</span>{line.discount_percent}%</td>
+                    <td className="order-item-price" role="cell"><span aria-hidden="true" className="order-item-mobile-label">Line total</span><strong>{money(line.line_total)}</strong></td>
+                  </tr>
+                  {warehouseSkuKey ? <tr className="order-item-details-row order-item-locations-row" role="row">
+                    <td colSpan={detailColSpan} role="cell">
+                      <OrderPickLocations id={locationPanelId} sku={line.product_sku_snapshot} rows={pickLocations === null ? null : pickLocations.get(warehouseSkuKey)} />
+                    </td>
+                  </tr> : null}
+                  {showManagement ? <tr className="order-item-details-row order-item-reservation-row" role="row">
+                    <td colSpan={detailColSpan} role="cell">
+                      <div className="order-reservation-panel" id={reservationPanelId}>
+                        {allocationSnapshot || canAssign ? <div className="order-reservation-controls">
+                          <h4>{allocationSnapshot && allocationSnapshot.reservedSets > 0 ? "Release reserved sets" : "Reservation actions"}</h4>
+                          {canAssign && warehouseAssignmentError ? <p className="order-reservation-help">{warehouseAssignmentError}</p> : null}
+                          {allocationSnapshot && !allocationSnapshot.reservedSets && reservationAccessError ? <p className="order-reservation-help">{reservationAccessError}</p> : null}
+                          {canAssign ? <form className="order-reservation-assign" action={assignFulfillmentWarehouse}>
+                            <input type="hidden" name="line_id" value={line.id} />
+                            <label>Fulfillment warehouse <select name="warehouse_id" defaultValue="" required disabled={Boolean(warehouseAssignmentError)}>
+                              <option value="">Select warehouse</option>
+                              {warehouseChoices?.data?.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}
+                            </select></label>
+                            <button className="secondary-action" type="submit" disabled={Boolean(warehouseAssignmentError)}>Assign warehouse</button>
+                          </form> : null}
+                          {allocationSnapshot ? <div>
+                            {allocationSnapshot.reservedSets > 0 ? <ReservationReleaseForm
+                              action={updateOrderLineAllocationHold.bind(null, allocationSnapshot, "release")}
+                              sku={line.product_sku_snapshot}
+                              warehouse={entry?.warehouseName ?? "Fulfillment warehouse"}
+                              reserved={allocationSnapshot.reservedSets}
+                              awaiting={allocationSnapshot.awaitingAllocation}
+                              authorizationError={reservationAccessError}
+                            /> : null}
+                            {allocationSnapshot.allocationCeiling !== null ? <form className="order-reservation-resume" action={updateOrderLineAllocationHold.bind(null, allocationSnapshot, "resume")}>
+                              <button className="secondary-action" type="submit" disabled={Boolean(reservationAccessError)}>Resume automatic allocation</button>
+                            </form> : null}
+                          </div> : null}
+                        </div> : null}
+                        <section className="order-reservation-history" aria-label={`Reservation history for ${line.product_sku_snapshot}`}>
+                          <h4>Reservation history</h4>
+                          {events.length ? <ol>{events.map((event) => <li key={event.id}>
+                            <strong>{event.action === "release" ? `Released ${event.quantity}` : `Resumed allocation · ${event.quantity} reserved`}</strong>
+                            <div>{event.actorName} · <time dateTime={event.recordedAt}>{timestampLabel(event.recordedAt)}</time></div>
+                            <div>{event.warehouseName} · {event.reservedAfter} reserved · {event.awaitingAfter} awaiting allocation</div>
+                            {event.reason ? <div>{event.reason}</div> : null}
+                          </li>)}</ol> : <p className="order-stock-note">No recorded reservation changes.</p>}
+                        </section>
+                      </div>
+                    </td>
+                  </tr> : null}
+                </tbody>;
+              })}
+            </table>
+          </div>
+        </article>
+      </section>
+
       {replacementRgaNumber ? (
         <section className="detail-section">
           <article className="info-panel">
@@ -372,7 +612,7 @@ export async function OrderDetailPage({
             <p>
               Original RGA:{" "}
               {replacementReferenceRga.data ? (
-                <Link className="table-link" href={`/?module=rga-detail&rga=${replacementReferenceRga.data.id}`}>
+                <Link className="table-link" href={relatedHref(`/?module=rga-detail&rga=${replacementReferenceRga.data.id}`)}>
                   {replacementReferenceRga.data.rga_number}
                 </Link>
               ) : (
@@ -411,63 +651,6 @@ export async function OrderDetailPage({
       </section>
 
       <section className="detail-section">
-        <article className="data-section">
-          <div className="section-title">
-            <h3>Item Lines</h3>
-            {canEdit ? <Link className="text-action" href={sectionEditHref("lines")}>Edit</Link> : null}
-          </div>
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>SKU</th>
-                  <th>Product</th>
-                  <th>Brand</th>
-                  <th>Ordered</th>
-                  <th>Available</th>
-                  <th>Shipped</th>
-                  <th>Unit Price</th>
-                  <th>Discount</th>
-                  <th>Line Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {order.lines.map((line) => (
-                  <tr
-                    className={
-                      Number(line.quantity_ordered) > 0 &&
-                      Number(line.quantity_shipped) >= Number(line.quantity_ordered)
-                        ? "order-item-line--fully-shipped"
-                        : undefined
-                    }
-                    key={line.id}
-                  >
-                    <td>
-                      <Link
-                        className="table-link"
-                        href={
-                          line.product_sku_snapshot.startsWith("PT ")
-                            ? `/?module=product-parts&part=${line.product_id}`
-                            : `/?module=products&product=${line.product_id}`
-                        }
-                      >
-                        {line.product_sku_snapshot}
-                      </Link>
-                    </td>
-                    <td>{line.product_name_snapshot}</td>
-                    <td>{line.brand_name_snapshot}</td>
-                    <td>{line.quantity_ordered}</td>
-                    <td>{line.available_inventory}</td>
-                    <td>{line.quantity_shipped}</td>
-                    <td>{money(Number(line.unit_price))}</td>
-                    <td>{line.discount_percent}%</td>
-                    <td>{money(line.line_total)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </article>
         <article className="info-panel">
           <div className="panel-title-row"><h3>{isQuote ? "Quote Notes" : "Order Notes"}</h3>{canEdit ? <Link className="text-action" href={sectionEditHref("notes")}>Edit</Link> : null}</div>
           <p className="long-text">{order.notes || "No internal notes."}</p>
@@ -501,13 +684,13 @@ export async function OrderDetailPage({
                     const canCreateInvoice = packingList.invoice_required && packingList.invoice_generation_status_snapshot === "not_invoiced" && ["shipped", "invoiced"].includes(packingList.status);
                     return <tr key={packingList.id}>
                       <td>
-                        {shipment ? <Link className="table-link" href={`/?module=shipment-detail&shipment=${shipment.id}`}>{shipment.freight_shipment_number}</Link> : "Not created"}
+                        {shipment ? <Link className="table-link" href={relatedHref(`/?module=shipment-detail&shipment=${shipment.id}`)}>{shipment.freight_shipment_number}</Link> : "Not created"}
                       </td>
                       <td>{packingList.packing_list_number}</td>
                       <td>{packingList.ship_date ? dateLabel(packingList.ship_date) : "Not shipped"}</td>
                       <td>{shipment ? <StatusBadge tone={shipment.status === "shipped" || shipment.status === "delivered" ? "good" : "primary"} value={shipment.status} /> : "Not created"}</td>
-                      <td>{relatedInvoices.length ? relatedInvoices.map((invoice, index) => <span key={invoice.id}>{index ? ", " : ""}<Link className="table-link" href={`/?module=invoice-document&invoice=${invoice.id}`}>{invoice.invoice_number}</Link></span>) : "Not invoiced"}</td>
-                      <td>{canCreateInvoice ? <Link className="text-action" href={`/?module=invoice-create&packing_list=${packingList.id}`}>Create Invoice</Link> : null}</td>
+                      <td>{relatedInvoices.length ? relatedInvoices.map((invoice, index) => <span key={invoice.id}>{index ? ", " : ""}<Link className="table-link" href={relatedHref(`/?module=invoice-document&invoice=${invoice.id}`)}>{invoice.invoice_number}</Link></span>) : "Not invoiced"}</td>
+                      <td>{canCreateInvoice ? <Link className="text-action" href={relatedHref(`/?module=invoice-create&packing_list=${packingList.id}`)}>Create Invoice</Link> : null}</td>
                     </tr>;
                   })}
                   {(packingLists ?? []).length === 0 ? <tr><td colSpan={6}>No shipments have been created for this order.</td></tr> : null}
@@ -521,9 +704,9 @@ export async function OrderDetailPage({
       {activeTab === "rga" && !isQuote ? (
         <section className="detail-section">
           <article className="data-section">
-            <div className="section-title"><h3>RGAs</h3><Link className="primary-action small-action" href={`/?module=create-rga&order=${order.id}`}>Create RGA</Link></div>
+            <div className="section-title"><h3>RGAs</h3><Link className="primary-action small-action" href={relatedHref(`/?module=create-rga&order=${order.id}`)}>Create RGA</Link></div>
             <div className="table-wrap"><table className="data-table"><thead><tr><th>RGA No.</th><th>Request Date</th><th>Requested Solution</th><th>Status</th></tr></thead><tbody>
-              {(rgas ?? []).map((rga) => { const status = rgaOperationalStatus(rga); return <tr key={rga.id}><td><Link className="table-link" href={`/?module=rga-detail&rga=${rga.id}`}>{rga.rga_number}</Link></td><td>{dateLabel(rga.request_date)}</td><td>{label(rga.requested_resolution_type)}</td><td><StatusBadge tone={status === "Closed" ? "neutral" : status.startsWith("Waiting") ? "warn" : "primary"} value={status} /></td></tr>})}
+              {(rgas ?? []).map((rga) => { const status = rgaOperationalStatus(rga); return <tr key={rga.id}><td><Link className="table-link" href={relatedHref(`/?module=rga-detail&rga=${rga.id}`)}>{rga.rga_number}</Link></td><td>{dateLabel(rga.request_date)}</td><td>{label(rga.requested_resolution_type)}</td><td><StatusBadge tone={status === "Closed" ? "neutral" : status.startsWith("Waiting") ? "warn" : "primary"} value={status} /></td></tr>})}
               {(rgas ?? []).length === 0 ? <tr><td colSpan={4}>No RGAs have been created for this order.</td></tr> : null}
             </tbody></table></div>
           </article>

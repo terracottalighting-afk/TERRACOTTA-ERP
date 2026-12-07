@@ -19,11 +19,11 @@ function Cards({ metrics, from, to }: { metrics: ExpenseMetrics; from: string; t
   return <section className="purchasing-report-section">
     <div className="sales-activity-heading"><h4>Last 12 Months</h4><p>{dateLabel(from)} through {dateLabel(to)}</p></div>
     <div className="purchasing-report-cards">
-      <article><span>Orders Placed</span><strong>{numberFormatter.format(metrics.orders)}</strong><small>Order amount: <Amount values={metrics.orderAmount} /></small></article>
+      <article><span>Orders Placed</span><strong>{numberFormatter.format(metrics.orders)}</strong><small className="report-metric-note">Submitted or later, by PO date</small><small>Order amount: <Amount values={metrics.orderAmount} /></small></article>
       <article><span>Paid to Vendors</span><strong><Amount values={metrics.vendorPaid} /></strong></article>
       <article><span>Paid to Freight</span><strong><Amount values={metrics.freightPaid} /></strong><small>Sea freight and trucking</small></article>
       <article><span>Paid to Customs Brokers</span><strong><Amount values={metrics.customsPaid} /></strong></article>
-      <article><span>Total Expenses Paid</span><strong><Amount values={metrics.totalPaid} /></strong></article>
+      <article><span>Total Expenses Paid</span><strong><Amount values={metrics.totalPaid} /></strong><small className="report-metric-note">Vendor, freight, and customs payments by recorded paid date</small></article>
     </div>
   </section>;
 }

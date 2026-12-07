@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { withPurchasingReturn } from "@/lib/purchasing-navigation";
 import { Fragment, useState } from "react";
 import { dateLabel, numberFormatter } from "@/lib/formatters";
 import { filterPurchasingProductRows, type PurchasingProductRow, type PurchasingProductSort } from "@/lib/purchasing-products";
@@ -48,7 +49,7 @@ export function PurchasingProductsReport({ report }: { report: PurchasingProduct
           <td><Link className="text-action" href={`/?module=products&product=${row.productId}`}>{row.sku}</Link></td>
           <td>{row.name}</td><td>{row.currency}</td><td><button aria-controls={expanded ? `purchasing-orders-${row.productId}-${row.currency}` : undefined} aria-expanded={expanded} aria-label={`${expanded ? "Hide" : "Show"} purchase orders for ${row.sku}`} className="purchasing-order-count" onClick={() => setExpandedProduct(expanded ? null : key)} type="button">{numberFormatter.format(row.orderCount)}</button></td>
           <td>{numberFormatter.format(row.quantity)}</td><td>{amountLabel(row.amount, row.currency)}</td>
-        </tr>{expanded ? <tr className="purchasing-product-orders-row"><td colSpan={7}><div className="purchasing-product-orders" id={`purchasing-orders-${row.productId}-${row.currency}`}><strong>Purchase Orders for {row.sku}</strong><div className="table-wrap"><table><thead><tr><th>PO Number</th><th>PO Date</th><th>Vendor</th><th>Quantity Ordered</th><th>Product Cost</th></tr></thead><tbody>{row.orders.map((order) => <tr key={order.id}><td><Link className="text-action" href={`/?module=vendor-purchase-order&purchase_order=${order.id}`}>{order.number}</Link></td><td>{dateLabel(order.date)}</td><td>{order.vendor}</td><td>{numberFormatter.format(order.quantity)}</td><td>{amountLabel(order.amount, row.currency)}</td></tr>)}</tbody></table></div></div></td></tr> : null}</Fragment>;
+        </tr>{expanded ? <tr className="purchasing-product-orders-row"><td colSpan={7}><div className="purchasing-product-orders" id={`purchasing-orders-${row.productId}-${row.currency}`}><strong>Purchase Orders for {row.sku}</strong><div className="table-wrap"><table><thead><tr><th>PO Number</th><th>PO Date</th><th>Vendor</th><th>Quantity Ordered</th><th>Product Cost</th></tr></thead><tbody>{row.orders.map((order) => <tr key={order.id}><td><Link className="text-action" href={withPurchasingReturn(`/?module=vendor-purchase-order&purchase_order=${order.id}`, sortHref(report.sort))}>{order.number}</Link></td><td>{dateLabel(order.date)}</td><td>{order.vendor}</td><td>{numberFormatter.format(order.quantity)}</td><td>{amountLabel(order.amount, row.currency)}</td></tr>)}</tbody></table></div></div></td></tr> : null}</Fragment>;
         }) : <tr><td colSpan={7}>{report.error ? "Choose a valid PO-date range." : search.trim() ? "No products match your search." : "No purchased products in this PO-date range."}</td></tr>}</tbody>
       </table></div>
     </article>

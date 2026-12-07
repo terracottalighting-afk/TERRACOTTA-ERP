@@ -24,6 +24,7 @@ export function InventoryLocationPicker({
   initialWarehouseId = "",
   initialWarehouseName,
   locations,
+  unassignedOnly = false,
   warehouses,
 }: {
   balanceId?: string;
@@ -32,6 +33,7 @@ export function InventoryLocationPicker({
   initialWarehouseId?: string;
   initialWarehouseName?: string;
   locations: Location[];
+  unassignedOnly?: boolean;
   warehouses: Warehouse[];
 }) {
   const initialLocation = locations.find((location) => location.id === initialLocationId);
@@ -42,6 +44,23 @@ export function InventoryLocationPicker({
   const isRequired = Boolean(balanceId || draftId);
   const warehouseFieldName = balanceId ? `warehouse_id_${balanceId}` : draftId ? `new_warehouse_id_${draftId}` : "new_warehouse_id";
   const locationFieldName = balanceId ? `location_id_${balanceId}` : draftId ? `new_location_id_${draftId}` : "new_location_id";
+
+  if (unassignedOnly) {
+    const allowed = warehouses.filter((warehouse) => locations.some((location) => location.warehouse_id === warehouse.id));
+    return (
+      <>
+        <label className="inventory-location-field--warehouse">
+          <span>Warehouse</span>
+          <select aria-label="Warehouse" name={warehouseFieldName} onChange={(event) => setWarehouseId(event.target.value)} required value={warehouseId}>
+            <option value="">Select warehouse</option>
+            {allowed.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}
+          </select>
+        </label>
+        <input name={locationFieldName} type="hidden" value={locations.find((location) => location.warehouse_id === warehouseId)?.id ?? ""} />
+        <span className="inventory-unassigned-badge">Location Unassigned</span>
+      </>
+    );
+  }
 
   const availableZones = [...new Map(
     locations.filter((location) => location.warehouse_id === warehouseId)

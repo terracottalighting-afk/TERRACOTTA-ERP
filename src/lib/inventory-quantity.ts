@@ -45,12 +45,15 @@ export function unassignedStockNeeded(
   expected: number,
 ): { boxId: string | null; quantity: number }[] {
   if (!Number.isSafeInteger(expected) || expected < 0) {
-    throw new Error("Expected physical inventory must be a whole number zero or higher.");
+    throw new Error(noBoxNeeded
+      ? "Enter the expected physical units as a whole number zero or higher."
+      : "Expected physical inventory must be a whole number zero or higher.");
   }
   const physicalRows = rows.filter((row) => !isDemolishedBalance(row));
   const current = completeSkuOnHand(physicalRows, requiredBoxIds, noBoxNeeded);
   if (expected < current) {
-    throw new Error(`Location quantities total ${current} complete SKU sets, but expected physical total is ${expected}. Reduce a location quantity or increase the expected total.`);
+    const quantityLabel = noBoxNeeded ? (current === 1 ? "unit" : "units") : "complete SKU sets";
+    throw new Error(`Location quantities total ${current} ${quantityLabel}, but expected physical total is ${expected}. Reduce a location quantity or increase the expected total.`);
   }
   if (noBoxNeeded) {
     return expected > current ? [{ boxId: null, quantity: expected - current }] : [];
@@ -65,6 +68,22 @@ export function unassignedStockNeeded(
       .reduce((sum, row) => sum + row.quantity_on_hand, 0);
     return expected > boxTotal ? [{ boxId, quantity: expected - boxTotal }] : [];
   });
+}
+
+export function inventoryLocationSavePlan(
+  rows: Omit<SellableInventoryQuantityRow, "location_is_pickable">[],
+  requiredBoxIds: string[],
+  noBoxNeeded: boolean,
+  expected: number | null,
+) {
+  if (!noBoxNeeded && requiredBoxIds.length > 1) {
+    // The save RPC checks the global box totals. Warehouse-level set counts are shown separately.
+    return { expectedOnHand: physicalSkuOnHand(rows, requiredBoxIds, false), unassignedNeeds: [] };
+  }
+  if (expected === null) throw new Error(noBoxNeeded
+    ? "Enter the expected physical units as a whole number zero or higher."
+    : "Enter a whole proposed physical total of zero or higher.");
+  return { expectedOnHand: expected, unassignedNeeds: unassignedStockNeeded(rows, requiredBoxIds, noBoxNeeded, expected) };
 }
 
 export function completeSkuOnHand(rows: InventoryQuantityRow[], requiredBoxIds: string[], noBoxNeeded: boolean) {
@@ -96,3 +115,4 @@ export function skuAllocatedQuantity(rows: InventoryQuantityRow[], requiredBoxId
     .filter((row) => row.product_packing_box_id === boxId)
     .reduce((total, row) => total + (row.quantity_allocated ?? 0), 0)));
 }
+

@@ -33,6 +33,7 @@ export function DisplayOrdersReport({ groups, error, period, from, to }: Props) 
     {error ? <p className="form-error" role="alert">{error}</p> : null}
     {groups ? <>
       <p className="reports-context-note">{dateLabel(from)} through {dateLabel(to)} · {numberFormatter.format(orderCount)} display {orderCount === 1 ? "order" : "orders"} from {numberFormatter.format(groups.length)} {groups.length === 1 ? "customer" : "customers"}</p>
+      <p className="report-metric-note">Counts non-deleted display orders by order date. Includes open, partially shipped, shipped, and closed orders.</p>
       <div className="table-wrap"><table className="data-table display-orders-table"><thead><tr>
         <th scope="col">PO #</th><th scope="col">Customer Name</th><th scope="col">Order Date</th>
         <th scope="col">Ordered Pieces</th><th scope="col">Shipped Pieces</th><th scope="col">Discount Rate</th>

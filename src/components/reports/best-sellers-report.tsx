@@ -52,6 +52,7 @@ export function BestSellersReport({ brandId, brands, data, emailConfigured, emai
     {data ? <>
       <fieldset className="best-sellers-pdf-options"><legend>PDF columns</legend><label><input checked={includePieces} onChange={(event) => setIncludePieces(event.target.checked)} type="checkbox" /> Include pieces sold</label><label><input checked={includeAmount} onChange={(event) => setIncludeAmount(event.target.checked)} type="checkbox" /> Include sales amount</label><span>These choices apply to downloaded and emailed PDFs. The dashboard keeps both columns.</span></fieldset>
       <div className="best-sellers-heading"><div><h4>Top 15 best sellers</h4><p>{dateLabel(from)} – {dateLabel(to)} · {brands.find((item) => item.id === brandId)?.name ?? "All brands"} · {territories.find((item) => item.id === territoryId)?.name ?? "All territories"} · Ranked by {sort === "amount" && !data.mixedCurrencies ? "amount" : "pieces"}</p></div><a className="secondary-action secondary-action--light" href={pdfHref}>Download PDF</a></div>
+      <p className="report-metric-note">Ranks positive net pieces or amounts from regular sales by invoice date, less posted credits by issue date. Return and RGA-linked credits reduce pieces. Territory follows the original sale.</p>
       {data.mixedCurrencies ? <p className="form-error" role="alert">Sales use multiple currencies. Amounts are hidden, and ranking uses pieces.</p> : null}
       {data.unlinkedCredits ? <p className="form-error" role="alert">{numberFormatter.format(data.unlinkedCredits)} credit {data.unlinkedCredits === 1 ? "line was" : "lines were"} excluded because the original regular sale could not be verified.</p> : null}
       <div className="table-wrap"><table className="best-sellers-table"><thead><tr><th>Rank</th><th>SKU</th><th>Product</th><th>Net pieces sold</th><th>Net sales amount</th></tr></thead><tbody>
@@ -64,7 +65,6 @@ export function BestSellersReport({ brandId, brands, data, emailConfigured, emai
       {!emailConfigured ? <p className="fieldset-note">Email delivery is not configured on this server.</p> : null}
       {sent ? <p className="form-success" role="status">Best Sellers PDF sent.</p> : null}
       {emailError ? <p className="form-error" role="alert">{emailError}</p> : null}
-      <p className="product-performance-method">Net sales use issued invoices from regular orders, less posted product credits in the selected period. Display orders are excluded. Returns reduce pieces and amount; other claims and credits reduce amount only. Territory follows the original sale. Products need a positive value for the selected ranking to appear.</p>
     </> : null}
   </div>;
 }

@@ -1,9 +1,8 @@
-import Link from "next/link";
 import {
   FinancialDashboardTabs,
   type FinancialDashboardPackingList,
 } from "@/components/financial/financial-dashboard-tabs";
-import type { PaymentListFilters } from "@/components/financial/payment-list-controls";
+import type { PaymentListFilters } from "@/lib/financial-payment-list";
 
 type FinancialInvoiceFilters = {
   advanced?: string;
@@ -23,37 +22,29 @@ export async function InvoiceQueuePage({
   paymentFilters,
   financialCommissionTab,
   financialCreditMemoTab,
+  creditMemoSearch,
   financialBillsTab,
   financialSection,
   financialTab,
   loadPackingLists,
   notice,
+  voidCommissionAction,
 }: {
   error?: string;
   financialFilters: FinancialInvoiceFilters;
   paymentFilters: PaymentListFilters;
   financialCommissionTab?: string;
   financialCreditMemoTab?: string;
+  creditMemoSearch: string;
   financialBillsTab?: string;
   financialSection?: string;
   financialTab?: string;
   loadPackingLists: () => Promise<FinancialDashboardPackingList[]>;
   notice?: string;
+  voidCommissionAction: (previousError: string, data: FormData) => Promise<string>;
 }) {
-  const packingLists = await loadPackingLists();
   return (
     <section className="dashboard-panel">
-      <section className="record-hero">
-        <div>
-          <Link className="subtle-link" href="/">
-            ERP Dashboard
-          </Link>
-          <div className="record-title-row">
-            <h2>Financial Dashboard</h2>
-          </div>
-          <p>Financial work is organized by invoice and payment status.</p>
-        </div>
-      </section>
       {error ? (
         <div className="form-alert">{decodeURIComponent(error)}</div>
       ) : null}
@@ -65,10 +56,12 @@ export async function InvoiceQueuePage({
         paymentFilters={paymentFilters}
         financialCommissionTab={financialCommissionTab}
         financialCreditMemoTab={financialCreditMemoTab}
+        creditMemoSearch={creditMemoSearch}
         financialBillsTab={financialBillsTab}
         financialSection={financialSection}
         financialTab={financialTab}
-        packingLists={packingLists}
+        loadPackingLists={loadPackingLists}
+        voidCommissionAction={voidCommissionAction}
       />
     </section>
   );

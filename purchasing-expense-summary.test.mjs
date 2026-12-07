@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { purchaseOrderAmount, purchasingExpenseRange, summarizePurchasingExpenses } from "./src/lib/purchasing-expense-summary.ts";
+import { purchasingExpenseRange, summarizePurchasingExpenses } from "./src/lib/purchasing-expense-summary.ts";
 
 const events = [
   { id: "po1", kind: "order", date: "2026-06-10", amount: 1000, currency: "USD", entityId: "v1", entityName: "Vendor A", entityType: "vendor" },
@@ -34,7 +34,10 @@ test("supports selected periods and rejects an inverted custom range", () => {
   assert.deepEqual(filtered.totals.totalPaid, [{ currency: "USD", amount: 30 }]);
 });
 
-test("uses PO line totals when the stored header total is zero", () => {
-  assert.equal(purchaseOrderAmount(0, 80, 720), 800);
-  assert.equal(purchaseOrderAmount(900, 80, 720), 900);
+test("retains a zero PO total in its saved currency", () => {
+  const report = summarizePurchasingExpenses([
+    { id: "po-zero", kind: "order", date: "2026-09-29", amount: 0, currency: "CNY", entityId: "vendor", entityName: "Vendor", entityType: "vendor" },
+  ], "2026-09-01", "2026-09-30");
+  assert.equal(report.totals.orders, 1);
+  assert.deepEqual(report.totals.orderAmount, [{ currency: "CNY", amount: 0 }]);
 });

@@ -16,6 +16,77 @@ export type ShippingPolicySummary = {
   remainingQuantity: number;
 };
 
+export const pickupCarrier = "Customer Pickup";
+export const pickupCarrierSelection = "customer_pickup";
+
+export const shippingTypeByFreightType = { small_parcel_ground: "parcel", ltl: "ltl", sea_freight: "sea_freight" } as const;
+export const shipmentFreightTypeLabels: Readonly<Record<string, string>> = {
+  parcel: "Small Parcel / Ground",
+  ltl: "LTL",
+  truck_freight: "Truck Freight",
+  sea_freight: "Sea Freight",
+  will_call: "Customer Pickup",
+  drop_ship: "Drop Ship",
+};
+
+const trackingLabels = {
+  master_tracking_number: "Master Tracking No.",
+  pro_number: "PRO No.",
+  bol_number: "Bill of Lading No.",
+} as const;
+type TrackingField = keyof typeof trackingLabels;
+
+const trackingByMethod: Readonly<Record<string, readonly TrackingField[]>> = {
+  parcel: ["master_tracking_number"],
+  ltl: ["master_tracking_number", "pro_number"],
+  truck_freight: ["master_tracking_number", "pro_number", "bol_number"],
+  sea_freight: ["master_tracking_number", "bol_number"],
+  will_call: [],
+  drop_ship: ["master_tracking_number"],
+};
+
+export function shipmentTrackingFields(shippingType?: string | null) {
+  return (trackingByMethod[shippingType ?? ""] ?? trackingByMethod.parcel)
+    .map((key) => ({ key, label: trackingLabels[key] }));
+}
+
+type ShipmentTrackingDetails = Partial<Record<TrackingField, string | null>> & { shipping_type?: string | null };
+
+export function shipmentTrackingReference(shipment: ShipmentTrackingDetails) {
+  for (const field of shipmentTrackingFields(shipment.shipping_type)) {
+    const value = shipment[field.key]?.trim();
+    if (value) return { label: field.label, value };
+  }
+  return null;
+}
+
+export function missingShipmentConfirmationDetails(shipment: ShipmentTrackingDetails & { carrier: string | null }) {
+  const missing = shipment.carrier?.trim() || shipment.shipping_type === "will_call" ? [] : ["Carrier"];
+  if (!shipment.shipping_type || !Object.hasOwn(trackingByMethod, shipment.shipping_type)) {
+    if (!missing.length) missing.push("Freight Type");
+    return missing;
+  }
+  const trackingFields = shipmentTrackingFields(shipment.shipping_type);
+  if (trackingFields.length && !shipmentTrackingReference(shipment)) {
+    missing.push(trackingFields.map((field) => field.label).join(" or "));
+  }
+  return missing;
+}
+
+export function configuredCustomerShipmentCarriers(order: {
+  ground_freight_terms_snapshot: string | null;
+  ground_carrier_snapshot: string | null;
+  ground_carrier_account_number_snapshot: string | null;
+  ltl_carrier_snapshot: string | null;
+  ltl_carrier_account_number_snapshot: string | null;
+}) {
+  if (order.ground_freight_terms_snapshot !== "collect") return [];
+  return [
+    order.ground_carrier_snapshot ? { accountNumber: order.ground_carrier_account_number_snapshot, carrier: order.ground_carrier_snapshot, shippingType: "parcel" as const } : null,
+    order.ltl_carrier_snapshot ? { accountNumber: order.ltl_carrier_account_number_snapshot, carrier: order.ltl_carrier_snapshot, shippingType: "ltl" as const } : null,
+  ].filter((carrier) => carrier !== null);
+}
+
 export function summarizeShippingPolicy(
   lines: ShippingPolicyLine[],
   availableByProduct: ReadonlyMap<string | null, number>,

@@ -32,19 +32,19 @@ export function FinancialInvoiceControls(props: FinancialInvoiceControlsProps) {
   const clearHref = `/?module=invoices&financial_section=invoices&financial_tab=${tab}&financial_page_size=${pageSize}${query ? `&financial_q=${encodeURIComponent(query)}` : ""}`;
 
   return <div className="financial-invoice-controls">
-    <div className="order-list-controls">
-      <form className="order-page-size-form" method="get">
+    <div className="order-list-controls financial-invoice-toolbar">
+      <form className="account-page-size" method="get">
         <input name="module" type="hidden" value="invoices" />
         <input name="financial_section" type="hidden" value="invoices" />
         <input name="financial_tab" type="hidden" value={tab} />
         {query ? <input name="financial_q" type="hidden" value={query} /> : null}
         <PreservedAdvancedFilters {...props} />
-        <label htmlFor="financial-invoice-page-size">Show</label>
+        <label htmlFor="financial-invoice-page-size">Invoices per page</label>
         <select defaultValue={String(pageSize)} id="financial-invoice-page-size" name="financial_page_size" onChange={(event) => event.currentTarget.form?.requestSubmit()}>
           <option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="50">50</option><option value="100">100</option>
         </select>
-        <span>invoices</span>
       </form>
+      <div className="payment-list-search-actions">
       <form className="order-search-form" method="get">
         <input name="module" type="hidden" value="invoices" />
         <input name="financial_section" type="hidden" value="invoices" />
@@ -52,12 +52,14 @@ export function FinancialInvoiceControls(props: FinancialInvoiceControlsProps) {
         <input name="financial_page_size" type="hidden" value={pageSize} />
         <PreservedAdvancedFilters {...props} />
         <label className="sr-only" htmlFor="financial-invoice-search">Search invoices</label>
-        <input defaultValue={query} id="financial-invoice-search" name="financial_q" placeholder="Search invoice, customer, or brand" />
-        <button aria-label="Search invoices" className="icon-button" title="Search invoices" type="submit">⌕</button>
+        <input defaultValue={query} id="financial-invoice-search" name="financial_q" placeholder="Search invoice, customer, or brand" type="search" />
+        <button className="small-action" type="submit">Search</button>
       </form>
-      <button className="text-action" onClick={() => setShowAdvanced((visible) => !visible)} type="button">{showAdvanced ? "Hide Advanced Search" : "Advanced Search"}</button>
+      <button aria-controls="financial-invoice-advanced" aria-expanded={showAdvanced} className="secondary-action secondary-action--light financial-invoice-advanced-toggle" onClick={() => setShowAdvanced((visible) => !visible)} type="button">Advanced Search</button>
+      </div>
     </div>
-    {showAdvanced ? <form className="invoice-advanced-search" method="get">
+    <div hidden={!showAdvanced} id="financial-invoice-advanced">
+    <form className="invoice-advanced-search advanced-filter-grid financial-invoice-advanced" method="get">
       <input name="module" type="hidden" value="invoices" />
       <input name="financial_section" type="hidden" value="invoices" />
       <input name="financial_tab" type="hidden" value={tab} />
@@ -70,6 +72,7 @@ export function FinancialInvoiceControls(props: FinancialInvoiceControlsProps) {
       <label>Customer Name or ID<input defaultValue={customer} name="financial_customer" placeholder="Customer name or account no." /></label>
       <label>Product Item SKU(s)<input defaultValue={skus} name="financial_skus" placeholder="SKU-001, SKU-002" /></label>
       <div className="invoice-advanced-search-actions"><button className="primary-action" type="submit">Apply Filters</button><a className="text-action" href={clearHref}>Clear Filters</a></div>
-    </form> : null}
+    </form>
+    </div>
   </div>;
 }

@@ -27,7 +27,7 @@ export function ProductDistributionsReport({ brandId, brands, data, error, price
     </form>
     {error ? <p className="form-error" role="alert">{error}</p> : null}
     {data ? <>
-      <p className="product-distributions-summary">{numberFormatter.format(data.total)} non-deleted SKUs · {brands.find((brand) => brand.id === brandId)?.name ?? "All brands"}</p>
+      <p className="product-distributions-summary">{numberFormatter.format(data.total)} non-deleted SKUs in the current catalog · {brands.find((brand) => brand.id === brandId)?.name ?? "All brands"}</p>
       <div className="product-distribution-grid">
         <DistributionSection rows={data.types} title="Product type distribution" total={data.total} />
         <DistributionSection rows={data.styles} title="Style / Suite distribution" total={data.total} />

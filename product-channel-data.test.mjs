@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { channelImageFileNames, isChannelDataSection, latestSpecSheetName, normalizeOptionalWebUrl, parseChannelDataSectionFields } from "./src/lib/product-channel-data.ts";
+import { channelImageFileLists, channelImageFileNames, isChannelDataSection, latestSpecSheetName, normalizeOptionalWebUrl, parseChannelDataSectionFields, selectedSpecSheet, specSheetFileHref } from "./src/lib/product-channel-data.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -34,23 +34,32 @@ test("section-specific validation retains the selected section", () => {
   assert.match(parseChannelDataSectionFields("media", form).error, /Marketing Video URL/);
 });
 
-test("every Channel Data editor includes product and section navigation", () => {
+test("Channel Data editors use the shared breadcrumb and return to the Channel Data tab", () => {
   const form = read("src/components/products/product-channel-data-form.tsx");
 
-  assert.match(form, /PRODUCT_DETAIL_TABS\.map/);
-  assert.match(form, /aria-label="Product detail tabs"/);
+  assert.match(form, /productEditorReturn\(product.id, channelContext, "channel"\)/);
+  assert.match(form, /<header>\s*<ProductBreadcrumb product=\{product\} section="channel"[^>]+current=\{title\}/);
+  assert.doesNotMatch(form, /<ProductEditHeader[^>]+destination=/);
+  assert.match(form, /<ProductEditorDraftGuard section="Channel Data"/);
+  assert.match(form, /setupFlow \? <ProductSetupGuide currentStep="channel"/);
+  assert.doesNotMatch(form, /aria-label="Product detail tabs"/);
   assert.match(form, /aria-label="Channel Data sections"/);
-  assert.match(form, /module=edit-product-channel-data&product=/);
+  assert.match(form, /productEditHref\("edit-product-channel-data", product.id, channelContext, \{ channel_section: section.key \}\)/);
 });
 
-test("product main-tab editors share product navigation", () => {
+test("section editors share a return header and retain the product setup guide", () => {
   const editForms = read("src/components/products/product-edit-forms.tsx");
   const documents = read("src/components/products/product-setup-documents.tsx");
 
   assert.match(editForms, /export function ProductEditNavigation/);
-  for (const activeTab of ["profile", "packing", "inventory", "parts", "vendors"]) {
+  for (const activeTab of ["parts", "vendors"]) {
     assert.match(editForms, new RegExp(`activeTab="${activeTab}"`));
   }
+  assert.match(editForms, /<ProductSetupGuide currentStep="pricing"/);
+  for (const step of ["profile", "specs", "packing", "inventory"]) {
+    assert.match(editForms, new RegExp(`setupFlow(?: && !returnToPart)? \\? <ProductSetupGuide currentStep="${step}"`));
+  }
+  assert.match(editForms, /<ProductEditHeader\s[^>]*\bdestination=\{destination\}/);
   assert.match(documents, /activeTab="documents"/);
   assert.match(documents, /setupFlow=\{setupFlow\}/);
 });
@@ -78,6 +87,18 @@ test("uses the latest spec sheet, not an unrelated product document", () => {
   ]), "Current sheet");
 });
 
+test("image filename lists keep commas inside filenames and retain the primary marker", () => {
+  assert.deepEqual(channelImageFileLists([
+    { image_category: "stock", is_default_thumbnail: false, original_file_name: "side.jpg" },
+    { image_category: "detail", is_default_thumbnail: false, original_file_name: "detail, brass.jpg" },
+    { image_category: "stock", is_default_thumbnail: true, original_file_name: "main.jpg" },
+  ]), {
+    stock: ["main.jpg (Primary)", "side.jpg"],
+    detail: ["detail, brass.jpg"],
+    lifestyle: [],
+  });
+});
+
 test("falls back to filename and handles no spec sheet", () => {
   assert.equal(latestSpecSheetName([{ document_type: "spec_sheet", display_name: null, original_file_name: "fixture.pdf", uploaded_at: "2026-01-01" }]), "fixture.pdf");
   assert.equal(latestSpecSheetName([]), null);
@@ -89,4 +110,29 @@ test("optional web addresses accept blanks and domains without a scheme", () => 
   assert.equal(normalizeOptionalWebUrl("www.youtube.com"), "https://www.youtube.com/");
   assert.equal(normalizeOptionalWebUrl("https://example.com/spec.pdf"), "https://example.com/spec.pdf");
   assert.throws(() => normalizeOptionalWebUrl("not a url"));
+});
+
+test("the spec sheet selection survives a separate media form save", () => {
+  const form = new FormData();
+  form.set("spec_sheet_url", "https://example.com/unsaved.pdf");
+  form.set("marketing_video_url", "https://example.com/video");
+  const saved = parseChannelDataSectionFields("media", form);
+  assert.equal(saved.error, null);
+  assert.equal(saved.fields.marketing_video_url, "https://example.com/video");
+  assert.equal(Object.hasOwn(saved.fields, "spec_sheet_url"), false);
+});
+
+test("selects the saved upload or external link and respects explicit removal", () => {
+  const older = "aaaaaaaa-1111-2222-3333-444444444444";
+  const latest = "bbbbbbbb-1111-2222-3333-444444444444";
+  const documents = [
+    { file_id: older, original_file_name: "selected.pdf", display_name: null, document_type: "spec_sheet", uploaded_at: "2026-11-01" },
+    { file_id: latest, original_file_name: "latest.pdf", display_name: null, document_type: "spec_sheet", uploaded_at: "2026-12-01" },
+  ];
+  assert.equal(selectedSpecSheet(documents, specSheetFileHref(older)).name, "selected.pdf");
+  assert.equal(selectedSpecSheet(documents, specSheetFileHref(older)).downloadHref, specSheetFileHref(older) + "?download=1");
+  assert.equal(selectedSpecSheet(documents, null).name, "latest.pdf");
+  assert.equal(selectedSpecSheet(documents, "https://example.com/spec.pdf").href, "https://example.com/spec.pdf");
+  assert.equal(selectedSpecSheet(documents, ""), null);
+  assert.equal(selectedSpecSheet(documents, specSheetFileHref("cccccccc-1111-2222-3333-444444444444")), null);
 });

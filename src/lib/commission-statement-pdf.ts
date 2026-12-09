@@ -1,6 +1,5 @@
 import "server-only";
 
-import { chromium } from "playwright-core";
 import type { loadCommissionStatement } from "@/lib/commission-statement";
 import { commissionStatementStatusLabel, money } from "@/lib/formatters";
 
@@ -63,6 +62,7 @@ export async function generateCommissionStatementPdf(data: NonNullable<Awaited<R
     <h2>Included Invoices</h2>${invoiceSection}
   </body></html>`;
 
+  const { chromium } = await import("playwright-core");
   const browser = await chromium.launch({
     channel: process.env.ERP_CHROME_EXECUTABLE ? undefined : "chrome",
     executablePath: process.env.ERP_CHROME_EXECUTABLE || undefined,

@@ -1,5 +1,4 @@
 import "server-only";
-import { chromium } from "playwright-core";
 import type { BestSellersData } from "@/lib/best-sellers-data";
 
 export type BestSellersPdfOptions = { includePieces: boolean; includeAmount: boolean };
@@ -25,6 +24,7 @@ export async function generateBestSellersPdf(data: BestSellersData, from: string
   ${data.mixedCurrencies && options.includeAmount ? "<p>Multiple currencies: amounts are hidden and ranking uses pieces.</p>" : ""}
   <table><thead><tr><th>Rank</th><th>SKU</th><th>Product</th>${options.includePieces ? '<th class="num">Net pieces</th>' : ""}${options.includeAmount ? '<th class="num">Net amount</th>' : ""}</tr></thead><tbody>${rows || `<tr><td colspan="${columnCount}">No qualifying sales in this period.</td></tr>`}</tbody></table>
   <p class="note">Issued invoices from regular orders, less posted product credits. Display orders excluded. Returns reduce pieces and amount; other product credits reduce amount only.${data.unlinkedCredits ? " Unlinked credit lines excluded." : ""}</p></body></html>`;
+  const { chromium } = await import("playwright-core");
   const browser = await chromium.launch({
     channel: process.env.ERP_CHROME_EXECUTABLE ? undefined : "chrome",
     executablePath: process.env.ERP_CHROME_EXECUTABLE || undefined,

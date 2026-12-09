@@ -5,7 +5,7 @@ import { canOpenErpRoute } from "@/lib/erp-workspace-access";
 import { browserSessionCookieOptions, isSupabaseSessionCookie } from "@/lib/supabase/session-cookies";
 import type { Database } from "@/types/supabase";
 
-const publicAuthPaths = new Set(["/sign-in", "/staff/accept", "/staff/password", "/staff/security"]);
+const publicAuthPaths = new Set(["/sign-in", "/staff/accept", "/staff/password", "/staff/security", "/staff/forgot-password", "/staff/reset-password"]);
 const staffSessionPath = "/staff/session";
 const privateHeaders = { "Cache-Control": "private, no-store" };
 

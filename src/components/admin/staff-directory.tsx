@@ -85,6 +85,11 @@ export async function StaffDirectory({ selectedId }: { selectedId?: string }) {
         <p>{selected.email} · {stateLabel(selected)}</p>
       </header>
       <p>Effective access after MFA · Staff Reports Preview {canUseReport ? "allowed" : "denied"} · Users and Roles {selected.is_active && selected.auth_user_id && assigned.some(({ role_code }) => role_code === "system_admin") ? "allowed" : "denied"}</p>
+      {selected.is_active && selected.auth_user_id && selected.last_login_at ? (
+        <StaffManagementForm key={selected.id} label="Send password reset email" operation="send-password-reset" target={selected.id}>
+          <p>Send a reset link to {selected.display_name} ({selected.email}).</p>
+        </StaffManagementForm>
+      ) : null}
       <h4>Assigned roles</h4>
       {assigned.length ? <ul className="staff-assigned-roles">{assigned.map((role) => <li key={role.id}>
         <span>{role.name}</span>

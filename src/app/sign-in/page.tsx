@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { loadStaffIdentity, staffSignInDestination } from "@/lib/staff-access";
 import { SignInPasswordField } from "./password-field";
 import { StaffSignInCard } from "./sign-in-card";
@@ -18,6 +19,7 @@ export default async function StaffSignIn({ searchParams }: { searchParams: Prom
   return (
     <StaffSignInCard title="Sign in to ERP">
       {message ? <p className="form-error" role="alert">{message}</p> : null}
+      {status === "password-reset" ? <p role="status">Password updated. Sign in with your new password.</p> : null}
       <form className="erp-sign-in-form" action="/staff/session" method="post">
         <input name="intent" type="hidden" value="login" />
         <div className="erp-sign-in-field">
@@ -25,6 +27,7 @@ export default async function StaffSignIn({ searchParams }: { searchParams: Prom
           <input id="erp-sign-in-email" autoComplete="username" name="email" type="email" required />
         </div>
         <SignInPasswordField />
+        <div><Link className="text-action" href="/staff/forgot-password">Forgot password?</Link></div>
         <button className="primary-action" type="submit">Sign in</button>
       </form>
     </StaffSignInCard>

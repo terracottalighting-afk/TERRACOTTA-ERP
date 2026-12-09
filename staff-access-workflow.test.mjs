@@ -89,6 +89,11 @@ test("only MFA-verified admins can invite and grant access, and deactivation blo
   };
   const dependencies = {
     "server-only": {},
+    "@/lib/staff-password-recovery": { sendStaffPasswordResetAsAdmin: async (actor, target) => {
+      assert.equal(actor, adminId);
+      assert.equal(target, staffId);
+      return { notice: "Password reset email sent." };
+    } },
     "@/lib/supabase/admin": { createSupabaseAdminClient: () => db, createSupabaseUntypedAdminClient: () => db },
     "@/lib/supabase/server": { createSupabaseServerClient: async () => auth },
     "@/lib/internal-approval-access": { internalErpUserHasPermission: async (_db, id) => roles.has(id) },
@@ -104,6 +109,8 @@ test("only MFA-verified admins can invite and grant access, and deactivation blo
     return data;
   };
   const invite = form({ operation: "invite", name: "Test Staff", email: "viewer@example.invalid" });
+  const reset = form({ operation: "send-password-reset", target: staffId });
+  assert.match((await manageStaff({}, reset)).error, /verified MFA/);
   assert.match((await manageStaff({}, invite)).error, /verified MFA/);
   assert.equal(invitations, 0);
   assurance = "aal2";
@@ -115,7 +122,10 @@ test("only MFA-verified admins can invite and grant access, and deactivation blo
   assert.equal(await sessions.verifyStaffMfa(form({ code: "123456", factor_id: "fixture-factor" })), "/");
   assert.equal(await access.canViewStaffReport(staffId), false);
   assert.match((await manageStaff({}, form({ operation: "assign", target: staffId, role: viewerRole }))).error, /System Admin/);
+  assert.match((await manageStaff({}, reset)).error, /System Admin/);
   currentUser = "admin-auth";
+  assurance = "aal2";
+  assert.equal((await manageStaff({}, reset)).notice, "Password reset email sent.");
   assert.equal((await manageStaff({}, form({ operation: "assign", target: staffId, role: viewerRole }))).notice, "Role assigned.");
   currentUser = "staff-auth";
   assert.equal((await access.loadStaffIdentity()).roles[0].role_code, "reports_viewer");

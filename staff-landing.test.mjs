@@ -82,6 +82,14 @@ function serverFixture() {
   };
   const mocks = {
     "server-only": {},
+    "@/lib/staff-password-recovery": {
+      requestStaffPasswordReset: async () => "/staff/forgot-password?status=requested",
+      beginStaffPasswordReset: async () => ({ cookie: "sealed-fixture" }),
+      completeStaffPasswordReset: async () => ({ destination: "/sign-in?status=password-reset" }),
+      staffRecoveryCookie: "erp-staff-password-recovery",
+      staffRecoveryMaxAge: 600,
+      staffRecoveryPath: "/staff/reset-password",
+    },
     "@supabase/ssr": {
       createServerClient: (_url, _key, { cookies }) => authClient(
         () => cookies.getAll().find(({ name }) => name === cookieName)?.value ?? "",
@@ -115,9 +123,9 @@ function serverFixture() {
     method,
     headers: session ? { cookie: cookieName + "=" + session } : {},
   });
-  const submit = (fields) => POST(new NextRequest(origin + "/staff/session", {
+  const submit = (fields, headers = { origin }) => POST(new NextRequest(origin + "/staff/session", {
     method: "POST",
-    headers: { origin },
+    headers,
     body: new URLSearchParams(fields),
   }));
   const dashboard = async () => renderToStaticMarkup(await Home({ searchParams: Promise.resolve({}) }));
@@ -193,4 +201,24 @@ test("the staff cookie lasts only for the browser session and can still be remov
   assert.equal(browserSessionCookieOptions({ path: "/", maxAge: 0 }).maxAge, 0);
   assert.equal(isSupabaseSessionCookie(cookieName + ".0", "http://fixture.invalid"), true);
   assert.equal(isSupabaseSessionCookie("sb-other-auth-token", "http://fixture.invalid"), false);
+});
+
+test("recovery pages are reachable while signed out and a reset clears ERP session cookies", async () => {
+  const erp = serverFixture();
+  for (const path of ["/staff/forgot-password", "/staff/reset-password"]) {
+    assert.equal((await erp.proxy(erp.request(path))).status, 200);
+    assert.equal((await erp.proxy(erp.request(path, "POST"))).status, 405);
+  }
+  const sent = await erp.submit({ intent: "request-reset" });
+  assert.equal(sent.headers.get("location"), origin + "/staff/forgot-password?status=requested");
+  const denied = await erp.submit({ intent: "complete-reset" }, { origin: "https://cross-origin.invalid" });
+  assert.equal(denied.status, 403);
+  const begun = await erp.submit({ intent: "begin-reset" });
+  assert.deepEqual(await begun.json(), { destination: "/staff/reset-password" });
+  assert.match(begun.headers.get("set-cookie"), /erp-staff-password-recovery=sealed-fixture;.*Path=\/staff;.*HttpOnly/i);
+  const reset = await erp.submit({ intent: "complete-reset" }, { origin, cookie: `${cookieName}.0=fixture; other=value` });
+  assert.deepEqual(await reset.json(), { destination: "/sign-in?status=password-reset" });
+  assert.match(reset.headers.get("set-cookie"), new RegExp(cookieName + "\\.0=;"));
+  assert.doesNotMatch(reset.headers.get("set-cookie"), /other=/);
+  assert.equal((await erp.proxy(erp.request("/"))).headers.get("location"), origin + "/sign-in");
 });

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { loadStaffIdentity } from "@/lib/staff-access";
+import { sendStaffPasswordResetAsAdmin } from "@/lib/staff-password-recovery";
 import { createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
 
 export type StaffFormState = { error?: string; notice?: string };
@@ -44,11 +45,12 @@ export async function manageStaff(_state: StaffFormState, form: FormData): Promi
     return { notice: "Invitation sent. The new staff account has no assigned roles." };
   }
 
-  if (!["assign", "remove", "deactivate"].includes(operation)) return { error: "Choose a valid staff action." };
+  if (!["assign", "remove", "deactivate", "send-password-reset"].includes(operation)) return { error: "Choose a valid staff action." };
   const target = String(form.get("target") ?? "");
+  if (!uuid.test(target)) return { error: "Select an existing staff account." };
+  if (operation === "send-password-reset") return sendStaffPasswordResetAsAdmin(identity.staff.id, target);
   const role = String(form.get("role") ?? "");
   const reason = String(form.get("reason") ?? "").trim();
-  if (!uuid.test(target)) return { error: "Select an existing staff account." };
   if (operation === "deactivate" ? !reason || reason.length > 300 : !uuid.test(role)) {
     return { error: operation === "deactivate" ? "Enter a deactivation reason of up to 300 characters." : "Select a role." };
   }

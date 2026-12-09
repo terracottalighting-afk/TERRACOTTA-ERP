@@ -1,30 +1,10 @@
 import "server-only";
 
 import type { ShowroomDisplayOrder } from "@/lib/primary-showroom-display-types";
-import { createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
-
-type OrderLine = {
-  id: string;
-  line_number: number;
-  discount_percent: number;
-  order: { id: string; sales_order_number: string; customer_po_number: string; order_date: string };
-  packed: {
-    product_id: string;
-    discount_percent_snapshot: number;
-    list: {
-      id: string;
-      packing_list_number: string;
-      sales_order_id: string;
-      customer_account_id: string;
-      customer_location_id: string | null;
-      status: string;
-      ship_date: string | null;
-    };
-  }[];
-};
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export async function getShowroomDisplayOrders(customerId: string, locationId: string, productId: string, lineId?: string): Promise<ShowroomDisplayOrder[]> {
-  const db = createSupabaseUntypedAdminClient();
+  const db = createSupabaseAdminClient();
   const orders: ShowroomDisplayOrder[] = [];
   for (let offset = 0; ; offset += 200) {
     const query = db.from("sales_order_line")
@@ -38,7 +18,7 @@ export async function getShowroomDisplayOrders(customerId: string, locationId: s
     if (lineId) query.eq("id", lineId);
     const { data, error } = await query;
     if (error) throw new Error("Could not verify orders and shipments for this product.");
-    for (const line of (data ?? []) as OrderLine[]) {
+    for (const line of data ?? []) {
       const shipments = new Map<string, ShowroomDisplayOrder["shipments"][number]>();
       for (const { product_id, discount_percent_snapshot, list } of line.packed) {
         if (product_id !== productId || !list.ship_date || !["shipped", "invoiced"].includes(list.status)) continue;

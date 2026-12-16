@@ -50,11 +50,12 @@ export function SalesRepAgenciesDashboard({
   page: AgencyPage;
   pageSize: number;
   view: DashboardView;
-  removeSalesRepAction: (formData: FormData) => void | Promise<void>;
+  removeSalesRepAction?: (formData: FormData) => void | Promise<void>;
   salesReps: SalesRep[];
-  updateAgencyStatusAction: (formData: FormData) => void | Promise<void>;
+  updateAgencyStatusAction?: (formData: FormData) => void | Promise<void>;
 }) {
   const panelId = useId();
+  const showManagement = Boolean(removeSalesRepAction && updateAgencyStatusAction);
   const router = useRouter();
   const [expandedAgencies, setExpandedAgencies] = useState<string[]>([]);
   const views = [
@@ -112,7 +113,7 @@ export function SalesRepAgenciesDashboard({
             </button>
           ))}
         </div>
-        {view === "active" ? (
+        {view === "active" && showManagement ? (
           <Link className="primary-action" href="/?module=sales-rep-agency-edit">Create Agency</Link>
         ) : null}
       </div>
@@ -128,29 +129,29 @@ export function SalesRepAgenciesDashboard({
                 <th>Email</th>
                 <th>Phone</th>
                 <th>Status</th>
-                <th>Actions</th>
+                {showManagement && <th>Actions</th>}
               </tr>
             </thead>
             <tbody>
               {salesReps.map((salesRep) => (
                 <tr key={salesRep.id}>
                   <td>
-                    <Link
+                    {showManagement ? <Link
                       className="record-link"
                       href={`/?module=sales-rep&rep=${salesRep.id}`}
                     >
                       {salesRep.name}
-                    </Link>
+                    </Link> : salesRep.name}
                   </td>
                   <td>
-                    {salesRep.agency ? (
+                    {salesRep.agency ? showManagement ? (
                       <Link
                         className="record-link"
                         href={`/?module=sales-rep-agency&agency=${salesRep.agency.id}`}
                       >
                         {salesRep.agency.name}
                       </Link>
-                    ) : (
+                    ) : salesRep.agency.name : (
                       "Independent"
                     )}
                   </td>
@@ -163,14 +164,14 @@ export function SalesRepAgenciesDashboard({
                       value={salesRep.status === "active" ? "Active" : "Inactive"}
                     />
                   </td>
-                  <td>
+                  {removeSalesRepAction && <td>
                     {salesRep.agency ? <form action={removeSalesRepAction}><input name="agency_id" type="hidden" value={salesRep.agency.id} /><input name="sales_rep_id" type="hidden" value={salesRep.id} /><ConfirmRemoveButton label="Remove from Agency" message="This removes the sales rep from their agency and clears their sub-territory coverage. The Sales Rep record will remain in the system." variant="text" /></form> : "-"}
-                  </td>
+                  </td>}
                 </tr>
               ))}
               {!salesReps.length ? (
                 <tr>
-                  <td colSpan={7}>No sales reps have been configured.</td>
+                  <td colSpan={showManagement ? 7 : 6}>No sales reps have been configured.</td>
                 </tr>
               ) : null}
             </tbody>
@@ -183,10 +184,10 @@ export function SalesRepAgenciesDashboard({
                 <th role="columnheader" scope="col">Code</th>
                 <th role="columnheader" scope="col">Main Contact</th>
                 <th role="columnheader" scope="col">Email</th>
-                <th role="columnheader" scope="col" className="agency-commission">Default Commission</th>
-                <th role="columnheader" scope="col">Pending Commission</th>
+                {showManagement && <><th role="columnheader" scope="col" className="agency-commission">Default Commission</th>
+                <th role="columnheader" scope="col">Pending Commission</th></>}
                 <th role="columnheader" scope="col">Status</th>
-                <th role="columnheader" scope="col">Actions</th>
+                {showManagement && <th role="columnheader" scope="col">Actions</th>}
               </tr>
             </thead>
             <tbody role="rowgroup">
@@ -200,17 +201,17 @@ export function SalesRepAgenciesDashboard({
                   <Fragment key={agency.id}>
                     <tr className="agency-directory-row" role="row">
                       <td className="agency-directory-name" role="cell">
-                        <Link
+                        {showManagement ? <Link
                           className="record-link"
                           href={`/?module=sales-rep-agency&agency=${agency.id}`}
                         >
                           {agency.name}
-                        </Link>
+                        </Link> : agency.name}
                       </td>
                       <td data-label="Code" role="cell">{agency.agency_code}</td>
                       <td data-label="Main Contact" role="cell">{agency.main_contact_name ?? "-"}</td>
                       <td data-label="Email" role="cell">{agency.email ?? "-"}</td>
-                      <td className="agency-commission" data-label="Default Commission" role="cell">{agency.commission_default_percent}%</td>
+                      {showManagement && <><td className="agency-commission" data-label="Default Commission" role="cell">{agency.commission_default_percent}%</td>
                       <td data-label="Pending Commission" role="cell">
                         {count ? <button
                           aria-controls={detailsId}
@@ -222,18 +223,18 @@ export function SalesRepAgenciesDashboard({
                         >
                           {summary}<span aria-hidden="true">{expanded ? "▴" : "▾"}</span>
                         </button> : <span className="agency-pending-summary">{summary}</span>}
-                      </td>
+                      </td></>}
                       <td data-label="Status" role="cell">
                         <StatusBadge
                           tone={agency.status === "active" ? "good" : "warn"}
                           value={agency.status === "active" ? "Active" : "Inactive"}
                         />
                       </td>
-                      <td className="agency-status-action" data-label="Actions" role="cell">
+                      {updateAgencyStatusAction && <td className="agency-status-action" data-label="Actions" role="cell">
                         <SalesRepAgencyStatusControl agencyId={agency.id} agencyName={agency.name} status={agency.status} updateAction={updateAgencyStatusAction} />
-                      </td>
+                      </td>}
                     </tr>
-                    {count ? <tr className="agency-pending-row" hidden={!expanded} id={detailsId} role="row">
+                    {showManagement && count ? <tr className="agency-pending-row" hidden={!expanded} id={detailsId} role="row">
                       <td colSpan={8} role="cell">
                         {expanded ? <table aria-label={`Pending commission invoices for ${agency.name}`} className="data-table agency-pending-invoices">
                           <thead><tr>
@@ -254,7 +255,7 @@ export function SalesRepAgenciesDashboard({
               })}
               {!agencies.length ? (
                 <tr>
-                  <td colSpan={8}>No {view} sales rep agencies have been configured.</td>
+                  <td colSpan={showManagement ? 8 : 5}>No {view} sales rep agencies have been configured.</td>
                 </tr>
               ) : null}
             </tbody>

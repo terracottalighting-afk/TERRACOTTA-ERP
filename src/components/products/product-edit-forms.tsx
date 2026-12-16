@@ -1,3 +1,5 @@
+import type { ErpEditorAction } from "@/components/ui/erp-form";
+import { CompactEditor } from "@/components/ui/compact-editor";
 import { AddProductStatusFields } from "./add-product-status-fields";
 import { AddProductFormFields, AddProductIdentityFields } from "./add-product-form-fields";
 import type { AddProductErrors } from "@/lib/add-product-validation";
@@ -1367,6 +1369,7 @@ export async function EditProductVendorsForm({
 
 export async function EditProductDescriptionForm({
   error,
+  returnContext = {},
   loadProduct,
   marketingMaterials = false,
   productId,
@@ -1374,53 +1377,40 @@ export async function EditProductDescriptionForm({
   setupFlow = false,
 }: {
   error?: string;
+  returnContext?: ProductEditReturn;
   loadProduct: LoadProduct;
   marketingMaterials?: boolean;
   productId?: string;
-  saveAction: FormAction;
+  saveAction: ErpEditorAction;
   setupFlow?: boolean;
 }) {
   const product = productId ? await loadProduct(productId) : null;
   if (!product) {
     return <section className="dashboard-panel"><div className="form-alert">Product was not found.</div></section>;
   }
-  const returnHref = `/?module=products&product=${product.id}&product_tab=profile`;
+  const returnHref = productDetailHref(product.id, returnContext.listState, "profile", returnContext.warehouseReturn);
   const nextLabel = marketingMaterials ? "Images" : "Specs";
-  const nextHref = productEditHref(productSetupAfterContent(marketingMaterials), product.id, {}, {
+  const nextHref = productEditHref(productSetupAfterContent(marketingMaterials), product.id, returnContext, {
     ...(marketingMaterials ? {} : { spec_section: "dimensions" }), setup: "product", setup_completed: "content",
   });
 
   return (
-    <section className="dashboard-panel">
-      <section className="record-hero">
-        <div>
-          <Link className="subtle-link" href={returnHref}>Product Detail</Link>
-          <div className="record-title-row"><h2>{setupFlow ? "Product Content" : "Edit Product Description"}</h2></div>
-          <p>{product.sku} / {product.name}</p>
-        </div>
-      </section>
-      {error ? <div className="form-alert" role="alert">{decodeURIComponent(error)}</div> : null}
-      {setupFlow ? <ProductSetupGuide currentStep="content" productId={product.id} /> : null}
-      <form action={saveAction} className="customer-form">
+    <section className="description-entry">
+      <ProductBreadcrumb product={product} section="profile" listState={returnContext.listState}
+        warehouseReturn={returnContext.warehouseReturn} current={setupFlow ? "Product Content" : "Edit Product Description"} />
+      <p>{product.sku} / {product.name}</p>
+      {setupFlow ? <ProductSetupGuide currentStep="content" productId={product.id} returnContext={returnContext} /> : null}
+      <CompactEditor key={product.id} title={setupFlow ? "Product Content" : "Edit Product Description"}
+        layout="description" saveAction={saveAction} cancel={returnHref} error={error} errorField="description"
+        submitLabel={setupFlow ? `Save Description and Continue to ${nextLabel}` : "Save Changes"}
+        extraAction={setupFlow ? <Link className="secondary-action secondary-action--light" href={nextHref}>Skip to {nextLabel}</Link> : null}>
+        <ProductEditReturnFields context={returnContext} />
         <input name="product_id" type="hidden" value={product.id} />
         {setupFlow ? <input name="setup_flow" type="hidden" value="product" /> : null}
-        <fieldset>
-          <legend>Description</legend>
-          <div className="form-grid">
-            <label className="full-width-field">
-              Product Description
-              <textarea defaultValue={product.description ?? ""} maxLength={3500} name="description" rows={10} />
-            </label>
-          </div>
-        </fieldset>
-        <div className="form-actions">
-          <ProductSaveButton label={setupFlow ? `Save Description and Continue to ${nextLabel}` : "Save Description"} />
-          {setupFlow ? (
-            <Link className="secondary-action secondary-action--light" href={nextHref}>Skip to {nextLabel}</Link>
-          ) : null}
-          <Link className="secondary-action secondary-action--light" href={returnHref}>Cancel</Link>
-        </div>
-      </form>
+        <label className="full-width-field">Description
+          <textarea defaultValue={product.description ?? ""} maxLength={3500} name="description" rows={10} />
+        </label>
+      </CompactEditor>
     </section>
   );
 }
@@ -1773,7 +1763,7 @@ export async function EditProductPricingForm({
       <div className="form-actions">
         <ProductSaveButton label={setupFlow ? "Save Pricing / Finish and Continue to Product Content" : "Save Pricing / Finish"} />
         <Link className="secondary-action secondary-action--light" href={destination.href}>Cancel</Link>
-        {setupFlow ? <Link className="secondary-action secondary-action--light" href={`/?module=edit-product-description&product=${product.id}&setup=product&setup_completed=pricing`}>Skip to Product Content</Link> : null}
+        {setupFlow ? <Link className="secondary-action secondary-action--light" href={productEditHref("edit-product-description", product.id, returnContext, { setup: "product", setup_completed: "pricing" })}>Skip to Product Content</Link> : null}
       </div>
     </form>
   </section>;

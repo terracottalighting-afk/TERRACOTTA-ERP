@@ -28,6 +28,7 @@ export type QaWorkspace = {
   actors?: Record<string, string>;
   finalized?: Record<string, { date: string; actor?: string }>;
   finalizationAvailable?: boolean;
+  canReadReports?: boolean;
   canEditQa?: boolean;
   hasQaActor?: boolean;
   correctionsAvailable: boolean;
@@ -97,7 +98,7 @@ export function ExFactoryQaPanel({ purchasingOrigin, addProductAction, addingPro
     <div className="section-title qa-inspection-heading">
       <div><h3>Ex-Factory QA</h3><p>{inspection ? inspection.inspection_number : "Inspection results have not been started."}</p></div>
       <div className="qa-inspection-heading-actions">
-        <nav aria-label="Purchase order reports" className="qa-report-links">
+        {qa.canReadReports!==false&&<><nav aria-label="Purchase order reports" className="qa-report-links">
           <div><Link className="text-action" href={`/inspection-reports/${orderId}/overall`}>Overall Inspection Report</Link><small>Internal PO-wide inspection progress</small></div>
         </nav>
         <form action={openVendorQaReportAction}>
@@ -105,7 +106,7 @@ export function ExFactoryQaPanel({ purchasingOrigin, addProductAction, addingPro
           <input name="purchasing_return" type="hidden" value={purchasingOrigin ?? ""} />
           <input name="qa_line" type="hidden" value={selectedLine?.id ?? ""} />
           <ProductSaveButton label="Export QA Report" pendingLabel="Preparing report..." secondary />
-        </form>
+        </form></>}
         {canEditQa ? <>{addProductButton}{addingProduct ? <Link className="text-action" href={baseHref}>Cancel</Link> : null}</> : null}
       </div>
     </div>
@@ -124,7 +125,7 @@ export function ExFactoryQaPanel({ purchasingOrigin, addProductAction, addingPro
             <span><InspectionPointCounts summary={productSummary} /></span>
           </div>
         </div>
-        <Link className="secondary-action secondary-action--light" href={{ pathname: `/inspection-reports/${orderId}/${selectedLine.id}`, query: purchasingOrigin ? { purchasing_return: purchasingOrigin } : undefined }}>View Item Inspection Report</Link>
+        {qa.canReadReports!==false&&<Link className="secondary-action secondary-action--light" href={{ pathname: `/inspection-reports/${orderId}/${selectedLine.id}`, query: purchasingOrigin ? { purchasing_return: purchasingOrigin } : undefined }}>View Item Inspection Report</Link>}
       </header>
       {issues.length ? <nav aria-label="Jump to failed inspection points" className="qa-issue-jumps"><span>Jump to failure</span>{issues.map(({ point, issue }) => <a className="table-link" href={`#qa-point-${point.id}`} key={point.id}>{issue.firstFailure.checkpoint_name || point.point_name}</a>)}</nav> : null}
       {canEditQa && hasInspectionDetails && !samplingSetupMissing && !finalized ? <details className="qa-sample-editor">

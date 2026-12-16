@@ -11,7 +11,7 @@ export function orderStatusPackingLists(
   packingLists: { id: string; packing_list_number: string; freight_shipment_id: string | null; ship_date: string | null; carrier_snapshot: string | null; tracking_number: string | null }[],
   packingLines: { id: string; sales_order_line_id: string; packing_list_id: string; quantity_shipped: number }[],
   orderLines: { id: string; product_sku_snapshot: string; product_name_snapshot: string }[],
-  shipments: { id: string; carrier: string | null; master_tracking_number: string | null }[],
+  shipments: { id: string; carrier: string | null; trackingReference?: string; master_tracking_number: string | null }[],
 ): OrderStatusPackingList[] {
   const orderLinesById = new Map(orderLines.map((line) => [line.id, line]));
   const shipmentsById = new Map(shipments.map((shipment) => [shipment.id, shipment]));
@@ -40,7 +40,7 @@ export function orderStatusPackingLists(
       packingListNumber: packingList.packing_list_number,
       shipDate: packingList.ship_date,
       carrier: shipment?.carrier?.trim() || packingList.carrier_snapshot?.trim() || null,
-      trackingNumber: shipment?.master_tracking_number?.trim() || packingList.tracking_number?.trim() || null,
+      trackingNumber: shipment?.trackingReference || shipment?.master_tracking_number?.trim() || packingList.tracking_number?.trim() || null,
       items,
     }];
   });

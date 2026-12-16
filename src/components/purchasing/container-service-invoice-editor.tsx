@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import { dateLabel } from "@/lib/formatters";
 
@@ -16,7 +17,7 @@ export function ContainerServiceInvoiceEditor({ container, draftDocuments, error
   const [uploadedDocuments, setUploadedDocuments] = useState(draftDocuments);
   const [truckingProviderName, setTruckingProviderName] = useState(invoice?.agency_name_snapshot ?? "");
   const fileInput = useRef<HTMLInputElement>(null);
-  if (!container) return <section className="dashboard-panel"><div className="form-alert">Container was not found.</div><a className="secondary-action secondary-action--light" href="/?module=purchasing">Back to Purchasing</a></section>;
+  if (!container) return <section className="dashboard-panel"><div className="form-alert">Container was not found.</div><Link prefetch={false} className="secondary-action secondary-action--light" href="/?module=purchasing">Back to Purchasing</Link></section>;
   const isShipping = serviceType === "shipping_agency";
   const isCustoms = serviceType === "tariff_broker";
   const title = isShipping ? "Shipping Service Invoice" : isCustoms ? "Customs Broker Service Invoice" : "Container Trucking Service Invoice";

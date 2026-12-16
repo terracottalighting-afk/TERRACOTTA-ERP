@@ -14,11 +14,12 @@ export function ShipmentFreightFields({
   const helpId = useId();
   const applicable = shipmentTrackingFields(shippingType);
   const saved = { master_tracking_number: masterTrackingNumber, pro_number: proNumber, bol_number: bolNumber };
-  const fields = shipmentTrackingFields("truck_freight");
+  const fields = shipmentTrackingFields("ltl");
   return <div className="shipment-freight-fields">
     <p className="fieldset-note full-width-field" id={helpId}>
       {!shippingType ? "Tracking requirements depend on the freight method."
         : !applicable.length ? "No tracking is required for customer pickup."
+        : shippingType === "ltl" || shippingType === "truck_freight" ? "PRO preferred. One PRO, master tracking or bill of lading number is sufficient."
         : `Before confirming, enter ${applicable.map((field) => field.label).join(" or ")}.`}
     </p>
     {fields.map(({ key, label }) => {

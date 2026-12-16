@@ -1,0 +1,54 @@
+.po-entry, .po-entry-crumb {
+  width: 100%;
+  max-width: 1160px;
+  min-width: 0;
+  margin-inline: auto;
+}
+.po-entry .po-notes { grid-column: 1 / -1; }
+.po-entry .form-grid textarea { height: 80px; resize: vertical; }
+.po-entry .form-grid input { min-width: 0; max-width: 100%; }
+.po-entry .form-grid input:read-only { background: #f3f2ef; }
+.po-entry .form-grid input[type="date"] { padding-inline: 8px; }
+.po-entry .erp-form-actions { position: static; box-shadow: none; justify-content: flex-start; margin-bottom: 0; padding-bottom: 0; }
+.po-entry .text-action {
+  line-height: 1.4;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 2px 0;
+  color: #08665e;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  margin-top: 5px;
+}
+.po-entry .text-action:hover { text-decoration: underline; }
+.po-entry .text-action:focus-visible { outline: 2px solid #0f766e; outline-offset: 2px; }
+.po-entry .text-action:disabled { color: #626b75; cursor: default; }
+.po-entry .po-recalculate + .form-grid { margin-top: 10px; }
+.po-entry .po-recalculate { margin-top: 10px; }
+.po-entry .po-error { grid-column: 1/-1; color: #b42318; font-size: 13px; }
+.po-entry .po-vendor { position: relative; min-width: 0; }
+.po-entry [role="listbox"] {
+  position: absolute;
+  z-index: 4;
+  top: 65px;
+  width: 100%;
+  max-height: min(220px, 38vh);
+  overflow-y: auto;
+  background: #fff;
+  border: 1px solid #afa595;
+  border-radius: 6px;
+  box-shadow: 0 6px 16px #46331b1a;
+}
+.po-entry [role="option"] { font-size: 14px; padding: 10px; overflow-wrap: anywhere; cursor: pointer; }
+.po-entry [role="option"]:hover, .po-entry [aria-selected="true"] { background: #e1f3ee; color: #115851; }
+.po-entry .po-number { min-width: 0; }
+@container (min-width: 540px) {
+  .po-entry .po-vendor { grid-column: span 2; }
+}
+@container (max-width: 539px) {
+  .po-entry .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .po-entry .customer-form { padding: 12px; }
+  .po-entry .erp-form-header h1 { overflow-wrap: anywhere; }
+}

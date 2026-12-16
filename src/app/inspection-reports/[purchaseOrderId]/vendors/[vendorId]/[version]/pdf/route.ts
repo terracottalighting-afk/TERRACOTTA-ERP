@@ -3,7 +3,11 @@ import { readVendorQaSnapshot, vendorQaFilename } from "@/lib/vendor-qa-report-s
 
 export const runtime = "nodejs";
 
+import { denyUnlessStaffMayUse } from "@/lib/erp-workspace-access";
+
 export async function GET(request: Request, { params }: { params: Promise<{ purchaseOrderId: string; vendorId: string; version: string }> }) {
+  const denied = await denyUnlessStaffMayUse("purchasing.inspection_pdf");
+  if (denied) return denied;
   const { purchaseOrderId, vendorId, version } = await params;
   try {
     const report = await readVendorQaSnapshot(purchaseOrderId, vendorId, version);

@@ -13,6 +13,8 @@ export function SubmitPurchaseOrderForReviewButton({ label, purchaseOrderId, sub
       setError(null);
       const formData = new FormData();
       formData.set("purchase_order_id", purchaseOrderId);
+      formData.set("decision","submit");
+      formData.set("request_id",crypto.randomUUID());
       const result = await submitAction(formData);
       if (result.error) {
         setError(result.error);

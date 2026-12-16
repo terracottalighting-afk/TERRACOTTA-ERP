@@ -1,13 +1,7 @@
 "use client";
 
 import { useState } from "react";
-
-const paymentTermDays: Record<string, number> = {
-  "Prepaid / No Credit": 0,
-  "Net 30": 30,
-  "Net 60 Days": 60,
-  "Net 90": 90,
-};
+import { customerPaymentTerms } from "@/lib/customer-payment-terms";
 
 export function BillingPaymentTermsFields({
   defaultPaymentDays,
@@ -22,8 +16,8 @@ export function BillingPaymentTermsFields({
   function selectPaymentTerms(nextPaymentTerms: string) {
     setPaymentTerms(nextPaymentTerms);
 
-    const mappedDays = paymentTermDays[nextPaymentTerms];
-    if (mappedDays !== undefined) {
+    const mappedDays = customerPaymentTerms.find(term => term.name === nextPaymentTerms)?.days;
+    if (mappedDays != null) {
       setPaymentDays(mappedDays);
     }
   }
@@ -37,11 +31,9 @@ export function BillingPaymentTermsFields({
           onChange={(event) => selectPaymentTerms(event.target.value)}
           value={paymentTerms}
         >
-          <option value="Prepaid / No Credit">Prepaid / No Credit</option>
-          <option value="Net 30">Net 30</option>
-          <option value="Net 60 Days">Net 60 Days</option>
-          <option value="Net 90">Net 90</option>
-          <option value="Other">Other</option>
+          {customerPaymentTerms.map(term => (
+            <option key={term.name} value={term.name}>{term.name}</option>
+          ))}
         </select>
       </label>
       <label>

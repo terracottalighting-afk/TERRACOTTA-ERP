@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { canViewStaffReport, loadStaffIdentity, staffAdminHref, staffSignInDestination } from "@/lib/staff-access";
+import { loadStaffIdentity, staffAdminHref, staffSignInDestination } from "@/lib/staff-access";
+import { erpWorkspaceHref } from "@/lib/erp-workspace-access";
 
 export default async function StaffAccount() {
   const identity = await loadStaffIdentity();
   if (identity.state !== "active" || !identity.staff.last_login_at || identity.needsMfa) redirect(staffSignInDestination(identity));
-  const showReports = await canViewStaffReport(identity.staff.id);
-  const hasWorkspace = identity.isAdmin || showReports;
+  const reportHref = await erpWorkspaceHref(identity, "reports");
+  const hasWorkspace = identity.isAdmin || reportHref;
 
   return (
     <main className="dashboard-panel staff-auth-card">
@@ -21,10 +22,10 @@ export default async function StaffAccount() {
       <section>
         <h2>Available workspaces</h2>
         {identity.isAdmin ? (
-          <p><Link className="text-action" href={staffAdminHref}>Admin · Users and Roles</Link></p>
+          <p><Link className="text-action" href={staffAdminHref}>Admin · Staff &amp; Access</Link></p>
         ) : null}
-        {showReports ? (
-          <p><Link className="text-action" href="/staff/reports">Open Staff Reports</Link></p>
+        {reportHref ? (
+          <p><Link className="text-action" href={reportHref}>Open Reports</Link></p>
         ) : null}
         {!hasWorkspace ? (
           <p>Ask your ERP administrator for workspace access, then reload this page. To use another account, sign out and sign back in with that account.</p>

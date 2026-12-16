@@ -23,11 +23,9 @@ export function ProductImageUploadForm({ action, categories, initialCategory, ac
   const fieldError = error ?? (!pending && submittedFile === file ? state.error : null);
 
   useEffect(() => {
-    if (!file || validateProductImageFile(file)) return;
-    const url = URL.createObjectURL(file);
-    setPreview({ file, url });
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
+    if (!preview) return;
+    return () => URL.revokeObjectURL(preview.url);
+  }, [preview]);
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     if (event.defaultPrevented) return;
@@ -66,7 +64,9 @@ export function ProductImageUploadForm({ action, categories, initialCategory, ac
                 const selected = event.currentTarget.files?.[0] ?? null;
                 setFile(selected);
                 setSubmittedFile(null);
-                setError(selected ? validateProductImageFile(selected) : null);
+                const validation = selected ? validateProductImageFile(selected) : null;
+                setError(validation);
+                setPreview(selected && !validation ? { file: selected, url: URL.createObjectURL(selected) } : null);
               }}
               ref={fileInput}
               required

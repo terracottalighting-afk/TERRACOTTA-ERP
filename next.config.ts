@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  devIndicators: { position: "bottom-right" },
   allowedDevOrigins: ["127.0.0.1", "localhost"],
   outputFileTracingIncludes: {
     "/*": ["./node_modules/playwright-core/browsers.json"]

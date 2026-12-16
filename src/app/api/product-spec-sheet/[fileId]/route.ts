@@ -1,7 +1,11 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { specSheetFileHref, specSheetFileId } from "@/lib/product-channel-data";
 
+import { denyUnlessStaffMayUse } from "@/lib/erp-workspace-access";
+
 export async function GET(request: Request, { params }: { params: Promise<{ fileId: string }> }) {
+  const denied = await denyUnlessStaffMayUse("products.spec_sheet");
+  if (denied) return denied;
   const { fileId } = await params;
   if (!specSheetFileId(specSheetFileHref(fileId))) return new Response("Spec sheet not found.", { status: 404 });
 

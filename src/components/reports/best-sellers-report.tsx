@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { sendBestSellersReportAction } from "@/app/reports/best-sellers/actions";
 import { dateLabel, numberFormatter } from "@/lib/formatters";
 import type { BestSellersData } from "@/lib/best-sellers-data";
 import type { ProductPerformancePeriod } from "@/lib/product-performance";
@@ -10,6 +9,8 @@ import type { ProductPerformancePeriod } from "@/lib/product-performance";
 type Props = {
   brandId: string;
   brands: { id: string; name: string }[];
+  canDownload: boolean;
+  canEmail: boolean;
   data: BestSellersData | null;
   emailConfigured: boolean;
   emailError?: string;
@@ -23,7 +24,7 @@ type Props = {
   to: string;
 };
 
-export function BestSellersReport({ brandId, brands, data, emailConfigured, emailError, error, from, period, sent, sort, territories, territoryId, to }: Props) {
+export function BestSellersReport({ brandId, brands, canDownload, canEmail, data, emailConfigured, emailError, error, from, period, sent, sort, territories, territoryId, to }: Props) {
   const [selectedPeriod, setSelectedPeriod] = useState(period);
   const [includePieces, setIncludePieces] = useState(false);
   const [includeAmount, setIncludeAmount] = useState(false);
@@ -50,21 +51,21 @@ export function BestSellersReport({ brandId, brands, data, emailConfigured, emai
     </form>
     {error ? <p className="form-error" role="alert">{error}</p> : null}
     {data ? <>
-      <fieldset className="best-sellers-pdf-options"><legend>PDF columns</legend><label><input checked={includePieces} onChange={(event) => setIncludePieces(event.target.checked)} type="checkbox" /> Include pieces sold</label><label><input checked={includeAmount} onChange={(event) => setIncludeAmount(event.target.checked)} type="checkbox" /> Include sales amount</label><span>These choices apply to downloaded and emailed PDFs. The dashboard keeps both columns.</span></fieldset>
-      <div className="best-sellers-heading"><div><h4>Top 15 best sellers</h4><p>{dateLabel(from)} – {dateLabel(to)} · {brands.find((item) => item.id === brandId)?.name ?? "All brands"} · {territories.find((item) => item.id === territoryId)?.name ?? "All territories"} · Ranked by {sort === "amount" && !data.mixedCurrencies ? "amount" : "pieces"}</p></div><a className="secondary-action secondary-action--light" href={pdfHref}>Download PDF</a></div>
+      {canDownload && <fieldset className="best-sellers-pdf-options"><legend>PDF columns</legend><label><input checked={includePieces} onChange={(event) => setIncludePieces(event.target.checked)} type="checkbox" /> Include pieces sold</label><label><input checked={includeAmount} onChange={(event) => setIncludeAmount(event.target.checked)} type="checkbox" /> Include sales amount</label></fieldset>}
+      <div className="best-sellers-heading"><div><h4>Top 15 best sellers</h4><p>{dateLabel(from)} – {dateLabel(to)} · {brands.find((item) => item.id === brandId)?.name ?? "All brands"} · {territories.find((item) => item.id === territoryId)?.name ?? "All territories"} · Ranked by {sort === "amount" && !data.mixedCurrencies ? "amount" : "pieces"}</p></div>{canDownload && <a className="secondary-action secondary-action--light" href={pdfHref}>Download PDF</a>}</div>
       <p className="report-metric-note">Ranks positive net pieces or amounts from regular sales by invoice date, less posted credits by issue date. Return and RGA-linked credits reduce pieces. Territory follows the original sale.</p>
       {data.mixedCurrencies ? <p className="form-error" role="alert">Sales use multiple currencies. Amounts are hidden, and ranking uses pieces.</p> : null}
       {data.unlinkedCredits ? <p className="form-error" role="alert">{numberFormatter.format(data.unlinkedCredits)} credit {data.unlinkedCredits === 1 ? "line was" : "lines were"} excluded because the original regular sale could not be verified.</p> : null}
       <div className="table-wrap"><table className="best-sellers-table"><thead><tr><th>Rank</th><th>SKU</th><th>Product</th><th>Net pieces sold</th><th>Net sales amount</th></tr></thead><tbody>
         {data.rows.length ? data.rows.map((row, index) => <tr key={row.productId}><td>{index + 1}</td><td><Link href={`/?module=products&product=${row.productId}`}>{row.sku}</Link></td><td>{row.name}</td><td>{numberFormatter.format(row.pieces)}</td><td>{data.mixedCurrencies ? "—" : new Intl.NumberFormat("en-US", { style: "currency", currency: data.currency }).format(row.amount)}</td></tr>) : <tr><td colSpan={5}>No qualifying sales in this period.</td></tr>}
       </tbody></table></div>
-      <form action={sendBestSellersReportAction} className="best-sellers-email">
+      {canEmail && <form action="/reports/best-sellers/email" method="post" className="best-sellers-email" data-erp-allowed-write="">
         <input name="report_period" type="hidden" value={period} /><input name="report_from" type="hidden" value={from} /><input name="report_to" type="hidden" value={to} /><input name="report_territory" type="hidden" value={territoryId} /><input name="report_brand" type="hidden" value={brandId} /><input name="report_sort" type="hidden" value={sort} /><input name="include_pieces" type="hidden" value={includePieces ? "1" : "0"} /><input name="include_amount" type="hidden" value={includeAmount ? "1" : "0"} />
         <label>Email PDF to<input autoComplete="email" disabled={!emailConfigured} name="recipient_email" placeholder="name@example.com" required type="email" /></label><button className="secondary-action secondary-action--light" disabled={!emailConfigured} type="submit">Email PDF</button>
-      </form>
-      {!emailConfigured ? <p className="fieldset-note">Email delivery is not configured on this server.</p> : null}
-      {sent ? <p className="form-success" role="status">Best Sellers PDF sent.</p> : null}
-      {emailError ? <p className="form-error" role="alert">{emailError}</p> : null}
+      </form>}
+      {canEmail && !emailConfigured ? <p className="fieldset-note">Email delivery is not configured on this server.</p> : null}
+      {canEmail && sent ? <p className="form-success" role="status">Best Sellers PDF sent.</p> : null}
+      {canEmail && emailError ? <p className="form-error" role="alert">{emailError}</p> : null}
     </> : null}
   </div>;
 }

@@ -1,12 +1,8 @@
-import Link from "next/link";
-
-import { LocationRegionFields } from "@/components/customers/location-region-fields";
-import { LocationRoleFields } from "@/components/customers/location-role-fields";
 import { ModulePlaceholder } from "@/components/ui";
-
-type CustomerName = {
-  name: string;
-};
+import { ErpFormGrid, ErpFormPage, ErpFormSection, ErpRequiredKey } from "@/components/ui/erp-form";
+import { LocationEntryForm, type LocationSaveAction } from "./location-entry-form";
+import { LocationRegionFields } from "./location-region-fields";
+import { LocationRoleFields } from "./location-role-fields";
 
 export async function AddLocationForm({
   customerId,
@@ -16,86 +12,46 @@ export async function AddLocationForm({
 }: {
   customerId?: string;
   error?: string;
-  loadCustomer: (customerId: string) => Promise<CustomerName>;
-  saveAction: (formData: FormData) => void | Promise<void>;
+  loadCustomer: (customerId: string) => Promise<{ name: string; account_number: string }>;
+  saveAction: LocationSaveAction;
 }) {
   if (!customerId) {
-    return (
-      <ModulePlaceholder moduleName="Add Location requires a selected customer" />
-    );
+    return <ModulePlaceholder moduleName="Add Location requires a selected customer" />;
   }
 
   const customer = await loadCustomer(customerId);
   const locationsHref = `/?customer=${encodeURIComponent(customerId)}&tab=locations`;
 
   return (
-    <section className="dashboard-panel customer-account-editor customer-location-editor">
-      <header className="record-hero customer-account-editor-header">
-        <div>
-          <h1>Add Location</h1>
-          <p>{customer.name}</p>
-        </div>
-      </header>
-
-      {error ? (
-        <div className="form-alert" role="alert">
-          {error === "missing_required"
-            ? "Location name is required."
-            : decodeURIComponent(error)}
-        </div>
-      ) : null}
-
-      <form action={saveAction} className="customer-form customer-account-editor-form">
+    <ErpFormPage className="add-location" title="Add Location"
+      description={`${customer.name} · Account No. ${customer.account_number}`}
+      backHref={locationsHref} backLabel="Back to Locations">
+      <LocationEntryForm key={customerId} locationsHref={locationsHref} error={error} saveAction={saveAction}>
         <input name="customer_id" type="hidden" value={customerId} />
-        <fieldset>
-          <legend>Location details</legend>
-          <div className="form-grid">
-            <label>
-              Location Name
-              <input name="location_name" required />
-            </label>
-            <label>
-              Contact Email
-              <input name="location_contact_email" type="email" />
-            </label>
-          </div>
-        </fieldset>
-        <fieldset>
-          <legend>Address</legend>
-          <div className="form-grid">
-            <label>
-              Address Line 1
-              <input name="address_line_1" />
-            </label>
-            <label>
-              Address Line 2
-              <input name="address_line_2" />
-            </label>
-            <label>
-              City
-              <input name="city" />
-            </label>
-            <LocationRegionFields defaultPostalCode="" />
-          </div>
-        </fieldset>
-        <fieldset>
-          <legend>Location use</legend>
-          <div className="form-grid checkbox-cluster">
+        <ErpRequiredKey />
+        <ErpFormSection title="Location Information">
+          <ErpFormGrid>
+            <label>Location Name<input name="location_name" required /></label>
+            <label>Contact Email<input name="location_contact_email" type="email" /></label>
+          </ErpFormGrid>
+        </ErpFormSection>
+        <ErpFormSection title="Location Address">
+          <ErpFormGrid className="location-street">
+            <label>Address Line 1<input name="address_line_1" /></label>
+            <label>Address Line 2<input name="address_line_2" /></label>
+          </ErpFormGrid>
+          <ErpFormGrid className="location-locality">
+            <label>City<input name="city" /></label>
+            <LocationRegionFields defaultPostalCode="" postalLabel="ZIP / Postal Code" />
+          </ErpFormGrid>
+        </ErpFormSection>
+        <ErpFormSection title="Location Usage"
+          help="Choose all that apply. Select Showroom location to see the Primary Showroom option.">
+          <ErpFormGrid className="checkbox-cluster">
             <LocationRoleFields requireShippingForDefault />
-          </div>
-        </fieldset>
-        <div className="form-actions">
-          <button className="primary-action" type="submit">
-            Save Location
-          </button>
-          <Link
-            className="secondary-action secondary-action--light"
-            href={locationsHref}
-          >
-            Cancel
-          </Link>
-        </div>
-      </form>
-    </section>
+          </ErpFormGrid>
+        </ErpFormSection>
+      </LocationEntryForm>
+    </ErpFormPage>
   );
 }

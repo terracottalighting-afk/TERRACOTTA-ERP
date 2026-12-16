@@ -21,8 +21,8 @@ export function PurchasingExpensesReport({ report }: { report: PurchasingExpense
         <input name="module" type="hidden" value="purchasing" />
         <input name="purchasing_tab" type="hidden" value="reports" />
         <input name="purchasing_report" type="hidden" value="expenses" />
-        <label>Loaded From<input defaultValue={report.from} name="purchasing_report_from" required type="date" /></label>
-        <label>Loaded Through<input defaultValue={report.to} name="purchasing_report_to" required type="date" /></label>
+        <label>Factory Exit From<input defaultValue={report.from} name="purchasing_report_from" required type="date" /></label>
+        <label>Factory Exit Through<input defaultValue={report.to} name="purchasing_report_to" required type="date" /></label>
         <div className="purchasing-expenses-actions">
           <button className="small-action" type="submit">Apply</button>
           <Link className="purchasing-expenses-reset" href="/?module=purchasing&purchasing_tab=reports">Last 12 Months</Link>
@@ -30,7 +30,7 @@ export function PurchasingExpensesReport({ report }: { report: PurchasingExpense
       </form>
       {report.error ? <p className="form-error" role="alert">{report.error}</p> : null}
       <div className="table-wrap"><table className="purchasing-expenses-table">
-        <thead><tr><th>Container Number</th><th>Loaded Date</th><th>Arrival / Delivery</th><th>Vendor Invoices</th><th>Customs Broker</th><th>Freight Agency</th><th>Trucking</th><th>Total Cost</th></tr></thead>
+        <thead><tr><th>Container Number</th><th>Factory Exit Date</th><th>Arrival / Delivery</th><th>Vendor Invoices</th><th>Customs Broker</th><th>Freight Agency</th><th>Trucking</th><th>Total Cost</th></tr></thead>
         <tbody>{report.rows.length ? report.rows.map((row) => <tr key={row.id}>
           <td><Link className="text-action" href={withPurchasingReturn(`/?module=container-detail&container=${row.id}`, origin)}>{row.container_number}</Link></td>
           <td>{dateLabel(row.loaded_date)}</td><td><ContainerScheduleDisplay schedule={containerScheduleSummary(row)} /></td>

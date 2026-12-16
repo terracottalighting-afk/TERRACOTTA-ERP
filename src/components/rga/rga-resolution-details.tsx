@@ -1,3 +1,4 @@
+import { shipmentTrackingReference } from "@/lib/order-shipping-policy";
 import Link from "next/link";
 import { StatusBadge } from "@/components/ui";
 import { relatedFinancialRows } from "@/lib/financial-rows";
@@ -20,7 +21,7 @@ export async function loadRgaResolutionRecords(supabase: ReturnType<typeof creat
 
   const orderIds = [...new Set((replacements.data ?? []).map((replacement) => replacement.sales_order_id))];
   const packingLists = await relatedFinancialRows(orderIds, (ids, from, to) => supabase.from("packing_list")
-    .select("id, sales_order_id, packing_list_number, ship_date, status, carrier_snapshot, tracking_number, shipment:freight_shipment!packing_list_freight_shipment_id_fkey(ship_date,carrier,master_tracking_number,status)")
+    .select("id, sales_order_id, packing_list_number, ship_date, status, carrier_snapshot, tracking_number, shipment:freight_shipment!packing_list_freight_shipment_id_fkey(ship_date,carrier,shipping_type,master_tracking_number,pro_number,bol_number,status)")
     .in("sales_order_id", ids).order("ship_date", { nullsFirst: false }).order("id").range(from, to));
   if (packingLists.error) throw new Error(packingLists.error.message);
   return { memos: memos.data ?? [], replacements: replacements.data ?? [], packingLists: packingLists.data ?? [] };
@@ -95,7 +96,7 @@ export function RgaResolutionDetails({ rgaId, status, approvedResolution, record
                         <div><dt>Packing List</dt><dd><Link className="table-link" href={`/?module=packing-list-document&packing_list=${packingList.id}`}>{packingList.packing_list_number}</Link></dd></div>
                         <div><dt>Shipped Date</dt><dd>{packingListHasShipped(packingList) ? dateLabel(packingList.ship_date ?? packingList.shipment?.ship_date) : "—"}</dd></div>
                         <div><dt>Carrier</dt><dd>{packingList.shipment?.carrier?.trim() || packingList.carrier_snapshot?.trim() || "—"}</dd></div>
-                        <div><dt>Tracking</dt><dd>{packingList.shipment?.master_tracking_number?.trim() || packingList.tracking_number?.trim() || "—"}</dd></div>
+                        <div><dt>Tracking</dt><dd>{shipmentTrackingReference(packingList.shipment ?? {})?.value || packingList.tracking_number?.trim() || "—"}</dd></div>
                       </dl>
                     </li>
                   ))}

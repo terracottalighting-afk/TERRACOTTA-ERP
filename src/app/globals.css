@@ -422,7 +422,7 @@ body:has(.erp-header-row) > .erp-account-nav--fallback,
   padding-top: 6px;
 }
 
-/* Keep short Admin tabs, such as Users and Roles, from stretching their
+/* Keep short Admin tabs, such as Staff & Access, from stretching their
    workspace and panel rows to fill the viewport. */
 .erp-workspace--admin {
   align-content: start;
@@ -1329,13 +1329,6 @@ body:has(.erp-header-row) > .erp-account-nav--fallback,
 :is(.product-editor-form, .customer-account-editor-form) label { min-width: 0; }
 :is(.product-editor-form, .customer-account-editor-form) .form-actions { flex-wrap: wrap; }
 :is(.product-editor-form, .customer-account-editor-form) .form-actions :is(.primary-action, .secondary-action) { font-size: 13px; min-height: 38px; }
-.customer-account-editor-form .account-profile-tax-exempt {
-  align-content: center;
-  align-items: center;
-  align-self: end;
-  min-height: 40px;
-}
-.account-profile-tax-exempt input { accent-color: var(--erp-gold-focus); margin: 0; }
 .customer-account-editor-form .checkbox-cluster {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
 }
@@ -2819,12 +2812,15 @@ body:has(.erp-header-row) > .erp-account-nav--fallback,
 }
 
 .container-status-form {
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
   display: flex;
   gap: 8px;
 }
 
 .container-status-form select {
+  max-width: 100%;
   min-height: 40px;
 }
 
@@ -11367,19 +11363,6 @@ tr:last-child td {
 .product-status-edit-link { font-size: 13px; font-weight: 700; }
 .confirmation-dialog.product-lifecycle-dialog { max-width: 360px; }
 .product-lifecycle-dialog .form-actions { margin-top: 14px; }
-.confirmation-dialog.customer-status-dialog { width: min(340px, calc(100vw - 32px)); }
-.customer-status-dialog .confirmation-dialog__content { margin: 0; }
-.customer-status-dialog h2 { font-size: 20px; }
-.customer-status-dialog .form-actions { margin: 0; }
-.erp-workspace--module-dashboard .customer-status-dialog .primary-action {
-  background: var(--erp-teal);
-  border-color: var(--erp-teal);
-}
-.erp-workspace--module-dashboard .customer-status-dialog .primary-action:enabled:hover {
-  background: var(--erp-teal-strong);
-  border-color: var(--erp-teal-strong);
-  box-shadow: none;
-}
 .product-dashboard-card { display: grid; align-content: start; gap: 8px; padding: 16px; border: 1px solid var(--line); border-radius: 9px; background: #f7faf9; color: var(--foreground); }
 .product-dashboard-card:hover, .product-dashboard-card--active { border-color: #087a70; background: #e7f5f2; }
 .product-dashboard-card--active { box-shadow: inset 0 0 0 1px #087a70; }
@@ -12468,18 +12451,386 @@ body:has(> .erp-sign-in) > .erp-account-nav { display: none; }
 .staff-mfa-sign-out button:disabled { cursor: default; opacity: 0.65; }
 .staff-directory .section-title { padding: 10px 14px; flex-wrap: wrap; gap: 8px; }
 .staff-directory-section { padding: 12px 14px; display: grid; gap: 10px; }
-.staff-directory-section + .staff-directory-section { border-top: 1px solid var(--line); }
-.staff-directory-table { min-width: 580px; }
-.staff-directory-table td { overflow-wrap: anywhere; }
-.staff-directory-table tr[data-current="true"] > td { background: var(--erp-teal-soft); }
-#staff-access-details { scroll-margin-top: 16px; }
-.staff-access-identity {
-  background: var(--erp-teal-soft);
+.role-review-toolbar {
+  min-inline-size: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+.role-permissions-selector {
+  display: grid;
+  gap: 4px;
+  inline-size: min(100%, 320px);
+  min-inline-size: 0;
+}
+.role-review-toolbar button,
+.role-review-toolbar select {
+  box-sizing: border-box;
+  height: 42px;
+  min-height: 42px;
+  font-size: 15px;
+  padding-block: 0;
+}
+.role-permissions-selector select {
+  width: 100%;
+  min-inline-size: 0;
+  border: 1px solid var(--line);
   border-radius: 6px;
-  padding: 10px 12px;
+  background: var(--panel);
+  color: var(--foreground);
+  padding-inline: 10px;
+}
+.role-review-toolbar button { font-weight: 600; }
+.role-review-toolbar .secondary-action[aria-pressed="true"] {
+  background: #e1f3ee;
+  color: #08665e;
+}
+.role-review-toolbar .primary-action { margin-inline-start: auto; }
+.role-delete-form { justify-self: end; }
+.role-delete-form > .danger-action {
+  color: #9b3434;
+  background: transparent;
+  border: 1px solid #c79595;
+}
+.role-delete-form > .danger-action:hover:enabled { background: #fbeeee; }
+.role-review-heading { min-inline-size: 0; overflow-wrap: anywhere; }
+.role-review-heading > .permission-status { margin: .35rem 0; }
+.role-review-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem .55rem;
+}
+.role-review-counts > :is(button, span) {
+  font-size: 13px;
+  font-weight: 600;
+  color: inherit;
+  border: 0;
+  display: flex;
+  align-items: baseline;
+  gap: .45rem;
+  min-inline-size: 0;
+  padding: .3rem .55rem;
+  border-radius: 6px;
+  background: var(--erp-gold-soft);
+}
+.role-review-counts strong { font-size: 16px; font-variant-numeric: tabular-nums; }
+.role-review-counts button { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.role-review-counts button:hover { color: var(--erp-teal-strong); }
+.role-members {
+  margin: auto;
+  padding: 16px;
+  width: min(820px, 94vw);
+  max-height: 80dvh;
+  background: var(--erp-warm-surface);
+  color: var(--foreground);
+  border: 1px solid var(--erp-warm-line);
+  border-radius: 10px;
+  font-size: 14px;
   overflow-wrap: anywhere;
 }
-.staff-access-identity p { margin: 4px 0 0; }
+.role-members::backdrop { background: rgb(24 35 40 / 32%); }
+.role-members header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.role-members ul { margin: 10px 0 0; padding: 0; }
+.role-members li {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1.5fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--erp-warm-line);
+}
+.role-members small { display: block; color: var(--muted); }
+@media (max-width: 700px) {
+  .role-members li { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
+.role-review-counts > [data-level="view"] { background: #eaf2fc; color: #245a91; }
+.role-review-counts > [data-level="write"] { background: #e1f3ee; color: #08665e; }
+.role-save-notice { margin: 0; color: var(--erp-teal-strong); font-weight: 600; }
+/* Keep the viewport as the sticky header and action bar's scroll container. */
+.admin-dashboard:has(.role-permissions-form),
+.staff-directory:has(.role-permissions-form) { overflow: clip; }
+.role-permissions-form { display: grid; gap: 12px; min-inline-size: 0; container-type: inline-size; }
+.role-permissions-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  background: var(--erp-warm-surface);
+}
+.role-permissions-actions p { margin: 0; font-size: 14px; }
+.role-permissions-fields { display: flex; flex-wrap: wrap; gap: 12px; }
+.role-permissions-fields label {
+  display: grid;
+  gap: 5px;
+  width: min(320px, 100%);
+  font-size: 14px;
+  font-weight: 600;
+}
+.role-permissions-fields input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--foreground);
+  font-weight: 400;
+}
+.role-permissions-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+  border-spacing: 0;
+  border-collapse: separate;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.role-permissions-table [hidden] { display: none; }
+.role-permissions-table :is(th, td) { white-space: normal; padding: 6px 12px; border-bottom: 1px solid var(--line); }
+.role-permissions-table th[scope="row"] { background: transparent; }
+.role-permissions-table th { text-align: left; }
+.role-permissions-table thead th { position: sticky; top: 0; z-index: 1; background: var(--erp-warm-surface); padding-block: 10px; }
+.role-permissions-table thead th:not(:first-child) { width: 12%; text-align: center; padding-inline: 2px; }
+.role-permissions-table th[scope="rowgroup"] { background: var(--erp-gold-soft); color: var(--erp-teal-strong); font-size: 16px; font-weight: 700; }
+.role-permissions-table .permission-function-name { font-weight: 600; }
+.role-permissions-description { font-size: 13px; font-weight: 400; color: var(--muted); line-height: 1.4; }
+.role-permissions-table .permission-status { justify-content: center; font-size: 13px; }
+.role-permissions-table .role-level { padding: 0; position: relative; }
+.role-level label { position: absolute; inset: 0; display: grid; place-items: center; cursor: pointer; }
+.role-level label:hover { background: var(--accent-soft); }
+.role-level input[type="radio"] { margin: 0; width: 18px; height: 18px; cursor: pointer; scroll-margin-block: 80px 130px; accent-color: #626b75; }
+.role-level input[value="view"] { accent-color: #245a91; }
+.role-level input[value="write"] { accent-color: #08665e; }
+.role-level input:focus-visible { outline: 2px solid var(--erp-teal-strong); outline-offset: 3px; }
+@container (max-width: 760px) {
+  .role-permissions-table thead th:not(:first-child) { width: 17%; font-size: 12px; }
+  .role-permissions-table :is(th, td:not(.role-level)) { padding-inline: 5px; }
+}
+.saved-permissions {
+  min-inline-size: 0;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  padding: .75rem;
+}
+.saved-permissions > p { margin: .35rem 0 0; }
+.permission-summary {
+  columns: 2 21rem;
+  column-gap: 14px;
+  margin: .5rem 0 0;
+}
+.permission-summary-module {
+  break-inside: avoid;
+  margin: 0 0 10px;
+  border: 1px solid var(--erp-warm-line);
+  border-radius: 8px;
+  background: var(--erp-warm-surface);
+  overflow: hidden;
+}
+.permission-summary-module h5 {
+  margin: 0;
+  padding: 5px 12px;
+  background: var(--erp-gold-soft);
+  color: var(--erp-teal-strong);
+  font-size: 16px;
+  font-weight: 600;
+}
+.permission-summary-module table { width: 100%; min-width: 0; border-collapse: collapse; }
+.permission-summary-module :is(th, td) { padding: 5px 12px; height: 35px; line-height: 1.35; font-size: 14px; vertical-align: middle; background: transparent; }
+.permission-summary-module tr + tr > :is(th, td) { border-block-start: 1px solid var(--erp-warm-line); }
+.permission-summary-module th { text-align: start; white-space: normal; }
+.permission-summary-module td { width: 1%; text-align: end; }
+.permission-summary-module th:has(.permission-sources) + td { vertical-align: top; }
+.permission-sources { margin-top: 3px; font-size: 13px; }
+.permission-sources summary, .configured-permissions > summary { cursor: pointer; color: var(--erp-teal-strong); font-weight: 600; }
+.permission-sources summary:focus-visible, .configured-permissions > summary:focus-visible { outline: 2px solid var(--erp-teal-strong); outline-offset: 2px; }
+.permission-sources ul { list-style: none; display: grid; gap: 4px; padding: 0; margin: 6px 0 2px; }
+.permission-sources li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.permission-sources p { color: var(--muted); }
+.permission-function-name { color: #25292e; font-size: 14px; font-weight: 400; line-height: 1.4; overflow-wrap: anywhere; }
+.permission-status { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .5rem; }
+.permission-badge {
+  display: inline-block;
+  width: max-content;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  padding: 3px 9px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.permission-badge[data-level="view"] { color: #245a91; background-color: #eaf2fc; }
+.permission-badge[data-level="write"] { color: #08665e; background-color: #e1f3ee; }
+.permission-badge[data-level="none"] { color: #626b75; background-color: #f1f3f5; }
+.permission-badge[data-level="system-admin"] { color: #795522; background-color: #f8eedc; }
+.role-permissions-table th > .form-error { margin: .35rem 0 0; font-size: .875em; }
+.employee-roles { min-width: 0; container-type: inline-size; }
+.employee-roles > header, .employee-role-actions, .employee-role-option, .employee-role-option label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.employee-roles > header { justify-content: space-between; flex-wrap: wrap; margin-bottom: 10px; }
+.employee-roles > header h2 { font-size: 18px; }
+.employee-roles :is(.primary-action, .secondary-action) { min-height: 40px; font-size: 14px; padding-block: 0; }
+.employee-role-table { min-width: 0; table-layout: fixed; }
+.employee-role-table > :is(thead, tbody) > tr > :is(th, td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  padding: 10px 12px;
+  vertical-align: middle;
+}
+.employee-role-table > thead th:last-child { width: 270px; }
+.employee-role-table > tbody > tr > th { background: transparent; color: var(--foreground); font-weight: 600; }
+.employee-role-table td[data-label] { font-variant-numeric: tabular-nums; }
+.employee-role-actions { flex-wrap: wrap; gap: 8px 18px; }
+.employee-role-actions form { display: flex; margin: 0; }
+.employee-roles .employee-role-actions button,
+.employee-roles .employee-role-dialog .invite-actions button { margin: 0; }
+.employee-roles .text-action--button { font-size: 14px; color: var(--erp-teal-strong); }
+.employee-roles .text-action--danger { color: #a13030; }
+.employee-role-dialog { width: min(900px, 94vw); }
+.employee-role-options { max-height: 48dvh; overflow-y: auto; margin-block: 14px; border-bottom: 1px solid var(--line); }
+.employee-role-option { flex-wrap: wrap; padding: 10px 4px; border-top: 1px solid var(--line); }
+.employee-role-option label { flex: 1 1 230px; cursor: pointer; font-weight: 600; min-width: 0; }
+.employee-role-option input { flex: none; width: 16px; height: 16px; accent-color: var(--erp-teal-strong); }
+.employee-role-option > span { color: var(--muted); min-width: 70px; }
+@container (max-width: 740px) {
+  .employee-role-table, .employee-role-table > tbody { display: block; }
+  .employee-role-table > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .employee-role-table > tbody > tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--line); padding-block: 6px; }
+  .employee-role-table > tbody > tr > :is(th, td) { border: 0; padding: 5px 0; }
+  .employee-role-table > tbody > tr > :is(th, td:not([data-label])) { grid-column: 1 / -1; }
+  .employee-role-table td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font-size: 12px; }
+}
+
+/* Action forms use POST. Keep their record rows visible while hiding change controls. */
+[data-erp-read-only] form[method="post" i]:not([action="/staff/session"], [data-erp-allowed-write]) :is(button, label, input, select, textarea),
+[data-erp-read-only] :is([data-erp-write], .customer-status-trigger, .customer-delete-toolbar, .product-delete-toolbar),
+[data-erp-read-only] a:is(
+  [href*="module=edit-"], [href*="module=add-"], [href*="module=new-order"],
+  [href*="module=create-"], [href*="module=shipment-create"],
+  [href*="order_action=edit"], [href*="packing_freight_edit="],
+  [href*="agency_edit_section="], [href*="module=sales-rep-agency-edit"],
+  [href*="module=sales-rep-edit"], [href*="module=sales-rep-agency-territory-add"],
+  [href*="module=sales-rep-sub-territory-add"], [href*="module=warehouse-receive"],
+  [href*="module=invoice-create"], [href*="module=invoice-confirm"], [href*="module=commission-payment"],
+  [href*="module=commission-statement-edit"], [href*="module=commission-statement-confirm"],
+  [href*="module=credit-memo-create"], [href*="module=vendor-product-edit"], [href*="module=vendor-product-add"]
+) { display: none; }
+.staff-directory-section + .staff-directory-section { border-top: 1px solid var(--line); }
+.staff-list { container-type: inline-size; min-width: 0; background: var(--erp-warm-surface); }
+.staff-list .section-title h2 { font-size: 22px; }
+.staff-list .staff-invitation { width: min(520px, 92vw); padding: 18px; text-align: left; }
+.staff-invitation .invite-close { background: transparent; border: 0; color: var(--muted); font-size: 24px; width: 40px; cursor: pointer; }
+.staff-invitation .staff-invite-form { margin-top: 10px; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+.staff-invite-form > label, .staff-invite-form legend { font-size: 14px; font-weight: 600; }
+.staff-invite-form > label { display: grid; gap: 5px; }
+.staff-invite-form > label input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--foreground);
+  background: var(--panel);
+  font-weight: 400;
+}
+.staff-invite-form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.staff-invite-form legend { padding: 0; margin-bottom: 6px; }
+.staff-invite-form legend span { font-weight: 400; color: var(--muted); }
+.invite-roles { display: grid; gap: 4px; max-height: 24vh; overflow-y: auto; padding: 6px; border: 1px solid var(--line); border-radius: 6px; }
+.invite-roles label { display: flex; align-items: center; gap: 8px; padding: 5px; cursor: pointer; font-weight: 400; }
+.invite-roles label:hover { background: var(--erp-teal-soft); }
+.invite-roles input[type="checkbox"] { width: 16px; height: 16px; flex: none; accent-color: var(--erp-teal-strong); margin: 0; }
+.invite-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.staff-list .staff-invitation .invite-actions button { margin: 0; height: 40px; min-height: 40px; }
+.staff-list .staff-invitation .invite-close { margin: 0; font-size: 22px; }
+.staff-invite-form .form-error { margin: 0; }
+.staff-invite-result { margin: 0; padding: 10px 14px; background: var(--erp-teal-soft); color: var(--erp-teal-strong); font-size: 14px; }
+.staff-filters.form-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--erp-warm-line);
+}
+.staff-filters.form-grid label { display: grid; gap: 5px; min-width: 0; flex: 1 1 170px; font-size: 14px; font-weight: 600; }
+.staff-filters.form-grid label:first-child { flex: 1.5 1 220px; }
+.staff-filters.form-grid :is(input, select) { width: 100%; font-size: 14px; font-weight: 400; background: var(--panel); }
+.staff-list :is(.section-title, .staff-filters) button { min-height: 40px; font-size: 14px; padding-block: 0; }
+.staff-list .text-action { color: var(--erp-teal-strong); font-size: 14px; }
+.staff-list button.text-action { background: transparent; border: 0; cursor: pointer; text-decoration: underline; }
+.staff-directory-table { min-width: 0; table-layout: fixed; }
+.staff-directory-table :is(th, td) { font-size: 14px; white-space: normal; overflow-wrap: anywhere; padding: 9px 12px; vertical-align: middle; }
+.staff-directory-table th:first-child { width: 25%; }
+.staff-directory-table th:nth-child(3) { width: 24%; }
+.staff-directory-table strong { font-size: 15px; font-weight: 600; }
+.staff-directory-table small { display: block; margin-top: 3px; color: var(--muted); font-size: 13px; }
+.staff-chips { display: flex; gap: 5px; flex-wrap: wrap; color: var(--muted); }
+.staff-chip { display: inline-block; padding: 4px 8px; border-radius: 6px; color: var(--erp-teal-strong); background: var(--erp-teal-soft); font-size: 13px; font-weight: 600; }
+.staff-chip[data-status] { background: #edf0f2; color: #505b67; }
+.staff-chip[data-status="Inactive"] { background: #f2f3f4; color: #616971; }
+.staff-chip[data-status="Active"] { background: #e4f5e9; color: #20633b; }
+.staff-chip[data-status="Awaiting first sign-in"] { background: #fff2d6; color: #80500a; }
+.staff-list .pagination-footer { font-size: 14px; }
+.staff-list .pagination-nav { flex-wrap: wrap; }
+.staff-empty { padding-inline: 14px; color: var(--muted); }
+@container (max-width: 500px) {
+  .staff-filters.form-grid label { flex-basis: 100%; }
+}
+@container (max-width: 760px) {
+  .staff-directory-table, .staff-directory-table tbody { display: block; }
+  .staff-directory-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .staff-directory-table tr { display: grid; gap: 7px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .staff-directory-table td { display: block; padding: 0; border: 0; min-width: 0; }
+  .staff-directory-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 3px; font-size: 12px; color: var(--muted); font-weight: 600; }
+}
+.staff-directory-table tr[data-current="true"] > td { background: var(--erp-teal-soft); }
+.employee-heading, .employee-name, .employee-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.employee-heading { justify-content: space-between; overflow-wrap: anywhere; }
+.employee-heading > div { min-width: 0; }
+.employee-heading h1 { margin: 0; }
+.employee-heading p { margin: 4px 0 0; color: var(--muted); font-size: 15px; }
+.employee-security { display: grid; gap: 12px; font-size: 14px; min-width: 0; }
+.employee-security > section { padding: 14px 16px; border: 1px solid var(--erp-warm-line); border-radius: 8px; min-width: 0; }
+.employee-security > section.employee-deactivation { border-color: #e6bcb6; }
+.employee-security > section > h2 { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+.employee-security dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 20px; margin: 0; }
+.employee-security dt { color: var(--muted); margin-bottom: 3px; }
+.employee-security dd { margin: 0; font-size: 15px; color: var(--foreground); }
+.employee-security .staff-chip:is([data-status="Accepted"], [data-status="Enrolled"]) { color: #20633b; background: #e4f5e9; }
+.employee-security .staff-chip:is([data-status="Pending"], [data-status="Not enrolled"]) { color: #80500a; background: #fff2d6; }
+.security-operation { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.security-operation label { display: grid; gap: 5px; width: min(100%, 440px); font-weight: 600; }
+.security-operation input { min-width: 0; width: 100%; border: 1px solid var(--line); border-radius: 6px; height: 40px; padding: 0 10px; font-weight: 400; }
+.employee-security .security-operation button { min-height: 40px; font-size: 14px; margin: 0; padding-block: 6px; white-space: normal; }
+@media (max-width: 680px) {
+  .employee-security dl { grid-template-columns: minmax(0, 1fr); }
+}
+.employee-tabs { padding: 0 14px; gap: 0 18px; background: var(--panel-soft); border-bottom: 1px solid var(--line); }
+.employee-tabs a { padding: 12px 2px 9px; font-size: 15px; font-weight: 600; border-bottom: 3px solid transparent; color: var(--muted); }
+.employee-tabs a:hover, .employee-tabs a[aria-current] { color: var(--erp-teal-strong); border-bottom-color: currentColor; }
+.staff-employee .staff-directory-section { min-width: 0; overflow-wrap: anywhere; }
+.staff-employee .staff-directory-section p { margin: 4px 0 8px; }
+@media (max-width: 600px) {
+  .employee-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding-inline: 6px; align-items: stretch; }
+  .employee-tabs a { display: grid; place-items: center; text-align: center; font-size: 13px; overflow-wrap: anywhere; }
+}
 .staff-invite-form, .staff-role-form { align-items: end; }
 .staff-invite-form { max-width: 710px; }
 .staff-role-form { max-width: 490px; grid-template-columns: minmax(0, 1fr) auto; }
@@ -12489,3 +12840,514 @@ body:has(> .erp-sign-in) > .erp-account-nav { display: none; }
 @media (max-width: 520px) {
   .staff-invite-form.form-grid, .staff-role-form.form-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+
+/* Shared ERP data-entry standard. Customer-specific grids stay under .create-account. */
+.erp-form-page {
+  --line: var(--erp-warm-line);
+  --foreground: var(--erp-warm-ink);
+  color: var(--foreground);
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.erp-form-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.erp-form-header h1 {
+  margin: 0;
+  font-size: 29px;
+  line-height: 1.15;
+}
+
+.erp-form-header p,
+.erp-form-page .fieldset-note {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0 0 10px;
+}
+
+.erp-form-header p { margin: 4px 0 0; }
+
+.erp-form-page .customer-form {
+  padding: 20px;
+  gap: 14px 16px;
+  background: #fffdfa;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.erp-form-page .customer-form > * { grid-column: 1 / -1; }
+
+.create-account .coverage-note { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+.create-account .billing-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.create-account .billing-header label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.create-account .billing-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 10px 16px;
+  margin: 0;
+  padding: 10px 12px;
+  background: #e8f6f2;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.create-account .billing-summary > div { display: block; min-width: 0; }
+.create-account .billing-summary dt { font-size: 13px; color: #245951; font-weight: 600; }
+.create-account .billing-summary dd { margin: 4px 0 0; font-size: 15px; }
+.create-account .freight-details,
+.create-account .contact-designations { grid-column: 1 / -1; }
+
+.create-account .contact-designations summary {
+  color: #115851;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  padding-block: 10px;
+}
+
+.erp-form-page fieldset {
+  min-width: 0;
+  padding: 0 14px 12px;
+  background: #fffdfa;
+}
+
+.erp-form-page legend {
+  float: left;
+  width: calc(100% + 28px);
+  margin: 0 -14px 12px;
+  padding: 8px 14px;
+  border-radius: 7px 7px 0 0;
+  border-bottom: 1px solid var(--line);
+  background: #f7f1e7;
+  color: #115851;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.erp-form-page legend + * { clear: both; }
+
+.erp-form-page .erp-section-title {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.erp-form-page .erp-form-info button {
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: #427971;
+  cursor: help;
+  border: 0;
+  border-radius: 50%;
+  margin: -4px;
+  padding: 4px;
+}
+
+.erp-form-page .erp-form-info button:focus-visible {
+  outline: 2px solid #08665e;
+  outline-offset: 1px;
+}
+
+.erp-form-page .erp-form-info [role="tooltip"] {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  top: 100%;
+  width: min(290px, 100cqi - 60px);
+  padding: 9px 12px;
+  background: #fffdfa;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 3px 10px #46331b18;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: #263d39;
+}
+
+@container (width < 880px) {
+  .erp-form-page .erp-section-title {
+    display: inline-grid;
+    grid-template-columns: minmax(0, auto) 16px 1fr;
+    width: 100%;
+  }
+  .erp-form-page .erp-form-info { display: contents; }
+  .create-account .billing-header .erp-section-title:not(:has([role="tooltip"]:not([hidden]))) {
+    width: auto;
+  }
+  .erp-form-page .erp-form-info [role="tooltip"] {
+    position: static;
+    grid-column: 1 / -1;
+    width: auto;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    box-shadow: none;
+  }
+}
+
+@container (min-width: 880px) {
+  .create-account .form-grid.territory-fields { grid-template-columns: 3fr 4fr 3fr; }
+  .erp-form-page .erp-form-info [role="tooltip"] {
+    left: calc(100% + 5px);
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+    width: max-content;
+    max-width: 480px;
+    padding: 5px 10px;
+  }
+  .create-account .billing-header [role="tooltip"] { max-width: 300px; }
+}
+
+.erp-form-page .form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  align-items: start;
+}
+
+.erp-form-page .form-grid label {
+  min-width: 0;
+  gap: 5px;
+  color: #434d54;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.erp-form-page .form-grid :is(input:not([type="checkbox"]), select, textarea) {
+  width: 100%;
+  min-height: 40px;
+  border: 1px solid #d6d0c5;
+  border-radius: 6px;
+  background-color: #fff;
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.erp-form-page .form-grid :is(input:not([type="checkbox"]), select) { height: 40px; }
+
+.create-account .form-grid input[name="payment_days"]:read-only,
+.erp-form-page .form-grid :is(input:not([type="checkbox"]), select, textarea):disabled {
+  background-color: #f3f2ef;
+}
+
+.erp-form-page .form-grid :is(input:not([type="checkbox"]), select, textarea):enabled:hover {
+  border-color: #afa595;
+}
+
+.erp-form-page .form-grid :is(input:not([type="checkbox"]), select, textarea):enabled:focus {
+  border-color: #0f766e;
+}
+
+.erp-form-page .customer-form :is(input, select, textarea):focus-visible {
+  outline: 2px solid #0f766e;
+  outline-offset: 2px;
+}
+
+.erp-form-page .erp-required-key {
+  justify-self: end;
+  margin-block: -6px;
+  font-size: 13px;
+  color: #434d54;
+}
+
+.erp-form-page label:has(> :required:enabled) {
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  column-gap: 4px;
+}
+
+.erp-form-page label:has(> :required:enabled)::after {
+  content: "*" / "";
+  grid-area: 1 / 2;
+}
+
+.erp-form-page .erp-required-key span,
+.erp-form-page label:has(> :required:enabled)::after {
+  color: #b42318;
+  font-weight: 700;
+}
+
+.erp-form-page label > :required:enabled { grid-column: 1 / -1; }
+
+.erp-form-page .checkbox-cluster,
+.erp-form-page .form-grid .checkbox-label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.erp-form-page .form-grid .checkbox-label {
+  gap: 6px;
+  cursor: pointer;
+}
+
+.erp-form-page .checkbox-label input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #0f766e;
+}
+
+.erp-form-page :is(.primary-action, .secondary-action) {
+  min-height: 40px;
+  padding: 0 15px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 15px;
+}
+
+.create-account :is(.address-street, .address-locality) { display: contents; }
+.create-account .address-fields .checkbox-cluster { column-gap: 22px; }
+
+@container (min-width: 880px) {
+  .erp-form-page .form-grid[data-columns="3"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .erp-form-page .form-grid[data-columns="4"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .create-account .account-wide { grid-column: span 2; }
+  .create-account .account-fields > .checkbox-label {
+    align-self: end;
+    align-content: center;
+    min-height: 40px;
+  }
+  .create-account .form-grid.account-terms {
+    grid-template-columns: 2fr 1fr 2fr;
+  }
+}
+
+@container (min-width: 1060px) {
+  .create-account :is(.address-street, .address-locality) {
+    display: grid;
+    grid-column: 1 / -1;
+    gap: inherit;
+    align-items: start;
+  }
+  .create-account .address-street { grid-template-columns: 1fr 2fr 1fr; }
+  .create-account .address-locality { grid-template-columns: 7fr 5fr 3fr 5fr; }
+  .create-account .contact-fields .form-grid { grid-template-columns: 4fr 3fr 3fr; }
+  .create-account .form-grid.account-terms {
+    grid-template-columns: 24fr 12fr 18fr 23fr 23fr;
+  }
+  .create-account .form-grid.freight-details {
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  }
+}
+
+@container (max-width: 560px) {
+  .erp-form-page .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .erp-form-page .customer-form { padding: 10px; }
+}
+
+.erp-form-page .customer-form {
+  padding-bottom: 0;
+}
+
+.erp-form-page .erp-form-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: #fffdfa;
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -4px 9px -5px #46331b26;
+  padding: 10px 0;
+}
+
+.erp-form-page .erp-form-actions :is(button, a) {
+  font-size: 15px;
+  font-weight: 600;
+  height: 40px;
+}
+
+.erp-form-page .customer-form :is(input, select, summary, .form-alert) {
+  scroll-margin-block: 42px 100px;
+}
+
+.erp-form-page .erp-field-error {
+  grid-column: 1 / -1;
+  color: #b42318;
+  font-weight: 500;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.erp-form-page .form-grid :is(input:not([type="checkbox"]), select, textarea):enabled[aria-invalid="true"] {
+  border-color: #b42318;
+}
+
+@container (max-width: 360px) {
+  .erp-form-page .erp-form-actions :is(button, a) { padding-inline: 8px; }
+}
+
+:is(.contact-entry, .add-location, .profile-entry, .create-vendor) .erp-form-header > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:is(.contact-entry, .add-location, .profile-entry, .create-vendor) .erp-form-header > .secondary-action,
+.warehouse-context .secondary-action { margin-top: 0; }
+.contact-entry .form-grid .checkbox-label { flex-wrap: nowrap; }
+
+/* Short editors reuse the ERP fieldset, control and focus rules without a page card. */
+.compact-editor { max-width: 720px; overflow-wrap: anywhere; }
+.product-settings-manager > .compact-editor { margin: 12px; }
+.compact-editor .customer-form {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.compact-editor .customer-form fieldset { margin: 0; border: 1px solid var(--line); border-radius: 8px; }
+.compact-editor .form-grid > .full-width-field,
+.compact-code .form-grid > .checkbox-label { grid-column: 1 / -1; }
+.compact-editor .form-grid :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+.compact-editor .form-grid textarea { resize: vertical; min-height: 76px; }
+.compact-editor .form-grid .checkbox-label { width: fit-content; align-self: end; min-height: 40px; align-content: center; }
+.compact-editor .erp-form-actions {
+  position: static;
+  justify-content: flex-start;
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+.compact-editor .erp-form-actions :is(button, a) {
+  max-width: 100%;
+  min-height: 40px;
+  height: auto;
+  white-space: normal;
+  padding-block: 7px;
+  justify-content: center;
+}
+.compact-editor .erp-form-actions .primary-action,
+.admin-area-content .product-settings-manager .primary-action.compact-add {
+  background: var(--erp-teal);
+  border-color: var(--erp-teal);
+  color: white;
+}
+.compact-editor .erp-form-actions .primary-action:enabled:hover { background: var(--erp-teal-strong); }
+.compact-editor .erp-form-actions .secondary-action { color: #115e59; background: white; border-color: var(--erp-teal); }
+.compact-editor .erp-form-actions :focus-visible { outline: 2px solid var(--erp-teal); outline-offset: 2px; }
+.compact-editor .form-alert { margin-top: 10px; }
+.compact-editor.compact-description { max-width: none; }
+.compact-description .form-grid textarea { min-height: 220px; line-height: 1.5; }
+.description-entry, .warehouse-entry { min-width: 0; overflow-wrap: anywhere; }
+.description-entry > p { margin: 6px 0 12px; }
+.warehouse-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  max-width: 720px;
+}
+.warehouse-entry:has(.compact-aisle) .warehouse-context { max-width: 860px; }
+.warehouse-context .secondary-action {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  color: #115e59;
+  background: white;
+  border-color: var(--erp-teal);
+  font-size: 15px;
+}
+.compact-editor.compact-months { max-width: 420px; }
+.compact-months .form-grid { grid-template-columns: minmax(0, 146px); }
+.compact-carrier, .compact-aisle, .compact-report { max-width: 860px; }
+.carrier-settings td a { overflow-wrap: anywhere; white-space: normal; }
+.confirmation-dialog.customer-status-dialog { width: min(410px, calc(100vw - 24px)); padding: 16px; background: #fffdfa; }
+.customer-status-dialog .customer-form > p { margin: 6px 0; font-size: 14px; }
+.customer-status-dialog .customer-form h2 { color: #115851; font-size: 20px; margin: 0 0 12px; }
+.customer-status-dialog .form-grid { margin-top: 12px; }
+@container (min-width: 561px) {
+  .compact-code .form-grid { grid-template-columns: 160px minmax(0, 1fr); }
+  .compact-reason .form-grid { grid-template-columns: 154px minmax(0, 1fr) 120px; }
+  .compact-aisle .form-grid { grid-template-columns: minmax(0, 1fr) 130px minmax(0, 1.2fr); }
+  .compact-report .form-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+}
+@container (min-width: 690px) {
+  .compact-carrier .form-grid { grid-template-columns: minmax(0, 1fr) 210px 182px; }
+  .compact-carrier .carrier-email { grid-column: span 2; }
+}
+
+.create-vendor .form-grid + .form-grid { margin-top: 12px; }
+.create-vendor .form-grid textarea {
+  resize: vertical;
+  field-sizing: content;
+  scroll-margin-block: 42px 100px;
+}
+.create-vendor .form-alert { overflow-wrap: anywhere; }
+
+@container (min-width: 880px) {
+  .create-vendor .form-grid.vendor-defaults { grid-template-columns: 26fr 16fr 26fr 32fr; }
+  .create-vendor .form-grid.vendor-contact { grid-template-columns: 36fr 40fr 24fr; }
+  .create-vendor .form-grid.vendor-street { grid-template-columns: 3fr 2fr; }
+  .create-vendor .form-grid.vendor-locality { grid-template-columns: 25fr 23fr 15fr 37fr; }
+}
+
+.profile-entry .erp-form-actions { position: static; box-shadow: none; }
+.profile-entry .profile-fields .checkbox-label {
+  align-self: end;
+  align-content: center;
+  min-height: 40px;
+  width: fit-content;
+}
+
+@container (min-width: 880px) {
+  .profile-entry .form-grid.profile-fields { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+  .profile-entry .profile-fields > label { grid-column: span 5; }
+  .profile-entry .profile-fields > .profile-type { grid-column: span 4; }
+  .profile-entry .profile-fields > .profile-discount { grid-column: span 2; }
+}
+
+.add-location .location-locality { margin-top: 12px; }
+.add-location .form-grid.checkbox-cluster { column-gap: 22px; }
+.add-location .checkbox-label:has(.erp-field-error) { max-width: 100%; }
+.add-location .checkbox-label .erp-field-error { flex-basis: 100%; }
+
+@container (min-width: 1060px) {
+  .add-location .form-grid.location-street { grid-template-columns: 13fr 7fr; }
+  .add-location .form-grid.location-locality { grid-template-columns: 7fr 5fr 3fr 5fr; }
+}
+
+@container (min-width: 880px) {
+  .contact-entry .form-grid.contact-details {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 3fr) minmax(0, 3fr);
+  }
+}
+
+.role-level small { font-size: 11px; color: #08665e; line-height: 1.1; }
+.role-level label:has(small) { align-content:center; gap:3px; }

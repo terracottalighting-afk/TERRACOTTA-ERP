@@ -1,5 +1,7 @@
 "use server";
 
+import { requireErpPermission } from "@/lib/erp-workspace-access";
+
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getInspectionReport, getOverallInspectionReport } from "@/lib/inspection-report";
@@ -30,6 +32,7 @@ async function deliverPdf(recipient: string, sender: string, token: string, file
 }
 
 export async function sendInspectionReportAction(formData: FormData) {
+  await requireErpPermission("purchasing.factory_qa.report.send");
   const purchaseOrderId = String(formData.get("purchase_order_id") ?? "");
   const lineId = String(formData.get("purchase_order_line_id") ?? "");
   const recipient = String(formData.get("recipient_email") ?? "").trim();
@@ -54,6 +57,7 @@ export async function sendInspectionReportAction(formData: FormData) {
 }
 
 export async function sendOverallInspectionReportAction(formData: FormData) {
+  await requireErpPermission("purchasing.factory_qa.report.send");
   const purchaseOrderId = String(formData.get("purchase_order_id") ?? "");
   const recipient = String(formData.get("recipient_email") ?? "").trim();
   const returnUrl = `/inspection-reports/${encodeURIComponent(purchaseOrderId)}/overall`;
@@ -77,6 +81,7 @@ export async function sendOverallInspectionReportAction(formData: FormData) {
 }
 
 export async function openVendorQaReportAction(formData: FormData) {
+  await requireErpPermission("purchasing.inspection_pdf","view");
   const poId = String(formData.get("purchase_order_id") ?? "");
   const requestedVendor = String(formData.get("vendor_id") ?? "");
   const origin = String(formData.get("purchasing_return") ?? "");
@@ -108,6 +113,7 @@ export async function emailVendorQaReportAction(
   _state: VendorQaEmailState,
   formData: FormData,
 ): Promise<VendorQaEmailState> {
+  await requireErpPermission("purchasing.factory_qa.report.send");
   const { poId, vendorId, version, attemptId } = review;
   let started = false;
   try {

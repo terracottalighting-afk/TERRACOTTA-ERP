@@ -56,18 +56,18 @@ export function containerScheduleSummary(container: ContainerSchedule, today = b
     flag(`Expected arrival (${eta}) has passed and no actual port arrival or warehouse receipt date is recorded.`, "expected_arrival_date", "actual_arrival_date", "receipt");
   }
   const actualDates = [
-    ["Recorded Loaded milestone", loaded, "loaded_milestone"], ["Actual loading date", actualLoading, "actual_loading_date"],
+    ["Factory Exit Date", loaded, "loaded_milestone"], ["Actual loading date", actualLoading, "actual_loading_date"],
     ["Actual vessel departure", departed, "actual_vessel_departure_date"], ["Actual port arrival", arrived, "actual_arrival_date"],
     [warehouseReceiptDateLabel, delivered, "receipt"],
   ] as const;
   for (const [label, date, target] of actualDates) {
     if (date && date > today) flag(`${label} (${date}) is in the future.`, target);
   }
-  if (loaded && actualLoading && actualLoading > loaded) flag(`Actual loading (${actualLoading}) is dated after the recorded Loaded milestone (${loaded}). The milestone is the date the ERP recorded the status change.`, "actual_loading_date", "loaded_milestone");
+  if (loaded && actualLoading && actualLoading > loaded) flag(`Actual loading (${actualLoading}) is dated after the Factory Exit Date (${loaded}).`, "actual_loading_date", "loaded_milestone");
   if (actualLoading && departed && departed < actualLoading) flag(`Actual vessel departure (${departed}) is dated before actual loading (${actualLoading}).`, "actual_vessel_departure_date", "actual_loading_date");
   if (departed && arrived && arrived < departed) flag(`Actual port arrival (${arrived}) is dated before actual vessel departure (${departed}).`, "actual_arrival_date", "actual_vessel_departure_date");
   if (delivered && arrived && delivered < arrived) flag(`Our warehouse receipt (${delivered}) is dated before actual port arrival (${arrived}).`, "receipt", "actual_arrival_date");
-  if (delivered && loaded && delivered < loaded) flag(`Our warehouse receipt (${delivered}) is dated before the recorded Loaded milestone (${loaded}).`, "receipt", "loaded_milestone");
+  if (delivered && loaded && delivered < loaded) flag(`Our warehouse receipt (${delivered}) is dated before the Factory Exit Date (${loaded}).`, "receipt", "loaded_milestone");
 
   return { primary, historicalEta: hasActualMilestone && !showExpected, receiptBeforeDeparture, warnings };
 }

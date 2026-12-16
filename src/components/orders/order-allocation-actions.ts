@@ -1,5 +1,7 @@
 "use server";
 
+import { requireErpPermission } from "@/lib/erp-workspace-access";
+
 import { redirect } from "next/navigation";
 import { orderDetailHref, withOrderNavigation } from "@/lib/order-navigation";
 import { createSupabaseAdminClient, createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
@@ -22,6 +24,7 @@ export async function updateOrderLineAllocationHold(
   operation: "release" | "resume",
   formData: FormData,
 ) {
+  await requireErpPermission("orders.sales", "write", "order.edit");
   const returnHref = orderDetailHref(snapshot.orderId, snapshot.orderList, "profile", snapshot.returnCustomerId);
   if (operation !== "release" && operation !== "resume") {
     redirect(withOrderNavigation(returnHref, { error: "Select a reservation action." }));

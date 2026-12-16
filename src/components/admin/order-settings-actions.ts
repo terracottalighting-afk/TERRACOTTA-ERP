@@ -1,5 +1,7 @@
 "use server";
 
+import { requireErpPermission } from "@/lib/erp-workspace-access";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { DEFAULT_ORDER_STATUS_SETTINGS, ORDER_STATUS_SETTING_KEY, type OrderStatusSetting } from "@/lib/order-status-settings";
@@ -8,6 +10,7 @@ import { createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
 const textValue = (formData: FormData, key: string) => String(formData.get(key) ?? "").trim();
 
 export async function saveOrderStatusSettingsAction(formData: FormData) {
+  await requireErpPermission("admin.settings");
   const fail = (message: string): never => redirect(`/?module=admin&admin_tab=orders&error=${encodeURIComponent(message)}`);
   const statuses: OrderStatusSetting[] = DEFAULT_ORDER_STATUS_SETTINGS.map((status) => {
     const label = textValue(formData, `label_${status.code}`);

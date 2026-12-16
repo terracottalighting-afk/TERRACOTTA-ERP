@@ -25,7 +25,7 @@ export function ContainerScheduleDisplay({ schedule: { primary, warnings, receip
             const { id, purchasingOrigin } = container;
             const profile = containerDetailHref(id, "profile", purchasingOrigin);
             const link = target === "receipt" ? { href: containerDetailHref(id, "delivery_report", purchasingOrigin), label: "Review Delivery Report" }
-              : target === "loaded_milestone" ? { href: `${profile}#container-recorded-loaded-date`, label: "View Recorded Loaded Date" }
+              : target === "loaded_milestone" ? { href: `${profile}#container-recorded-loaded-date`, label: "View Factory Exit Date" }
               : target === "status" ? { href: `${profile}#container-current-status`, label: "View Container Status" }
               : { href: containerScheduleEditHref(id, purchasingOrigin, target), label: fieldLabels[target] };
             return <a className="table-link" href={link.href} key={target}>{link.label}</a>;

@@ -4,13 +4,7 @@ import type { QaLoadedLine, QaLoadingDecision } from "@/lib/container-qa-excepti
 import { poLoadingSummary } from "@/lib/po-loading";
 import type { PurchaseOrderQaStatus } from "@/lib/purchasing";
 
-const statusLabel = (status: string) => ({
-  draft: "Draft",
-  ready_for_review: "Ready for Review",
-  for_vendor_confirmation: "For Vendor Confirmation",
-  in_production: "In Production",
-  closed: "Closed",
-}[status] ?? status.replaceAll("_", " "));
+import {poStage as statusLabel} from "@/lib/purchasing";
 
 export type PurchaseOrderWorkflow = {
   lines: {
@@ -39,7 +33,7 @@ type LoadingException = {
   firstResultAfterLoading?: string;
 };
 
-export function PurchaseOrderStatus({ status, workflow }: { status: string; workflow?: PurchaseOrderWorkflow }) {
+export function PurchaseOrderStatus({ status, workflow, exceptionsOnly }: { exceptionsOnly?:boolean; status: string; workflow?: PurchaseOrderWorkflow }) {
   if (!workflow) return <div className="purchase-order-status" role="status"><span>Current Order Status</span><strong>{statusLabel(status)}</strong></div>;
 
   const { lines, inspectionRecorded, qaUnavailable, loadedLines = [], decisions = [], firstResultDates = {}, purchasingOrigin, resolution } = workflow;
@@ -69,9 +63,10 @@ export function PurchaseOrderStatus({ status, workflow }: { status: string; work
     : passedLines === activeLines.length ? "Passed"
     : hasFailedLine ? "Failed" : "In progress";
 
+  if(exceptionsOnly && !exceptions.length)return null;
   return (
     <section className="po-workflow-status" aria-label="Purchase order workflow">
-      <dl>
+      {!exceptionsOnly && <dl>
         <div>
           <dt>PO Stage</dt>
           <dd>{statusLabel(status)}</dd>
@@ -86,9 +81,9 @@ export function PurchaseOrderStatus({ status, workflow }: { status: string; work
           <dt>Ex-Factory QA</dt>
           <dd>{qaStatus}</dd>
           {!qaUnavailable && inspectionRecorded && activeLines.length > 0 ? <small>{numberFormatter.format(passedLines)} of {numberFormatter.format(activeLines.length)} product lines passed</small> : null}
-          <small>Current recorded inspection results. Loading requires a QA Pass or a recorded, authorized override.</small>
+          <small>Current recorded inspection results. Departure does not establish inspection coverage.</small>
         </div>
-      </dl>
+      </dl>}
       {exceptions.length ? (
         <section className="po-workflow-exception" aria-label="QA loading exceptions">
           <strong>QA Loading Exceptions</strong>
@@ -102,7 +97,7 @@ export function PurchaseOrderStatus({ status, workflow }: { status: string; work
                 <a className="table-link" href={containerDetailHref(shipment.container.id, "products", purchasingOrigin)}>{shipment.container.container_number}</a>
                 {" · "}{numberFormatter.format(Number(shipment.quantity_packed))} units
                 {" · Actual loading: "}{dateLabel(shipment.container.actual_loading_date)}
-                {" · Recorded Loaded date: "}{dateLabel(shipment.container.loaded_date)}
+                {" · Factory Exit Date: "}{dateLabel(shipment.container.loaded_date)}
               </p> : <p>Loading date unavailable for this PO line.</p>}
               {firstResultAfterLoading ? <p>First recorded inspection result: {dateLabel(firstResultAfterLoading)}.</p> : null}
               {override ? <p>Loading override recorded {dateLabel(override.recorded_at)}: {override.reason}</p> : null}

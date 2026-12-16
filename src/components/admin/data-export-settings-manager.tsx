@@ -11,10 +11,10 @@ import { GenericExportMappingEditor } from "./generic-export-mapping-editor";
 
 type Action = (formData: FormData) => void | Promise<void>;
 
-export function DataExportSettingsManager({ error, profiles, definitions, selectedProfileId, uploadXoMappingAction, xoDraft, xoMapping }: {
+export function DataExportSettingsManager({ error, profiles, definitions, selectedProfileId, uploadXoMappingAction, xoDraft, xoMapping, canWrite, canDownload }: {
   createAction: Action; error?: string; profiles: ProductExportProfile[]; definitions: DataMapping[]; samples: ProductExportSample[];
   saveAction: Action; selectedProfileId?: string; sources: ReportMappingSource[]; uploadXoMappingAction: Action;
-  xoDraft: ExportMappingDraft | null; xoMapping: XoMapping | null;
+  xoDraft: ExportMappingDraft | null; xoMapping: XoMapping | null; canWrite: boolean; canDownload: boolean;
 }) {
   const [adding, setAdding] = useState(false);
   const legacyOnly = profiles.filter((profile) => !definitions.some((mapping) => mapping.id === profile.id));
@@ -26,9 +26,9 @@ export function DataExportSettingsManager({ error, profiles, definitions, select
   const isXo = Boolean(mapping && mapping.dataset === "product" && profiles.some((profile) => profile.id === mapping.id && profile.name.trim().toLowerCase() === "xo logic"));
 
   return <section className="data-export-settings">
-    <div className="section-title"><h3>Data Export</h3><button className="small-action" onClick={() => setAdding((current) => !current)} type="button">Add Data Mapping</button></div>
+    <div className="section-title"><h3>Data Export</h3>{canWrite && <button className="small-action" onClick={() => setAdding((current) => !current)} type="button">Add Data Mapping</button>}</div>
     {error ? <p className="form-error" role="alert">{decodeURIComponent(error)}</p> : null}
-    {adding ? <form action={createDataMappingAction} className="data-export-create">
+    {canWrite && adding ? <form action={createDataMappingAction} className="data-export-create">
       <label>Data to Export<select name="dataset" required><option value="product">Product</option><option value="customer">Customer</option><option value="inventory">Inventory</option></select></label>
       <label>Platform Name (optional)<input maxLength={80} name="platform" placeholder="e.g. LightsAmerica" /></label>
       <label>Export Data File Name<input maxLength={120} name="file_name" placeholder="e.g. LightsAmerica Products.xlsx" required /></label>
@@ -40,19 +40,20 @@ export function DataExportSettingsManager({ error, profiles, definitions, select
       <div className="data-export-mapping-meta"><strong>{mapping.platform || "General"} / {mapping.dataset}</strong><span>{mapping.fileName}</span><span>Version {mapping.version || "Not saved"}</span></div>
       {isXo && xoMapping ? <section className="xo-export-settings">
         <div className="section-title"><h3>Current XO Product Sheet</h3></div>
-        <div className="fieldset-note"><div className="xo-mapping-saved"><div><strong>{xoMapping.fileName ?? "Saved XO mapping"}</strong><span>{xoMapping.columns.length} fields | Uploaded {xoMapping.uploadedAt.slice(0, 10)}</span></div><a className="text-action" href="/api/product-data-export/xo/mapping">Download current XO mapping</a></div>
-          <a className="primary-action" href="/api/product-data-export/xo">Download XO Product Sheet</a>
+        <div className="fieldset-note"><div className="xo-mapping-saved"><div><strong>{xoMapping.fileName ?? "Saved XO mapping"}</strong><span>{xoMapping.columns.length} fields | Uploaded {xoMapping.uploadedAt.slice(0, 10)}</span></div>{canDownload && <a className="text-action" href="/api/product-data-export/xo/mapping">Download current XO mapping</a>}</div>
+          {canDownload && <a className="primary-action" href="/api/product-data-export/xo">Download XO Product Sheet</a>}
         </div>
-        <details className="xo-mapping-fields"><summary>Replace current XO workbook</summary><form action={uploadXoMappingAction} className="attachment-upload-form"><label>XO Mapping Workbook<input accept=".xlsx" name="xo_mapping_file" required type="file" /></label><button className="small-action" type="submit">Upload XO Workbook</button></form></details>
+        {canWrite && <details className="xo-mapping-fields"><summary>Replace current XO workbook</summary><form action={uploadXoMappingAction} className="attachment-upload-form"><label>XO Mapping Workbook<input accept=".xlsx" name="xo_mapping_file" required type="file" /></label><button className="small-action" type="submit">Upload XO Workbook</button></form></details>}
       </section> : null}
       <section className="data-export-mapping-setup">
         <div className="section-title"><h3>Mapping Setup</h3></div>
         <p className="fieldset-note">Build fields in the editor or upload a completed mapping workbook. This mapping is not yet used for data-sheet generation.</p>
         <div className="data-export-mapping-tools">
-          <form action={uploadDataMappingAction} className="attachment-upload-form"><input name="mapping_id" type="hidden" value={mapping.id} /><label>Mapping Workbook<input accept=".xlsx" name="mapping_file" required type="file" /></label><button className="small-action" type="submit">Upload Mapping</button></form>
-          <a className="secondary-action secondary-action--light" href={`/api/data-mappings/${encodeURIComponent(mapping.id)}/workbook`}>Download Mapping Template</a>
+          {canWrite && <form action={uploadDataMappingAction} className="attachment-upload-form"><input name="mapping_id" type="hidden" value={mapping.id} /><label>Mapping Workbook<input accept=".xlsx" name="mapping_file" required type="file" /></label><button className="small-action" type="submit">Upload Mapping</button></form>}
+          {canDownload && <a className="secondary-action secondary-action--light" href={`/api/data-mappings/${encodeURIComponent(mapping.id)}/workbook`}>Download Mapping Template</a>}
         </div>
-        <GenericExportMappingEditor key={`${mapping.id}:${mapping.version}`} mapping={mapping} saveAction={saveExportMappingDraftAction} />
+        {canWrite ? <GenericExportMappingEditor key={`${mapping.id}:${mapping.version}`} mapping={mapping} saveAction={saveExportMappingDraftAction} />
+          : <ul>{mapping.columns.map((column, index) => <li key={index}>{column.header}</li>)}</ul>}
       </section>
     </> : null}
   </section>;

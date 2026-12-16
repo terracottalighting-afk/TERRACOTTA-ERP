@@ -1,8 +1,9 @@
 import type { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getInternalErpSession, internalErpUserHasPermission } from "@/lib/internal-approval-access";
+import { usesLocalFixtureDatabase } from "@/lib/local-fixture-access";
 
 function developmentReservationChangesEnabled() {
-  return process.env.NODE_ENV === "development" && process.env.ERP_ENABLE_DEV_RESERVATION_CHANGES === "true";
+  return usesLocalFixtureDatabase() && process.env.ERP_ENABLE_DEV_RESERVATION_CHANGES === "true";
 }
 
 export async function getOrderReservationAccess(supabase: ReturnType<typeof createSupabaseAdminClient>) {

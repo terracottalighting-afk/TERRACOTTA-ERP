@@ -26,10 +26,10 @@ export type ProductEditReturn = { listState?: string; tab?: ProductTab; warehous
 export function productListState(value?: string) {
   if (typeof value !== "string") return undefined;
   const input = new URLSearchParams(value);
-  const module = input.get("module");
-  if (module !== "products" && module !== "discontinued-products") return undefined;
+  const moduleName = input.get("module");
+  if (moduleName !== "products" && moduleName !== "discontinued-products") return undefined;
 
-  const output = new URLSearchParams({ module });
+  const output = new URLSearchParams({ module: moduleName });
   for (const key of PRODUCT_LIST_KEYS) {
     const setting = input.get(key);
     if (setting) output.set(key, setting);

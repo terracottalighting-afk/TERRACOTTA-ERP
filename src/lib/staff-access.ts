@@ -4,11 +4,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { cache } from "react";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { internalErpUserHasPermission } from "@/lib/internal-approval-access";
 import type { Database } from "@/types/supabase";
 
 export const staffAdminHref = "/?module=admin&admin_tab=users";
-export const staffReportPermission = "reports.staff_preview.view";
 
 export const loadStaffIdentity = cache(async function loadStaffIdentity(auth?: SupabaseClient<Database>) {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
@@ -47,10 +45,6 @@ export const loadStaffIdentity = cache(async function loadStaffIdentity(auth?: S
     return { state: "unavailable" } as const;
   }
 });
-
-export async function canViewStaffReport(staffId: string) {
-  return internalErpUserHasPermission(createSupabaseAdminClient(), staffId, staffReportPermission, ["view", "admin"]);
-}
 
 export type StaffIdentity = Awaited<ReturnType<typeof loadStaffIdentity>>;
 

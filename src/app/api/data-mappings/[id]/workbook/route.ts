@@ -7,7 +7,11 @@ import { parseExportMappingDraft, XO_PRODUCT_DRAFT_KEY } from "@/lib/export-mapp
 
 export const runtime = "nodejs";
 
+import { denyUnlessStaffMayUse } from "@/lib/erp-workspace-access";
+
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
+  const denied = await denyUnlessStaffMayUse("export.workbooks");
+  if (denied) return denied;
   const { id } = await context.params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) return new Response("Invalid mapping ID.", { status: 400 });
   const db = createSupabaseUntypedAdminClient();

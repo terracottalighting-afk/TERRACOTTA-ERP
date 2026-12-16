@@ -1,6 +1,57 @@
-import Link from "next/link";
-import { VendorCountryFields } from "@/components/purchasing/vendor-country-fields";
+import { VendorPurchasingDefaults } from "./vendor-purchasing-defaults";
+import type { ErpEditorAction } from "@/components/ui/erp-form";
+import { ErpFormGrid, ErpFormPage, ErpFormSection, ErpRequiredKey } from "@/components/ui/erp-form";
+import { VendorCountryFields } from "./vendor-country-fields";
+import { VendorEntryForm } from "./vendor-entry-form";
 
-export function VendorEditor({ returnHref = "/?module=purchasing", error, saveAction }: { returnHref?: string; error?: string; saveAction: (formData: FormData) => void | Promise<void> }) {
-  return <section className="dashboard-panel customer-account-editor"><section className="record-hero customer-account-editor-header"><div><p>Create a vendor profile for purchase orders, product costs, and container shipments.</p></div></section>{error ? <div className="form-alert">{decodeURIComponent(error)}</div> : null}<form action={saveAction} className="customer-form customer-account-editor-form"><fieldset><legend>Vendor Profile</legend><div className="form-grid"><label>Vendor Name<input name="name" required /></label><label>Legal Name<input name="legal_name" /></label><VendorCountryFields /><label>Vendor Default Currency<select defaultValue="USD" name="currency" required><option value="USD">US Dollar (USD)</option><option value="CNY">Chinese Yuan (CNY)</option></select></label><label>Payment Terms<input name="payment_terms" placeholder="Net 30 or Due on Receipt" /></label></div></fieldset><fieldset><legend>Primary Contact</legend><div className="form-grid"><label>Contact Name<input name="contact_name" /></label><label>Email<input name="email" type="email" /></label><label>Phone<input name="phone" type="tel" /></label></div></fieldset><fieldset><legend>Address</legend><div className="form-grid"><label>Address Line 1<input name="address_line_1" /></label><label>Address Line 2<input name="address_line_2" /></label><label>City<input name="city" /></label><label>State / Province<input name="state_province" /></label><label>Postal Code<input name="postal_code" /></label><label>Notes<textarea name="notes" rows={3} /></label></div></fieldset><div className="form-actions"><button className="primary-action" type="submit">Create Vendor</button><Link className="secondary-action secondary-action--light" href={returnHref}>Cancel</Link></div></form></section>;
+export function VendorEditor({ returnHref = "/?module=purchasing", error, saveAction }: {
+  returnHref?: string;
+  error?: string;
+  saveAction: ErpEditorAction;
+}) {
+  return (
+    <ErpFormPage className="create-vendor" title="Create Vendor"
+      backHref={returnHref} backLabel="Back to Vendors">
+      <VendorEntryForm returnHref={returnHref} error={error} saveAction={saveAction}>
+        <ErpRequiredKey />
+        <ErpFormSection title="Vendor Information">
+          <ErpFormGrid>
+            <label>Vendor Name<input name="name" required /></label>
+            <label>Legal Name<input name="legal_name" /></label>
+          </ErpFormGrid>
+          <ErpFormGrid className="vendor-defaults">
+            <VendorCountryFields />
+            <label>
+              Vendor Default Currency
+              <select defaultValue="USD" name="currency" required>
+                <option value="USD">US Dollar (USD)</option>
+                <option value="CNY">Chinese Yuan (CNY)</option>
+              </select>
+            </label>
+            <label>Payment Terms<input name="payment_terms" placeholder="Net 30 or Due on Receipt" /></label>
+          </ErpFormGrid>
+        </ErpFormSection>
+        <VendorPurchasingDefaults />
+        <ErpFormSection title="Primary Contact">
+          <ErpFormGrid className="vendor-contact">
+            <label>Contact Name<input name="contact_name" /></label>
+            <label>Email<input name="email" type="email" /></label>
+            <label>Phone<input name="phone" type="tel" /></label>
+          </ErpFormGrid>
+        </ErpFormSection>
+        <ErpFormSection title="Vendor Address">
+          <ErpFormGrid className="vendor-street">
+            <label>Address Line 1<input name="address_line_1" /></label>
+            <label>Address Line 2<input name="address_line_2" /></label>
+          </ErpFormGrid>
+          <ErpFormGrid className="vendor-locality">
+            <label>City<input name="city" /></label>
+            <label>State / Province<input name="state_province" /></label>
+            <label>Postal Code<input name="postal_code" /></label>
+            <label>Notes<textarea name="notes" rows={1} /></label>
+          </ErpFormGrid>
+        </ErpFormSection>
+      </VendorEntryForm>
+    </ErpFormPage>
+  );
 }

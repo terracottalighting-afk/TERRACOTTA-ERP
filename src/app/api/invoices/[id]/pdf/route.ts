@@ -5,7 +5,11 @@ import { invoicePdfFilename } from "@/lib/invoice-document-actions";
 
 export const runtime = "nodejs";
 
+import { denyUnlessStaffMayUse } from "@/lib/erp-workspace-access";
+
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const denied = await denyUnlessStaffMayUse("finance.invoice_pdf");
+  if (denied) return denied;
   const { id } = await params;
   if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) {
     return new Response("Invoice not found.", { status: 404 });

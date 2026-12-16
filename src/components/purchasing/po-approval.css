@@ -1,0 +1,47 @@
+.po-review { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; container-type:inline-size }
+.po-review :is(.po-block,.info-panel,.data-section), .po-timeline {
+  min-width:0; border:1px solid #ded7cc; background:#fffdfa; border-radius:8px;
+  padding:0; font-size:14px; overflow-wrap:anywhere;
+}
+.po-review :is(.po-block,.info-panel) h3,.po-review .section-title,.po-timeline summary {
+  padding:9px 14px; color:#115851; background:#f7f1e7; border-radius:8px 8px 0 0; margin:0; font-size:16px; font-weight:600;
+}
+.po-timeline summary { cursor:pointer }
+.po-review :is(.po-block,.info-panel) dl,.po-timeline article,.po-dates {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(172px,100%),1fr)); gap:12px 16px; margin:0;
+}
+.po-review :is(.po-block,.info-panel) dl,.po-timeline article,.po-review .po-block > p { padding:12px 14px }
+.po-review :is(.po-block,.info-panel) dl div { display:grid; gap:5px; grid-template-columns:1fr; align-content:start }
+.po-review dt { color:#536064; font-size:13px }
+.po-review dd { margin:0; font-weight:600 }
+.po-timeline article { border-top:1px solid #ded7cc }
+.po-timeline p { grid-column:1/-1; white-space:pre-wrap; margin:0 }
+.po-review-actions { display:flex; align-items:center; flex-wrap:wrap; gap:10px }
+.po-review-actions > a:first-child { margin-right:auto }
+.po-review :is(button,.primary-action,.secondary-action) { min-height:40px; margin:0; font-size:15px }
+.po-stage,.po-correction,.po-accepted { border-radius:6px; padding:4px 8px; color:#49545c; background:#f1f3f5; width:fit-content; overflow-wrap:anywhere }
+.po-stage.ready_for_review,.po-correction { color:#78521a; background:#fff1d7 }
+.po-stage.for_vendor_confirmation { color:#245a91; background:#eaf2fc }
+.po-stage.in_production,.po-accepted { color:#08665e; background:#e1f3ee }
+.po-stage.cancelled { color:#a42419; background:#fff1ef }
+.po-decision fieldset { display:grid; gap:12px; border:0; min-width:0; margin:0; padding:0 }
+.po-block .po-decision { padding:12px 14px }
+.po-decision label { display:grid; gap:5px; min-width:0; font-size:14px; color:#434d54; font-weight:600 }
+.po-decision :is(input,textarea) { font:400 15px Arial,sans-serif; min-width:0; width:100%; border:1px solid #d6d0c5; padding:8px; background:white; border-radius:6px; min-height:40px }
+.po-decision :is(input,textarea):focus-visible { outline:2px solid #0f766e }
+:is(.po-review,.pod) dialog { max-width:min(440px,92vw); margin:auto; padding:20px; background:#fffdfa; color:#243237; border:1px solid #ded7cc; border-radius:8px }
+:is(.po-review,.pod) dialog::backdrop { background:#172d3244 }
+:is(.po-review,.pod) dialog p { margin:14px 0 }
+.po-review .form-actions { margin:0; flex-wrap:wrap }
+.po-review-total { justify-self:end; font-size:14px }
+.po-review .table-wrap { max-height:none }
+.po-review .table-wrap table { width:100%; min-width:0; table-layout:fixed }
+.po-review .table-wrap :is(td,th) { padding:8px; font-size:14px; white-space:normal; overflow-wrap:anywhere }
+.po-review .table-wrap :is(td,th):is(:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(8),:nth-child(9)) { text-align:right; font-variant-numeric:tabular-nums }
+@container (max-width:960px){
+  .po-review .table-wrap thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
+  .po-review .table-wrap :is(table,tbody) { display:block }
+  .po-review .table-wrap tr { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr)); border-top:1px solid #ded7cc }
+  .po-review .table-wrap tr td:nth-child(n) { display:block; text-align:left }
+  .po-review td::before { content:attr(data-label); display:block; color:#536064; font-size:12px }
+}

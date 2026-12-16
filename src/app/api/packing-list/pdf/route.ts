@@ -6,7 +6,11 @@ export const runtime = "nodejs";
 
 const packingListIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
+import { denyUnlessStaffMayUse } from "@/lib/erp-workspace-access";
+
 export async function GET(request: Request) {
+  const denied = await denyUnlessStaffMayUse("shipping.packing_pdf");
+  if (denied) return denied;
   const packingListId = new URL(request.url).searchParams.get("packing_list");
   if (!packingListId || !packingListIdPattern.test(packingListId)) {
     return new Response("Packing list not found.", { status: 404 });

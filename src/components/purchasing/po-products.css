@@ -1,0 +1,107 @@
+.po-work, .po-work > *, .po-work .data-section, .po-work .table-wrap {
+  min-width: 0;
+  max-width: 100%;
+}
+.po-work {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0,1fr);
+  color: #303c40;
+  font-size: 14px;
+  container-type: inline-size;
+}
+.po-context { overflow-wrap:anywhere }
+.po-pick {
+  border: 1px solid #ded7cc;
+  border-radius: 8px;
+  background: #fffdfa;
+}
+.po-pick h3 { margin:0 }
+.po-pick h3 button {
+  text-align:left;
+  background:#f7f1e7;
+  width:100%;
+  border-radius:8px;
+  padding:10px 14px;
+  font-size:16px;
+  font-weight:600;
+}
+.po-pick fieldset { min-width:0; margin:0; padding:12px; border:0 }
+.po-tools,.po-pending {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px 14px;
+  align-items:center;
+}
+.po-tools label { display:flex; align-items:center; gap:6px }
+.po-pick :is(button,a,summary) { color:#115851; font-weight:600; cursor:pointer }
+.po-pick button { background:none; border:0; padding:0; font:inherit; font-weight:600 }
+.po-pick button:disabled { opacity:.52; cursor:default }
+.po-pick :is(input:not([type=checkbox]),select,textarea,.primary-action,.secondary-action) {
+  border:1px solid #d6d0c5;
+  border-radius:6px;
+  padding:6px 10px;
+  min-width:0;
+  max-width:100%;
+  height:40px;
+  background:white;
+  font-size:15px;
+}
+.po-pick button.primary-action { background:#0f766e; color:white; border-color:#0f766e }
+.po-pick button.secondary-action { border-color:#0f766e }
+.po-pick input[type=search] { width:350px }
+.po-pick input[type=checkbox] { accent-color:#0f766e }
+.po-pick :focus-visible { outline:2px solid #0f766e; outline-offset:1px }
+.po-pick input:disabled { background:#f3f2ef }
+.po-pick input[aria-invalid=true] { border-color:#b42318 }
+.po-work table { width:100%; min-width:0; table-layout:fixed; border-collapse:collapse; margin:10px 0 }
+.po-work table :is(th,td) { padding:7px 9px; white-space:normal; overflow-wrap:anywhere; font-size:14px; border-bottom:1px solid #ede7dd; text-align:left }
+.po-work table th,.po-work table tfoot { background:#f7f1e7; color:#115851; font-weight:600 }
+.po-work table :is(td,th):nth-child(3) { width:25% }
+.po-work .po-pick table :is(td,th):nth-child(n+4),.po-work .data-section table :is(td,th):is(:nth-child(4),:nth-child(6),:nth-child(7)),.po-work table tfoot td { text-align:right; font-variant-numeric:tabular-nums }
+.po-pick input[inputmode] { width:100%; text-align:right }
+.po-work tr.picked td,.po-work tr:target td,.po-success,.po-pending { background:#e9f6f2 }
+.po-pick td :is(small,button,a),.po-pick details label { display:block; margin-top:5px; font-size:13px }
+.po-pick details { margin-top:4px }
+.po-pick details :is(input,textarea) { display:block; width:100% }
+.po-pick details textarea { height:64px }
+.po-pick small,.po-work [role=alert] { color:#a42419 }
+.po-paging { justify-content:flex-end; gap:10px }
+.po-paging button { min-height:32px; min-width:25px }
+.po-paging [aria-current] { background:#115851; color:white; border-radius:5px }
+.po-success,.po-pending { padding:10px; color:#115851; font-weight:600; border-radius:6px; margin:10px 0; justify-content:space-between }
+.po-work .form-actions { margin-top:12px }
+@container (max-width: 900px) {
+  .po-work table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  .po-work table,.po-work table tbody,.po-work table tfoot { display:block; min-width:0 }
+  .po-work table tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); border-top:1px solid #ded7cc; margin-top:10px }
+  .po-work table tr td:nth-child(n) { width:auto; display:block; text-align:left; min-width:0 }
+  .po-work td[data-label]::before { content:attr(data-label); display:block; font-size:12px; font-weight:600; color:#52605e }
+  .po-work table td:nth-child(3),.po-work table .po-line-editor-row td { grid-column:1/-1 }
+  .po-work table tfoot tr { display:flex; flex-wrap:wrap }
+  .po-work .po-pick input[inputmode] { text-align:left }
+}
+@container (max-width: 420px) {
+  .po-work table tr { grid-template-columns:minmax(0,1fr) }
+  .po-pick fieldset { padding:8px }
+  .po-tools { gap:6px }
+}
+
+.po-product-page > .info-panel dl {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));
+  gap:8px 16px;
+}
+.po-product-page > .info-panel dl > div {
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  overflow-wrap:anywhere;
+}
+.po-product-page .po-tools button { margin:0 }
+.po-product-page .po-work .section-title { background:#f7f1e7; color:#115851 }
+.po-product-page .po-work .section-title h3 { color:inherit; font-size:16px }
+.po-product-page .po-work .table-wrap { max-height:none }
+.po-product-page .po-work table tfoot td:first-child { text-align:left }
+.po-work .po-pick .po-tools button:disabled { cursor:default; opacity:.5 }
+.po-work .po-pick button:focus-visible { outline:2px solid #0f766e; outline-offset:2px }

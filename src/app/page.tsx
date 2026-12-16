@@ -1,5 +1,6 @@
 import { getErpMarketLogos } from "@/lib/erp-identity";
-import { erpWorkspaceHref, isErpDashboard } from "@/lib/erp-workspace-access";
+import { canOpenErpRoute, erpWorkspaceHref, isErpDashboard, staffMayUse } from "@/lib/erp-workspace-access";
+import { moduleGrant } from "@/lib/erp-module-permissions";
 import { loadStaffIdentity, staffSignInDestination } from "@/lib/staff-access";
 import { redirect } from "next/navigation";
 import { ErpRouter, type SearchParams } from "./erp-router";
@@ -47,6 +48,17 @@ export default async function Home({
     );
   }
 
-  if (!identity.isAdmin) redirect("/?access=denied");
-  return <ErpRouter searchParams={searchParams} />;
+  const url = new URL("http://erp.internal/");
+  for (const [key, value] of Object.entries<unknown>(params)) {
+    if (typeof value === "string") url.searchParams.set(key, value);
+    else if (Array.isArray(value)) for (const item of value) url.searchParams.append(key, item);
+  }
+  if (!await canOpenErpRoute(identity, url, true)) redirect("/?access=denied");
+  const grant = moduleGrant(url.searchParams.get("module") ?? "customers", url.searchParams);
+  const [canWrite, canManageAgencies] = await Promise.all([
+    grant ? staffMayUse(identity, grant.code, "write")
+      : url.searchParams.get("admin_tab") === "data_export" ? staffMayUse(identity, "export.settings", "write") : identity.isAdmin,
+    grant?.code === "agencies.accounts" ? staffMayUse(identity, "agencies.accounts") : identity.isAdmin,
+  ]);
+  return <ErpRouter searchParams={searchParams} readOnly={!canWrite} readOnlyAgencyDirectory={!canManageAgencies} />;
 }

@@ -122,7 +122,7 @@ function VendorPackingHeader({ container, subtitle, title, historicalEta }: { co
     ["Shipping Agency", container.shipping_agency || "Not set"],
     ["Vessel", container.vessel_name || "Not set"],
     ["Arrival Port", container.arrival_port || "Not set"],
-    ["Status", completedWarehouseReceivingLabel(container.container_status, container.receiving_completed_at) ?? label(container.container_status)],
+    ["Status", completedWarehouseReceivingLabel(container.container_status, container.receiving_completed_at) ?? (container.container_status === "loaded" ? "Loaded / Factory Exited" : label(container.container_status))],
     ...(delivered ? [[warehouseReceiptDateLabel, dateLabel(container.warehouse_delivery_date)]] : []),
     ...(delivered || container.actual_vessel_departure_date ? [["Actual Vessel Departure", dateLabel(container.actual_vessel_departure_date)]] : []),
     ...(delivered || container.arrival_date ? [["Actual Port Arrival", dateLabel(container.arrival_date)]] : []),
@@ -156,7 +156,7 @@ function VendorInvoice({ baseHref, container, vendor }: { baseHref: string; cont
       <article className="quote-document vendor-packing-document vendor-invoice-export-document" data-container-export="vendor_invoice" data-container-number={container.container_number} data-vendor-name={vendor.name}>
         <VendorPackingHeader container={container} subtitle={vendor.name} title="Vendor Invoice" historicalEta={containerScheduleSummary(container).historicalEta} />
         <section className="loading-sheet-products">
-          <h3>Loaded Products</h3>
+          <h3>Packed Products</h3>
           <div className="table-wrap">
             <table className="quote-document-table vendor-invoice-export-table">
               <thead><tr><th scope="col">PO Number</th><th scope="col">SKU</th><th scope="col">Product</th><th scope="col">Units</th><th scope="col">Unit Cost</th><th scope="col">Line Total</th></tr></thead>
@@ -202,7 +202,7 @@ function VendorTable({ renderActions, showTotals = false, vendors }: { renderAct
   return (
     <div className="table-wrap">
       <table>
-        <thead><tr><th scope="col">Vendor</th><th scope="col">Contact Email</th><th scope="col">Product Lines</th><th scope="col">Loaded Units</th><th scope="col">CBM</th><th scope="col">Actions</th></tr></thead>
+        <thead><tr><th scope="col">Vendor</th><th scope="col">Contact Email</th><th scope="col">Product Lines</th><th scope="col">Packed Units</th><th scope="col">CBM</th><th scope="col">Actions</th></tr></thead>
         <tbody>
           {rows.map(({ vendor, totals: packing }) => {
             const quantity = packing?.units ?? vendor.lines.reduce((sum, line) => sum + line.quantity_packed, 0);

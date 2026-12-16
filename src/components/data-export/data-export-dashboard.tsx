@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
 import { DATA_MAPPING_PREFIX, parseDataMapping, seedFromLegacy, seedFromXo, type DataMapping } from "@/lib/data-mapping";
 import { parseProductExportProfile, type ProductExportProfile } from "@/lib/product-data-export";
@@ -62,10 +63,10 @@ export async function DataExportDashboard({ brands, dataset, mappingId }: {
   return <div className="data-export-dashboard">
     <div className="module-dashboard-toolbar data-export-toolbar">
       <nav aria-label="Export data type" className="tab-strip data-export-filter">
-        <a aria-current={!selectedDataset ? "page" : undefined} href="/?module=data-export">All <span>{mappings.length}</span></a>
+        <Link prefetch={false} aria-current={!selectedDataset ? "page" : undefined} href="/?module=data-export">All <span>{mappings.length}</span></Link>
         {datasets.map((item) => <a aria-current={selectedDataset === item ? "page" : undefined} href={`/?module=data-export&export_data=${item}`} key={item}>{item[0].toUpperCase() + item.slice(1)} <span>{mappings.filter((mapping) => mapping.dataset === item).length}</span></a>)}
       </nav>
-      <a className="secondary-action secondary-action--light" href="/?module=admin&admin_tab=data_export">Manage mappings</a>
+      <Link prefetch={false} className="secondary-action secondary-action--light" href="/?module=admin&admin_tab=data_export">Manage mappings</Link>
     </div>
     {visible.length ? <div className="data-export-layout">
       <section aria-label="Saved export mappings" className="data-export-list">
@@ -88,6 +89,6 @@ export async function DataExportDashboard({ brands, dataset, mappingId }: {
           <p>{isXo ? "Resolve review fields in the XO workbook before exporting." : "Data-sheet generation for this mapping is not connected yet. You can continue configuring it in Admin."}</p>
         </div>}
       </section> : null}
-    </div> : <div className="data-export-empty-state"><strong>{selectedDataset ? `No ${selectedDataset} mappings yet` : "No data mappings yet"}</strong><p>Create a mapping in Admin to make it appear here.</p><a className="primary-action" href="/?module=admin&admin_tab=data_export">Add data mapping</a></div>}
+    </div> : <div className="data-export-empty-state"><strong>{selectedDataset ? `No ${selectedDataset} mappings yet` : "No data mappings yet"}</strong><p>Create a mapping in Admin to make it appear here.</p><Link prefetch={false} className="primary-action" href="/?module=admin&admin_tab=data_export">Add data mapping</Link></div>}
   </div>;
 }

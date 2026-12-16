@@ -1,5 +1,9 @@
+import type { ErpEditorAction } from "@/components/ui/erp-form";
 import Link from "next/link";
 import { StaffDirectory } from "./staff-directory";
+import { StaffRoleSettings } from "./staff-role-settings";
+import { loadStaffIdentity } from "@/lib/staff-access";
+import { staffMayUse } from "@/lib/erp-workspace-access";
 import { SignInAppearanceSettings } from "./sign-in-appearance-settings";
 import { AdminTabs } from "./admin-tabs";
 import { adminAreaGroups } from "./admin-tab-config";
@@ -33,12 +37,21 @@ import { UNASSIGNED_INVENTORY_SETTING_KEY } from "@/lib/unassigned-inventory-pol
 import { configuredPaymentRiskSettings, PAYMENT_RISK_SETTING_KEY } from "@/lib/payment-risk";
 import { REPORT_TYPE_OPTIONS, reportMappingObjectSources, type ReportDefinition, type ReportFieldMapping, type ReportMappingObjectSourceSetting, type ReportSettingType } from "@/lib/report-settings";
 
-export async function AdminDashboard({ addReportAction, addReportTypeAction, assignReportTypeAction, assignStyleAction, createDataExportProfileAction, createReportMappingAction, deactivateCustomerSettingAction, deactivateOrderStatusReasonAction, deactivateProductSettingAction, deactivateQaSettingAction, deactivateWarehousesAction, deleteReportMappingAction, editReportMappingAction, editReportTypeAction, erpLogoUrl, error, saveBrandAction, saveErpIdentityAction, setBrandActiveAction, saveCustomerSettingAction, saveDataExportProfileAction, saveDropshipSettingsAction, saveFreightCarrierAction, saveFreightLevelAction, saveMappingObjectSourcesAction, saveOrderStatusReasonAction, savePrimaryShowroomSettingsAction, saveProductPricingSettingsAction, saveProductSettingAction, saveUnassignedInventorySettingsAction, savePurchasingSettingsAction, saveQaAreaAction, saveQaPointAction, selectedDataExportProfileId, selectedFreightTab, selectedQaAreaId, selectedProductSettingsSection, selectedTab, selectedStaffId, uploadXoMappingAction }: { addReportAction: (formData: FormData) => Promise<void>; addReportTypeAction: (formData: FormData) => Promise<void>; assignReportTypeAction: (formData: FormData) => Promise<void>; assignStyleAction: (formData: FormData) => Promise<void>; createDataExportProfileAction: (formData: FormData) => Promise<void>; createReportMappingAction: (formData: FormData) => Promise<void>; deactivateCustomerSettingAction: (formData: FormData) => Promise<void>; deactivateOrderStatusReasonAction: (formData: FormData) => Promise<void>; deactivateProductSettingAction: (formData: FormData) => Promise<void>; deactivateQaSettingAction: (formData: FormData) => Promise<void>; deactivateWarehousesAction: (formData: FormData) => Promise<void>; deleteReportMappingAction: (formData: FormData) => Promise<void>; editReportMappingAction: (formData: FormData) => Promise<void>; editReportTypeAction: (formData: FormData) => Promise<void>; erpLogoUrl: string | null; error?: string; saveBrandAction: (formData: FormData) => Promise<void>; saveErpIdentityAction: (formData: FormData) => Promise<void>; setBrandActiveAction: (formData: FormData) => Promise<void>; saveCustomerSettingAction: (formData: FormData) => Promise<void>; saveDataExportProfileAction: (formData: FormData) => Promise<void>; saveDropshipSettingsAction: (formData: FormData) => Promise<void>; saveFreightCarrierAction: (formData: FormData) => Promise<void>; saveFreightLevelAction: (formData: FormData) => Promise<void>; saveMappingObjectSourcesAction: (formData: FormData) => Promise<void>; saveOrderStatusReasonAction: (formData: FormData) => Promise<void>; savePrimaryShowroomSettingsAction: (formData: FormData) => Promise<void>; saveProductPricingSettingsAction: (formData: FormData) => Promise<void>; saveProductSettingAction: (formData: FormData) => Promise<void>; saveUnassignedInventorySettingsAction: (formData: FormData) => Promise<void>; savePurchasingSettingsAction: (formData: FormData) => Promise<void>; saveQaAreaAction: (formData: FormData) => Promise<void>; saveQaPointAction: (formData: FormData) => Promise<void>; selectedDataExportProfileId?: string; selectedFreightTab?: string; selectedQaAreaId?: string; selectedProductSettingsSection?: string; selectedTab?: string; selectedStaffId?: string; uploadXoMappingAction: (formData: FormData) => Promise<void> }) {
+export async function AdminDashboard({ addReportAction, addReportTypeAction, assignReportTypeAction, assignStyleAction, createDataExportProfileAction, createReportMappingAction, deactivateCustomerSettingAction, deactivateOrderStatusReasonAction, deactivateProductSettingAction, deactivateQaSettingAction, deactivateWarehousesAction, deleteReportMappingAction, editReportMappingAction, editReportTypeAction, erpLogoUrl, error, saveBrandAction, saveErpIdentityAction, setBrandActiveAction, saveCustomerSettingAction, saveDataExportProfileAction, saveDropshipSettingsAction, saveFreightCarrierAction, saveFreightLevelAction, saveMappingObjectSourcesAction, saveOrderStatusReasonAction, savePrimaryShowroomSettingsAction, saveProductPricingSettingsAction, saveProductSettingAction, saveUnassignedInventorySettingsAction, savePurchasingSettingsAction, saveQaAreaAction, saveQaPointAction, selectedDataExportProfileId, selectedFreightTab, selectedQaAreaId, selectedProductSettingsSection, selectedTab, uploadXoMappingAction }: { addReportAction: (formData: FormData) => Promise<void>; addReportTypeAction: ErpEditorAction; assignReportTypeAction: (formData: FormData) => Promise<void>; assignStyleAction: (formData: FormData) => Promise<void>; createDataExportProfileAction: (formData: FormData) => Promise<void>; createReportMappingAction: (formData: FormData) => Promise<void>; deactivateCustomerSettingAction: (formData: FormData) => Promise<void>; deactivateOrderStatusReasonAction: (formData: FormData) => Promise<void>; deactivateProductSettingAction: (formData: FormData) => Promise<void>; deactivateQaSettingAction: (formData: FormData) => Promise<void>; deactivateWarehousesAction: (formData: FormData) => Promise<void>; deleteReportMappingAction: (formData: FormData) => Promise<void>; editReportMappingAction: (formData: FormData) => Promise<void>; editReportTypeAction: ErpEditorAction; erpLogoUrl: string | null; error?: string; saveBrandAction: (formData: FormData) => Promise<void>; saveErpIdentityAction: (formData: FormData) => Promise<void>; setBrandActiveAction: (formData: FormData) => Promise<void>; saveCustomerSettingAction: ErpEditorAction; saveDataExportProfileAction: (formData: FormData) => Promise<void>; saveDropshipSettingsAction: (formData: FormData) => Promise<void>; saveFreightCarrierAction: ErpEditorAction; saveFreightLevelAction: (formData: FormData) => Promise<void>; saveMappingObjectSourcesAction: (formData: FormData) => Promise<void>; saveOrderStatusReasonAction: ErpEditorAction; savePrimaryShowroomSettingsAction: ErpEditorAction; saveProductPricingSettingsAction: (formData: FormData) => Promise<void>; saveProductSettingAction: (formData: FormData) => Promise<void>; saveUnassignedInventorySettingsAction: (formData: FormData) => Promise<void>; savePurchasingSettingsAction: (formData: FormData) => Promise<void>; saveQaAreaAction: (formData: FormData) => Promise<void>; saveQaPointAction: (formData: FormData) => Promise<void>; selectedDataExportProfileId?: string; selectedFreightTab?: string; selectedQaAreaId?: string; selectedProductSettingsSection?: string; selectedTab?: string; uploadXoMappingAction: (formData: FormData) => Promise<void> }) {
   const activeArea = adminAreaGroups.flatMap((group) => [...group.areas]).find((area) => area.id === selectedTab) ?? adminAreaGroups[0].areas[0];
   const activeTab = activeArea.id;
+  const identity = await loadStaffIdentity();
+  const systemAdmin = identity.state === "active" && !identity.needsMfa && Boolean(identity.staff.last_login_at) && identity.isAdmin;
+  if (!systemAdmin && (activeTab !== "data_export" || !await staffMayUse(identity, "export.settings"))) {
+    return <p role="alert">You do not have access to this Admin area.</p>;
+  }
   if (activeTab === "users") return <section className="dashboard-panel admin-dashboard">
     <AdminTabs activeArea={activeArea} />
-    <StaffDirectory key={selectedStaffId} selectedId={selectedStaffId} />
+    <StaffDirectory />
+  </section>;
+  if (activeTab === "roles") return <section className="dashboard-panel admin-dashboard">
+    <AdminTabs activeArea={activeArea} />
+    <StaffRoleSettings />
   </section>;
   if (activeTab === "sign_in_appearance") {
     const [appearance, brands] = await Promise.all([getSignInAppearance(), getErpMarketLogos()]);
@@ -50,6 +63,26 @@ export async function AdminDashboard({ addReportAction, addReportTypeAction, ass
   }
 
   const supabase = createSupabaseAdminClient();
+  if (activeTab === "data_export") {
+    const [brands, categories, attributes, canWrite, canDownload] = await Promise.all([
+      supabase.from("brand").select("id, brand_code, name, is_active").order("name"),
+      supabase.from("product_category").select("id, category_code, name, is_active").order("name"),
+      supabase.from("product_spec_attribute").select("attribute_name").eq("is_active", true).order("attribute_name"),
+      staffMayUse(identity, "export.settings", "write"),
+      staffMayUse(identity, "export.workbooks"),
+    ]);
+    if (brands.error || categories.error || attributes.error) return <p role="alert">Data Export settings could not be loaded.</p>;
+    const workspace = await getProductDataExportWorkspace(brands.data ?? [], categories.data ?? []);
+    const sources = reportMappingObjectSources("product", [...new Set((attributes.data ?? []).map(({ attribute_name }) => attribute_name).filter(Boolean))]);
+    return <section className="dashboard-panel admin-dashboard">
+      <AdminTabs activeArea={activeArea} onlyActive={!systemAdmin} />
+      <section aria-label={activeArea.label} className="section-stack admin-area-content">
+        <article className="data-section tab-panel--flush">
+          <DataExportSettingsManager createAction={createDataExportProfileAction} definitions={workspace.definitions} error={error} key={selectedDataExportProfileId ?? "data-mappings"} profiles={workspace.profiles} samples={workspace.samples} saveAction={saveDataExportProfileAction} selectedProfileId={selectedDataExportProfileId} sources={sources} uploadXoMappingAction={uploadXoMappingAction} xoDraft={workspace.xoDraft} xoMapping={workspace.xoMapping} canWrite={canWrite} canDownload={canDownload} />
+        </article>
+      </section>
+    </section>;
+  }
   const untypedSupabase = createSupabaseUntypedAdminClient();
   const [subcategoriesResult, productTypesResult] = selectedTab === "products" ? await Promise.all([
     untypedSupabase.from("product_subcategory").select("id, product_category_id, subcategory_code, name, is_active").order("name"),
@@ -130,8 +163,6 @@ export async function AdminDashboard({ addReportAction, addReportTypeAction, ass
   const brandProfilesResult = activeTab === "brands" ? await untypedSupabase.from("brand").select("id,brand_code,name,legal_company_name,is_active,description,website_url,youtube_url,facebook_url,instagram_url,main_logo_path,market_logo_path").order("name") : null;
   const brandMigrationNeeded = Boolean(brandProfilesResult?.error);
   const brandProfiles = ((brandProfilesResult?.data ?? brandsResult.data ?? []) as BrandProfile[]).map((brand) => ({ ...brand, description: brand.description ?? null, website_url: brand.website_url ?? null, youtube_url: brand.youtube_url ?? null, facebook_url: brand.facebook_url ?? null, instagram_url: brand.instagram_url ?? null, main_logo_path: brand.main_logo_path ?? null, market_logo_path: brand.market_logo_path ?? null, main_logo_url: brand.main_logo_path ? untypedSupabase.storage.from("brand-assets").getPublicUrl(brand.main_logo_path).data.publicUrl : null, market_logo_url: brand.market_logo_path ? untypedSupabase.storage.from("brand-assets").getPublicUrl(brand.market_logo_path).data.publicUrl : null }));
-  const dataExportSources = reportMappingObjectSources("product", [...new Set((productSpecificationAttributesResult.data ?? []).map((attribute) => attribute.attribute_name).filter(Boolean))]);
-  const dataExportWorkspace = activeTab === "data_export" ? await getProductDataExportWorkspace(brandsResult.data ?? [], categoriesResult.data ?? []) : null;
   const activeCategories = activeTab === "products" ? (categoriesResult.data ?? []).filter((category) => category.is_active) : [];
   const countOnly = { count: "exact", head: true } as const;
   const categoryDependencies = Object.fromEntries(await Promise.all(activeCategories.map(async ({ id }) => {
@@ -167,7 +198,6 @@ export async function AdminDashboard({ addReportAction, addReportTypeAction, ass
       <article className={activeTab === "purchasing" ? "data-section tab-panel--flush" : "data-section tab-panel-hidden"}><PurchasingSettingsManager commitment={purchasingCommitment} containerStatuses={purchasingContainerStatuses} error={error} saveAction={savePurchasingSettingsAction} tariffRatePercent={Number.isFinite(purchasingTariffRatePercent) ? purchasingTariffRatePercent : 39} /></article>
       <article className={activeTab === "ex_factory_qa" ? "data-section tab-panel--flush" : "data-section tab-panel-hidden"}><ExFactoryQaSettingsManager areas={qaAreasResult.data ?? []} deactivateAction={deactivateQaSettingAction} error={error} points={qaPointsResult.data ?? []} saveAreaAction={saveQaAreaAction} savePointAction={saveQaPointAction} selectedAreaId={selectedQaAreaId} /></article>
       <article className={activeTab === "reports" ? "data-section tab-panel--flush" : "data-section tab-panel-hidden"}><ReportSettingsManager addReportAction={addReportAction} addReportTypeAction={addReportTypeAction} assignReportTypeAction={assignReportTypeAction} createMappingAction={createReportMappingAction} deleteMappingAction={deleteReportMappingAction} editMappingAction={editReportMappingAction} editReportTypeAction={editReportTypeAction} error={error} mappingObjectSources={(mappingObjectSourcesResult.data ?? []) as ReportMappingObjectSourceSetting[]} mappings={(reportMappingsResult.data ?? []) as ReportFieldMapping[]} productSpecificationAttributes={[...new Set((productSpecificationAttributesResult.data ?? []).map((attribute) => attribute.attribute_name).filter(Boolean))]} reportDefinitions={((reportDefinitionsResult.data?.length ? reportDefinitionsResult.data : REPORT_TYPE_OPTIONS.map((option, index) => ({ id: option.code, report_type: option.code, setting_type_code: "container_documents", name: option.name, description: option.description, sort_order: index + 1 }))) as ReportDefinition[])} reportSettingTypes={(reportSettingTypesResult.data ?? []) as ReportSettingType[]} saveMappingObjectSourcesAction={saveMappingObjectSourcesAction} /></article>
-      {dataExportWorkspace ? <article className="data-section tab-panel--flush"><DataExportSettingsManager createAction={createDataExportProfileAction} definitions={dataExportWorkspace.definitions} error={error} key={selectedDataExportProfileId ?? "data-mappings"} profiles={dataExportWorkspace.profiles} samples={dataExportWorkspace.samples} saveAction={saveDataExportProfileAction} selectedProfileId={selectedDataExportProfileId} sources={dataExportSources} uploadXoMappingAction={uploadXoMappingAction} xoDraft={dataExportWorkspace.xoDraft} xoMapping={dataExportWorkspace.xoMapping} /></article> : null}
     </section>
   </section>;
 }

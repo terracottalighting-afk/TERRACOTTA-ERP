@@ -1,3 +1,6 @@
+import { requireErpPermission, staffMayUse } from "@/lib/erp-workspace-access";
+import { customerTabPermission } from "@/lib/erp-module-permissions";
+import { loadStaffIdentity } from "@/lib/staff-access";
 import { ErpBreadcrumb, ErpHeaderRow } from "@/app/erp-header";
 import { orderStatusPackingLists, type OrderStatusPackingList } from "@/lib/order-status-packing-lists";
 import { OrderBreadcrumb, OrderReturnLink } from "@/components/orders/order-navigation";
@@ -28,6 +31,7 @@ import { readAgencyQueryPage } from "@/lib/agency-query-page";
 import { normalizeRowsPerPage } from "@/lib/list-pagination";
 import { AddContactForm } from "@/components/customers/add-contact-form";
 import { AddCustomerForm } from "@/components/customers/add-customer-form";
+import { newAccountBilling } from "@/lib/customer-payment-terms";
 import { AddLocationForm } from "@/components/customers/add-location-form";
 import { ContactInfoPage } from "@/components/customers/contact-info-page";
 import { CustomerContactRow } from "@/components/customers/customer-contact-row";
@@ -51,8 +55,11 @@ import { getShowroomDisplayOrders } from "@/lib/primary-showroom-display-orders"
 import { showroomDisplayStatuses, type AddShowroomDisplayState } from "@/lib/primary-showroom-display-types";
 import { PrimaryShowroomPerformanceReportPage } from "@/components/customers/primary-showroom-performance-report-page";
 import { getPrimaryShowroomPerformance } from "@/lib/primary-showroom-performance-data";
+import {purchasingAccess} from "@/lib/po-access";
+import {visibleOrder,visibleLine} from "@/lib/po-visibility";
 import { PurchasingDashboard } from "@/components/purchasing/purchasing-dashboard";
 import { WarehouseDashboard } from "@/components/warehouse/warehouse-dashboard";
+import { freight,flowEnabled } from "@/components/purchasing/freight-service";
 import { ContainerReceivingPage } from "@/components/warehouse/container-receiving-page";
 import { getWarehouseDashboard } from "@/lib/warehouse-dashboard";
 import { getOrderLineWarehouseReservations, getProductReservationOrders, getWarehouseReservationSummary, type WarehouseReservationSummary } from "@/lib/warehouse-reservation-data";
@@ -77,7 +84,9 @@ import { isBoxDimensionUnit, isBoxWeightUnit, type BoxDimensionUnit, type BoxWei
 import { calculateProductPrices, DEFAULT_PRICING_MULTIPLIERS, parseMultiplier, parsePrice } from "@/lib/product-pricing";
 import { productSalesTotals } from "@/lib/product-sales";
 import { PurchaseOrderEditor } from "@/components/purchasing/purchase-order-editor";
+import { allPoRows, type Selection, type SaveProducts } from "@/lib/po-products";
 import { PurchaseOrderDetail } from "@/components/purchasing/purchase-order-detail";
+import type { PoActivity } from "@/components/purchasing/po-history";
 import { PurchaseOrderReview } from "@/components/purchasing/purchase-order-review";
 import { PurchaseOrderProductionUpdate } from "@/components/purchasing/purchase-order-production-update";
 import { ContainerEditor } from "@/components/purchasing/container-editor";
@@ -91,6 +100,8 @@ import { ContainerServiceInvoiceDetail } from "@/components/purchasing/container
 import { PurchasingAgencyEditor } from "@/components/purchasing/purchasing-agency-editor";
 import { PurchasingAgencyDashboard, type PurchasingAgencyDashboardData } from "@/components/purchasing/purchasing-agency-dashboard";
 import { PurchasingAgencySectionEditor } from "@/components/purchasing/purchasing-agency-section-editor";
+import { type VendorOption, purchasingToday, scheduleErrors, submittedDates, submittedDefaults } from "@/lib/po-schedule";
+import { poAmountsMatch } from "@/lib/purchasing";
 import { VendorPurchaseOrderDocumentPage } from "@/components/purchasing/vendor-purchase-order-document-page";
 import { VendorDashboard, type VendorDashboardData } from "@/components/purchasing/vendor-dashboard";
 import type { VendorCreditDemand } from "@/components/purchasing/vendor-credit-demands";
@@ -197,6 +208,7 @@ import { RgaDashboardPage } from "@/components/rga/rga-dashboard-page";
 import type { RgaHistorySearchParams } from "@/lib/rga-history";
 import { RgaDetailPage } from "@/components/rga/rga-detail-page";
 import { CreditMemoCreationPage } from "@/components/rga/credit-memo-creation-page";
+import { StaffAccessPage } from "@/components/admin/staff-access-page";
 import { AdminDashboard } from "@/components/admin/admin-dashboard";
 import { WarehouseEditor } from "@/components/admin/warehouse-editor";
 import { WarehouseInfoPage } from "@/components/admin/warehouse-info-page";
@@ -218,10 +230,10 @@ import { availableContainerStatusOptions, configuredContainerStatusOptions, cont
 import { missingInspectionColumn, readFactoryInspectionEvidence, readFactoryInspectionRounds } from "@/lib/factory-inspection-rounds";
 import { inspectionPointsWithAreas, readInspectionPlans, readInspectionProducts } from "@/lib/inspection-sku-data";
 import { poLoadingSummary } from "@/lib/po-loading";
-import { configuredCustomerShipmentCarriers, missingShipmentConfirmationDetails, pickupCarrier, pickupCarrierSelection, shipmentTrackingReference, shippingTypeByFreightType, summarizeShippingPolicy } from "@/lib/order-shipping-policy";
+import { configuredCustomerShipmentCarriers, shipmentConfirmationReminders, pickupCarrier, pickupCarrierSelection, shipmentTrackingReference, shippingTypeByFreightType, summarizeShippingPolicy } from "@/lib/order-shipping-policy";
 import { containerScheduleColumns } from "@/lib/container-schedule";
 import { approvedQaLoadingQuantity, containerQaApprovalPermission, type QaLoadedLine, type QaLoadingDecision } from "@/lib/container-qa-exceptions";
-import { getInternalApprovalUser, getInternalErpUser } from "@/lib/internal-approval-access";
+import { getInternalApprovalUser, getInternalErpUser, getInternalPermissionUser } from "@/lib/internal-approval-access";
 import { getInvoicePaymentHistory } from "@/lib/invoice-payment-history";
 import { developmentPaymentActorId, getInvoicePaymentActor } from "@/lib/invoice-payment-access";
 import { getFactoryQaEditAccess } from "@/lib/factory-qa-access";
@@ -263,6 +275,12 @@ export type SearchParams = Promise<{
   commission_payment?: string;
   admin_tab?: string;
   staff_access_user?: string;
+  staff_access_tab?: string;
+  staff_query?: string;
+  staff_status?: string;
+  staff_role?: string;
+  staff_page?: string;
+  staff_size?: string;
   product_settings_section?: string;
   data_export_profile?: string;
   export_data?: string;
@@ -431,6 +449,7 @@ export type SearchParams = Promise<{
   purchasing_product_from?: string;
   purchasing_product_to?: string;
   purchasing_product_sort?: string;
+  purchasing_po_q?: string;
   purchasing_product_q?: string;
   warehouse_tab?: string;
   warehouse_return?: string;
@@ -453,8 +472,13 @@ export type SearchParams = Promise<{
   po_edit?: string;
   po_line?: string;
   po_tab?: string;
+  po_page?:string;
+  po_pick?:string;
   qa_line?: string;
   qa_add?: string;
+  po_revision?:string;
+  po_version?:string;
+  po_delivery?:string;
   po_vendor_confirmation?: string;
   payment?: string;
   invoice?: string;
@@ -1385,7 +1409,7 @@ async function getSalesRepAgencyOptions() {
   return (data ?? []) as SelectOption[];
 }
 
-async function getSalesCoverageDashboard(viewParam?: string, requestedPage?: string, requestedPageSize?: string) {
+async function getSalesCoverageDashboard(viewParam?: string, requestedPage?: string, requestedPageSize?: string, includeCommissions = true) {
   const view: "active" | "inactive" | "sales-reps" = viewParam === "inactive" || viewParam === "sales-reps" ? viewParam : "active";
   const pageSize = normalizeRowsPerPage(requestedPageSize);
   const supabase = createSupabaseAdminClient();
@@ -1408,8 +1432,12 @@ async function getSalesCoverageDashboard(viewParam?: string, requestedPage?: str
       .order("name").order("id").range(from, to),
       view === "sales-reps" ? counts[view] : 0, requestedPage, pageSize),
   ]);
-  const pendingByAgency = await loadPendingAgencyCommissions(agencyPage.rows.map((agency) => agency.id));
-  const agencies = agencyPage.rows.map((agency) => ({ ...agency, pendingInvoices: pendingByAgency.get(agency.id) ?? [] }));
+  const pendingByAgency = includeCommissions ? await loadPendingAgencyCommissions(agencyPage.rows.map((agency) => agency.id)) : null;
+  const agencies = agencyPage.rows.map((agency) => ({
+    ...agency,
+    commission_default_percent: includeCommissions ? agency.commission_default_percent : 0,
+    pendingInvoices: pendingByAgency?.get(agency.id) ?? [],
+  }));
   return { view, pageSize, counts, agencies, salesReps: repPage.rows, page: view === "sales-reps" ? repPage : agencyPage };
 }
 
@@ -1803,6 +1831,7 @@ async function replaceProductRelatedProducts(productId: string, relatedProductId
 
 async function updateProductRelatedProductsAction(formData: FormData) {
   "use server";
+  await requireErpPermission("products.catalog");
 
   const productId = String(formData.get("product_id") ?? "").trim();
   const setupFlow = formData.get("setup_flow") === "product";
@@ -1894,6 +1923,7 @@ function toLookup(options: SelectOption[]) {
 
 async function createWarehouseAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const optionalText = (key: string) => textValue(formData, key) || null;
   const warehouseCode = textValue(formData, "warehouse_code").toUpperCase();
   const name = textValue(formData, "name");
@@ -2041,6 +2071,7 @@ async function nextTerritoryCode(name: string, stateCodes: string[]) {
 
 async function createTerritoryAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const name = textValue(formData, "name");
   const description = textValue(formData, "description") || null;
   if (!name) redirect("/?module=admin-territory-edit&error=Territory%20name%20is%20required.");
@@ -2065,6 +2096,7 @@ async function createTerritoryAction(formData: FormData) {
 
 async function updateTerritoryAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const territoryId = textValue(formData, "territory_id");
   const name = textValue(formData, "name");
   const status = textValue(formData, "status") === "inactive" ? "inactive" : "active";
@@ -2086,6 +2118,7 @@ async function updateTerritoryAction(formData: FormData) {
 
 async function deactivateTerritoryAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const territoryId = textValue(formData, "territory_id");
   if (!territoryId) redirect("/?module=admin&admin_tab=territory");
   const { error } = await createSupabaseAdminClient().from("territory").update({ status: "inactive" }).eq("id", territoryId);
@@ -2141,6 +2174,7 @@ async function nextAgencyCode(name: string) {
 
 async function createSalesRepAgencyAction(formData: FormData) {
   "use server";
+  await requireErpPermission("agencies.accounts");
   let profile: ReturnType<typeof agencyProfileValues>;
   try { profile = agencyProfileValues(formData); } catch (error) { redirect(`/?module=sales-rep-agency-edit&error=${encodeURIComponent(error instanceof Error ? error.message : "Invalid agency information.")}`); }
   if (!profile!.name) redirect("/?module=sales-rep-agency-edit&error=Agency%20name%20is%20required.");
@@ -2160,6 +2194,7 @@ async function createSalesRepAgencyAction(formData: FormData) {
 
 async function updateSalesRepAgencyAction(section: AgencyEditSection, formData: FormData) {
   "use server";
+  await requireErpPermission("agencies.accounts");
   const agencyId = textValue(formData, "agency_id");
   if (!agencyId) redirect("/?module=sales-rep-agencies");
 
@@ -2181,6 +2216,7 @@ async function updateSalesRepAgencyAction(section: AgencyEditSection, formData: 
 
 async function updateSalesRepAgencyStatusAction(formData: FormData) {
   "use server";
+  await requireErpPermission("agencies.accounts");
   const agencyId = textValue(formData, "agency_id");
   const status = textValue(formData, "status") === "inactive" ? "inactive" : "active";
   if (!agencyId) redirect("/?module=sales-rep-agencies");
@@ -2199,6 +2235,7 @@ async function updateSalesRepAgencyStatusAction(formData: FormData) {
 
 async function createAgencySalesRepAction(formData: FormData) {
   "use server";
+  await requireErpPermission("agencies.accounts");
   const agencyId = textValue(formData, "agency_id");
   const name = textValue(formData, "name");
   if (!agencyId || !name) redirect(`/?module=sales-rep-edit&agency=${agencyId}&error=Sales%20rep%20name%20is%20required.`);
@@ -2223,6 +2260,7 @@ async function createAgencySalesRepAction(formData: FormData) {
 
 async function updateAgencySalesRepAction(formData: FormData) {
   "use server";
+  await requireErpPermission("agencies.accounts");
   const agencyId = textValue(formData, "agency_id");
   const salesRepId = textValue(formData, "sales_rep_id");
   const name = textValue(formData, "name");
@@ -2248,6 +2286,7 @@ async function updateAgencySalesRepAction(formData: FormData) {
 
 async function addSalesRepSubTerritoriesAction(formData: FormData) {
   "use server";
+  await requireErpPermission("agencies.accounts");
   const salesRepId = textValue(formData, "sales_rep_id");
   const territoryIds = [...new Set(formData.getAll("territory_ids").map(String).filter(Boolean))];
   if (!salesRepId || !territoryIds.length) redirect(`/?module=sales-rep-sub-territory-add&rep=${salesRepId}&error=Select%20at%20least%20one%20sub-territory.`);
@@ -2277,6 +2316,7 @@ async function addSalesRepSubTerritoriesAction(formData: FormData) {
 
 async function deactivateSalesRepSubTerritoryAction(formData: FormData) {
   "use server";
+  await requireErpPermission("agencies.accounts");
   const assignmentId = textValue(formData, "assignment_id");
   const salesRepId = textValue(formData, "sales_rep_id");
   if (!assignmentId || !salesRepId) redirect(`/?module=sales-rep&rep=${salesRepId}`);
@@ -2294,6 +2334,7 @@ async function deactivateSalesRepSubTerritoryAction(formData: FormData) {
 
 async function removeSalesRepFromAgencyAction(formData: FormData) {
   "use server";
+  await requireErpPermission("agencies.accounts");
   const agencyId = textValue(formData, "agency_id");
   const salesRepId = textValue(formData, "sales_rep_id");
   if (!agencyId || !salesRepId) redirect(`/?module=sales-rep-agency&agency=${agencyId}`);
@@ -2308,6 +2349,7 @@ async function removeSalesRepFromAgencyAction(formData: FormData) {
 
 async function removeTerritoryFromAgencyAction(formData: FormData) {
   "use server";
+  await requireErpPermission("agencies.accounts");
   const agencyId = textValue(formData, "agency_id");
   const assignmentId = textValue(formData, "assignment_id");
   const territoryId = textValue(formData, "territory_id");
@@ -2328,6 +2370,7 @@ async function removeTerritoryFromAgencyAction(formData: FormData) {
 
 async function addTerritoriesToAgencyAction(formData: FormData) {
   "use server";
+  await requireErpPermission("agencies.accounts");
   const agencyId = textValue(formData, "agency_id");
   const territoryIds = [...new Set(formData.getAll("territory_ids").map(String).filter(Boolean))];
   if (!agencyId || !territoryIds.length) redirect(`/?module=sales-rep-agency-territory-add&agency=${agencyId}&error=Select%20at%20least%20one%20territory.`);
@@ -2352,6 +2395,7 @@ async function addTerritoriesToAgencyAction(formData: FormData) {
 
 async function deactivateWarehousesAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const warehouseIds = formData.getAll("warehouse_ids").map(String).filter(Boolean);
   if (warehouseIds.length === 0) redirect("/?module=admin&admin_tab=warehouse");
   const { error } = await createSupabaseAdminClient().from("warehouse").update({ is_active: false }).in("id", warehouseIds);
@@ -2362,6 +2406,7 @@ async function deactivateWarehousesAction(formData: FormData) {
 
 async function updateWarehouseAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const optionalText = (key: string) => textValue(formData, key) || null;
   const warehouseId = textValue(formData, "warehouse_id");
   if (!warehouseId) redirect("/?module=admin&admin_tab=warehouse");
@@ -2379,11 +2424,12 @@ async function updateWarehouseAction(formData: FormData) {
 
 async function createWarehouseZoneAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const warehouseId = textValue(formData, "warehouse_id");
   const zoneCode = textValue(formData, "zone_code").toUpperCase();
   const name = textValue(formData, "name");
   if (!warehouseId || !zoneCode || !name) {
-    redirect(`/?module=admin-zone-add&warehouse=${warehouseId}&error=Zone%20code%20and%20name%20are%20required.`);
+    return { error: "Zone code and name are required." };
   }
   const { error } = await createSupabaseAdminClient().from("warehouse_zone").insert({
     description: textValue(formData, "description") || null,
@@ -2391,35 +2437,37 @@ async function createWarehouseZoneAction(formData: FormData) {
     warehouse_id: warehouseId,
     zone_code: zoneCode,
   });
-  if (error) redirect(`/?module=admin-zone-add&warehouse=${warehouseId}&error=${encodeURIComponent(error.message)}`);
+  if (error) return { error: error.message };
   revalidatePath("/");
   redirect(`/?module=admin-warehouse&warehouse=${warehouseId}`);
 }
 
 async function createWarehouseAisleAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const warehouseId = textValue(formData, "warehouse_id");
   const zoneId = textValue(formData, "warehouse_zone_id");
   const aisleCode = textValue(formData, "aisle_code").toUpperCase();
   const name = textValue(formData, "name");
   if (!warehouseId || !zoneId || !aisleCode || !name) {
-    redirect(`/?module=admin-aisle-add&warehouse=${warehouseId}&error=Zone%2C%20aisle%20code%2C%20and%20aisle%20name%20are%20required.`);
+    return { error: "Zone, aisle code, and aisle name are required." };
   }
   const { data: zone, error: zoneError } = await createSupabaseAdminClient().from("warehouse_zone").select("id").eq("id", zoneId).eq("warehouse_id", warehouseId).maybeSingle();
-  if (zoneError || !zone) redirect(`/?module=admin-aisle-add&warehouse=${warehouseId}&error=${encodeURIComponent(zoneError?.message ?? "Choose a zone from this warehouse.")}`);
+  if (zoneError || !zone) return { error: zoneError?.message ?? "Choose a zone from this warehouse." };
   const { error } = await createSupabaseUntypedAdminClient().from("warehouse_aisle").insert({
     aisle_code: aisleCode,
     description: textValue(formData, "description") || null,
     name,
     warehouse_zone_id: zoneId,
   });
-  if (error) redirect(`/?module=admin-aisle-add&warehouse=${warehouseId}&error=${encodeURIComponent(error.message)}`);
+  if (error) return { error: error.message };
   revalidatePath("/");
   redirect(`/?module=admin-warehouse&warehouse=${warehouseId}`);
 }
 
 async function createWarehouseSectionAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const warehouseId = textValue(formData, "warehouse_id");
   const zoneId = textValue(formData, "warehouse_zone_id");
   const aisleId = textValue(formData, "warehouse_aisle_id");
@@ -2437,38 +2485,41 @@ async function createWarehouseSectionAction(formData: FormData) {
 
 async function updateWarehouseZoneAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const warehouseId = textValue(formData, "warehouse_id");
   const zoneId = textValue(formData, "zone_id");
   const zoneCode = textValue(formData, "zone_code").toUpperCase();
   const name = textValue(formData, "name");
-  if (!warehouseId || !zoneId || !zoneCode || !name) redirect(`/?module=admin-zone-edit&warehouse=${warehouseId}&zone=${zoneId}&error=Zone%20code%20and%20name%20are%20required.`);
+  if (!warehouseId || !zoneId || !zoneCode || !name) return { error: "Zone code and name are required." };
   const { error } = await createSupabaseAdminClient().from("warehouse_zone").update({ description: textValue(formData, "description") || null, name, zone_code: zoneCode }).eq("id", zoneId).eq("warehouse_id", warehouseId);
-  if (error) redirect(`/?module=admin-zone-edit&warehouse=${warehouseId}&zone=${zoneId}&error=${encodeURIComponent(error.message)}`);
+  if (error) return { error: error.message };
   revalidatePath("/");
   redirect(`/?module=admin-warehouse&warehouse=${warehouseId}`);
 }
 
 async function updateWarehouseAisleAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const warehouseId = textValue(formData, "warehouse_id");
   const aisleId = textValue(formData, "aisle_id");
   const zoneId = textValue(formData, "warehouse_zone_id");
   const aisleCode = textValue(formData, "aisle_code").toUpperCase();
   const name = textValue(formData, "name");
-  if (!warehouseId || !aisleId || !zoneId || !aisleCode || !name) redirect(`/?module=admin-aisle-edit&warehouse=${warehouseId}&aisle=${aisleId}&error=Zone%2C%20aisle%20code%2C%20and%20aisle%20name%20are%20required.`);
+  if (!warehouseId || !aisleId || !zoneId || !aisleCode || !name) return { error: "Zone, aisle code, and aisle name are required." };
   const { data: existingAisle } = await createSupabaseUntypedAdminClient().from("warehouse_aisle").select("warehouse_zone_id").eq("id", aisleId).maybeSingle();
   const { data: existingZone } = existingAisle ? await createSupabaseAdminClient().from("warehouse_zone").select("id").eq("id", existingAisle.warehouse_zone_id).eq("warehouse_id", warehouseId).maybeSingle() : { data: null };
-  if (!existingZone) redirect(`/?module=admin-aisle-edit&warehouse=${warehouseId}&aisle=${aisleId}&error=Aisle%20not%20found%20for%20this%20warehouse.`);
+  if (!existingZone) return { error: "Aisle not found for this warehouse." };
   const { data: zone } = await createSupabaseAdminClient().from("warehouse_zone").select("id").eq("id", zoneId).eq("warehouse_id", warehouseId).maybeSingle();
-  if (!zone) redirect(`/?module=admin-aisle-edit&warehouse=${warehouseId}&aisle=${aisleId}&error=Choose%20a%20zone%20from%20this%20warehouse.`);
+  if (!zone) return { error: "Choose a zone from this warehouse." };
   const { error } = await createSupabaseUntypedAdminClient().from("warehouse_aisle").update({ aisle_code: aisleCode, description: textValue(formData, "description") || null, name, warehouse_zone_id: zoneId }).eq("id", aisleId);
-  if (error) redirect(`/?module=admin-aisle-edit&warehouse=${warehouseId}&aisle=${aisleId}&error=${encodeURIComponent(error.message)}`);
+  if (error) return { error: error.message };
   revalidatePath("/");
   redirect(`/?module=admin-warehouse&warehouse=${warehouseId}`);
 }
 
 async function updateWarehouseSectionAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const warehouseId = textValue(formData, "warehouse_id");
   const sectionId = textValue(formData, "section_id");
   const zoneId = textValue(formData, "warehouse_zone_id");
@@ -2487,6 +2538,7 @@ async function updateWarehouseSectionAction(formData: FormData) {
 
 async function deactivateWarehouseZoneAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const warehouseId = textValue(formData, "warehouse_id");
   const zoneId = textValue(formData, "zone_id");
   if (!warehouseId || !zoneId) redirect(`/?module=admin&admin_tab=warehouse`);
@@ -2498,6 +2550,7 @@ async function deactivateWarehouseZoneAction(formData: FormData) {
 
 async function deactivateWarehouseAisleAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const warehouseId = textValue(formData, "warehouse_id");
   const aisleId = textValue(formData, "aisle_id");
   if (!warehouseId || !aisleId) redirect(`/?module=admin&admin_tab=warehouse`);
@@ -2512,6 +2565,7 @@ async function deactivateWarehouseAisleAction(formData: FormData) {
 
 async function deactivateWarehouseSectionAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const warehouseId = textValue(formData, "warehouse_id");
   const sectionId = textValue(formData, "section_id");
   if (!warehouseId || !sectionId) redirect(`/?module=admin&admin_tab=warehouse`);
@@ -2523,6 +2577,7 @@ async function deactivateWarehouseSectionAction(formData: FormData) {
 
 async function saveErpIdentityAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const errorUrl = (message: string) => `/?module=admin&admin_tab=brands&error=${encodeURIComponent(message)}`;
   const file = formData.get("erp_logo");
   const removeLogo = formData.get("remove_logo") === "on";
@@ -2564,6 +2619,7 @@ async function saveErpIdentityAction(formData: FormData) {
 
 async function saveBrandAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const errorUrl = (message: string) => `/?module=admin&admin_tab=brands&error=${encodeURIComponent(message)}`;
   const brandId = textValue(formData, "brand_id");
   const brandCode = textValue(formData, "brand_code").toUpperCase();
@@ -2608,6 +2664,7 @@ async function saveBrandAction(formData: FormData) {
 
 async function setBrandActiveAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const brandId = textValue(formData, "brand_id");
   if (!brandId) redirect("/?module=admin&admin_tab=brands");
   const { error } = await createSupabaseUntypedAdminClient().from("brand").update({ is_active: textValue(formData, "is_active") === "true" }).eq("id", brandId);
@@ -2618,6 +2675,7 @@ async function setBrandActiveAction(formData: FormData) {
 
 async function saveUnassignedInventorySettingsAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const condition = String(formData.get("unassigned_inventory_condition") ?? "");
   const errorUrl = (message: string) => `/?module=admin&admin_tab=products&product_settings_section=inventory&error=${encodeURIComponent(message)}`;
   if (condition !== "hold" && condition !== "regular") redirect(errorUrl("Choose Hold or Regular."));
@@ -2629,6 +2687,7 @@ async function saveUnassignedInventorySettingsAction(formData: FormData) {
 
 async function saveProductSettingAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const configurationType = textValue(formData, "configuration_type");
   const configurationId = textValue(formData, "configuration_id");
   const code = textValue(formData, "code").toUpperCase();
@@ -2752,6 +2811,7 @@ async function saveProductSettingAction(formData: FormData) {
 
 async function deactivateProductSettingAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const configurationType = textValue(formData, "configuration_type");
   const configurationId = textValue(formData, "configuration_id");
   const errorUrl = (message: string) => `/?module=admin&admin_tab=products&error=${encodeURIComponent(message)}`;
@@ -2775,12 +2835,12 @@ async function deactivateProductSettingAction(formData: FormData) {
 
 async function saveCustomerSettingAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const configurationType = textValue(formData, "configuration_type");
   const configurationId = textValue(formData, "configuration_id");
   const code = textValue(formData, "code").toLowerCase().replace(/\s+/g, "_");
   const name = textValue(formData, "name");
-  const errorUrl = (message: string) => `/?module=admin&admin_tab=customers&error=${encodeURIComponent(message)}`;
-  if (!name || !/^[a-z][a-z0-9_]*$/.test(code) || !["account_type", "business_type", "status"].includes(configurationType)) redirect(errorUrl("A valid code and name are required."));
+  if (!name || !/^[a-z][a-z0-9_]*$/.test(code) || !["account_type", "business_type", "status"].includes(configurationType)) return { error: "A valid code and name are required." };
   const supabase = createSupabaseUntypedAdminClient();
   const description = textValue(formData, "description") || null;
   let error: { message: string } | null = null;
@@ -2794,13 +2854,14 @@ async function saveCustomerSettingAction(formData: FormData) {
     const value = { description, name, status_code: code };
     ({ error } = configurationId ? await supabase.from("customer_status_setting").update(value).eq("id", configurationId) : await supabase.from("customer_status_setting").insert(value));
   }
-  if (error) redirect(errorUrl(error.message));
+  if (error) return { error: error.message };
   revalidatePath("/");
   redirect("/?module=admin&admin_tab=customers");
 }
 
 async function deactivateCustomerSettingAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const configurationType = textValue(formData, "configuration_type");
   const configurationId = textValue(formData, "configuration_id");
   const errorUrl = (message: string) => `/?module=admin&admin_tab=customers&error=${encodeURIComponent(message)}`;
@@ -2814,25 +2875,25 @@ async function deactivateCustomerSettingAction(formData: FormData) {
 
 async function saveOrderStatusReasonAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const reasonId = textValue(formData, "reason_id");
   const orderStatus = textValue(formData, "order_status");
   const reasonCode = textValue(formData, "reason_code").toLowerCase().replace(/\s+/g, "_");
   const name = textValue(formData, "name");
   const description = textValue(formData, "description") || null;
   const sortOrder = Number(textValue(formData, "sort_order"));
-  const errorUrl = (message: string) => `/?module=admin&admin_tab=orders&error=${encodeURIComponent(message)}`;
   if (!(["pending", "hold"].includes(orderStatus)) || !/^[a-z][a-z0-9_]*$/.test(reasonCode) || !name || !Number.isInteger(sortOrder) || sortOrder < 0) {
-    redirect(errorUrl("A valid status, code, name, and non-negative sort order are required."));
+    return { error: "A valid status, code, name, and non-negative sort order are required." };
   }
   const supabase = createSupabaseUntypedAdminClient();
   if (reasonId) {
     const { data: existing, error: readError } = await supabase.from("order_status_reason_setting").select("id, order_status, is_other").eq("id", reasonId).maybeSingle();
-    if (readError || !existing || existing.order_status !== orderStatus) redirect(errorUrl(readError?.message ?? "Order status reason not found."));
+    if (readError || !existing || existing.order_status !== orderStatus) return { error: readError?.message ?? "Order status reason not found." };
     const { error } = await supabase.from("order_status_reason_setting").update({ description, name: existing.is_other ? "Other" : name, reason_code: existing.is_other ? "other" : reasonCode, sort_order: sortOrder }).eq("id", reasonId);
-    if (error) redirect(errorUrl(error.message));
+    if (error) return { error: error.message };
   } else {
     const { error } = await supabase.from("order_status_reason_setting").insert({ description, is_other: false, name, order_status: orderStatus, reason_code: reasonCode, sort_order: sortOrder });
-    if (error) redirect(errorUrl(error.message));
+    if (error) return { error: error.message };
   }
   revalidatePath("/");
   redirect("/?module=admin&admin_tab=orders");
@@ -2840,6 +2901,7 @@ async function saveOrderStatusReasonAction(formData: FormData) {
 
 async function deactivateOrderStatusReasonAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const reasonId = textValue(formData, "reason_id");
   const errorUrl = (message: string) => `/?module=admin&admin_tab=orders&error=${encodeURIComponent(message)}`;
   if (!reasonId) redirect(errorUrl("Choose an order status reason to deactivate."));
@@ -2855,6 +2917,7 @@ async function deactivateOrderStatusReasonAction(formData: FormData) {
 
 async function saveFreightLevelAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
 
   const freightLevelId = textValue(formData, "freight_level_id");
   const levelName = textValue(formData, "level_name");
@@ -2977,12 +3040,12 @@ async function saveFreightLevelAction(formData: FormData) {
 
 async function saveFreightCarrierAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
 
   const carrierId = textValue(formData, "freight_carrier_id");
   const carrierName = textValue(formData, "carrier_name");
   const freightType = textValue(formData, "freight_type");
-  const errorUrl = (message: string) => `/?module=admin&admin_tab=freight&freight_tab=carriers&error=${encodeURIComponent(message)}`;
-  if (!carrierName || !["small_parcel_ground", "ltl", "sea_freight"].includes(freightType)) redirect(errorUrl("Enter a carrier name and select a freight type."));
+  if (!carrierName || !["small_parcel_ground", "ltl", "sea_freight"].includes(freightType)) return { error: "Enter a carrier name and select a freight type." };
 
   const rawWebsite = textValue(formData, "website");
   const website = rawWebsite && !/^https?:\/\//i.test(rawWebsite) ? `https://${rawWebsite}` : rawWebsite;
@@ -2990,7 +3053,7 @@ async function saveFreightCarrierAction(formData: FormData) {
     try {
       new URL(website);
     } catch {
-      redirect(errorUrl("Enter a valid website, such as www.example.com."));
+      return { error: "Enter a valid website, such as www.example.com." };
     }
   }
   const value = {
@@ -3003,13 +3066,14 @@ async function saveFreightCarrierAction(formData: FormData) {
   };
   const supabase = createSupabaseUntypedAdminClient();
   const result = carrierId ? await supabase.from("freight_carrier").update(value).eq("id", carrierId) : await supabase.from("freight_carrier").insert(value);
-  if (result.error) redirect(errorUrl(result.error.message));
+  if (result.error) return { error: result.error.message };
   revalidatePath("/");
   redirect("/?module=admin&admin_tab=freight&freight_tab=carriers");
 }
 
 async function saveDropshipSettingsAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
 
   const rateText = textValue(formData, "dropship_rate_percent");
   const ratePercent = Number(rateText);
@@ -3050,11 +3114,11 @@ async function saveDropshipSettingsAction(formData: FormData) {
 
 async function savePrimaryShowroomSettingsAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const periodText = textValue(formData, "backtrack_display_po_period_months");
   const periodMonths = Number(periodText);
-  const errorUrl = (message: string) => `/?module=admin&admin_tab=customers&error=${encodeURIComponent(message)}`;
   if (!Number.isInteger(periodMonths) || periodMonths < 1 || periodMonths > 120) {
-    redirect(errorUrl("Enter a whole number of months between 1 and 120."));
+    return { error: "Enter a whole number of months between 1 and 120." };
   }
   const { error } = await createSupabaseUntypedAdminClient().from("system_setting").upsert({
     category: "customer",
@@ -3066,13 +3130,14 @@ async function savePrimaryShowroomSettingsAction(formData: FormData) {
     validation_json: { maximum: 120, minimum: 1, type: "integer" },
     value_type: "number",
   }, { onConflict: "setting_key" });
-  if (error) redirect(errorUrl(error.message));
+  if (error) return { error: error.message };
   revalidatePath("/");
   redirect("/?module=admin&admin_tab=customers");
 }
 
 async function saveProductPricingSettingsAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const brandId = String(formData.get("brand_id") ?? "").trim();
   const imap = parseMultiplier(String(formData.get("imap_multiplier") ?? ""));
   const msrp = parseMultiplier(String(formData.get("msrp_multiplier") ?? ""));
@@ -3094,6 +3159,7 @@ async function saveProductPricingSettingsAction(formData: FormData) {
 
 async function savePurchasingSettingsAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const tariffRateText = textValue(formData, "import_tariff_rate_percent");
   const tariffRatePercent = Number(tariffRateText);
   const commitment = textValue(formData, "vendor_production_commitment");
@@ -3149,6 +3215,7 @@ async function savePurchasingSettingsAction(formData: FormData) {
 
 async function saveFactoryInspectionAreaSettingAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const areaId = textValue(formData, "inspection_area_id");
   const areaName = textValue(formData, "area_name");
   const sortOrder = Number(textValue(formData, "sort_order") || 0);
@@ -3164,6 +3231,7 @@ async function saveFactoryInspectionAreaSettingAction(formData: FormData) {
 
 async function saveFactoryInspectionPointSettingAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const pointId = textValue(formData, "inspection_point_id");
   const areaId = textValue(formData, "inspection_area_id");
   const pointName = textValue(formData, "point_name");
@@ -3183,6 +3251,7 @@ async function saveFactoryInspectionPointSettingAction(formData: FormData) {
 
 async function deactivateFactoryInspectionSettingAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const id = textValue(formData, "configuration_id");
   const type = textValue(formData, "configuration_type");
   const areaId = type === "point" ? textValue(formData, "inspection_area_id") : "";
@@ -3214,6 +3283,7 @@ async function productExportProfiles() {
 
 async function createProductExportProfileAction(formData: FormData) {
   "use server";
+  await requireErpPermission("export.settings");
   const name = textValue(formData, "name").trim();
   const sheetName = textValue(formData, "sheet_name").trim();
   const fail = (message: string): never => redirect(`/?module=admin&admin_tab=data_export&error=${encodeURIComponent(message)}`);
@@ -3235,6 +3305,7 @@ async function createProductExportProfileAction(formData: FormData) {
 
 async function saveProductExportProfileAction(formData: FormData) {
   "use server";
+  await requireErpPermission("export.settings");
   const id = textValue(formData, "profile_id");
   const name = textValue(formData, "name").trim();
   const sheetName = textValue(formData, "sheet_name").trim();
@@ -3267,6 +3338,7 @@ async function saveProductExportProfileAction(formData: FormData) {
 
 async function uploadXoMappingAction(formData: FormData) {
   "use server";
+  await requireErpPermission("export.settings");
   const fail = (message: string): never => redirect(`/?module=admin&admin_tab=data_export&error=${encodeURIComponent(message)}`);
   const file = formData.get("xo_mapping_file");
   if (!(file instanceof File) || !file.name.toLowerCase().endsWith(".xlsx") || file.size === 0 || file.size > 2_000_000) {
@@ -3296,6 +3368,7 @@ async function uploadXoMappingAction(formData: FormData) {
 
 async function createReportMappingAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const reportType = textValue(formData, "report_type") as ReportTypeCode;
   const displayLabel = textValue(formData, "display_label");
   const mappingObject = textValue(formData, "mapping_object") as ReportMappingObjectCode;
@@ -3327,6 +3400,7 @@ async function createReportMappingAction(formData: FormData) {
 
 async function editReportMappingAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const mappingId = textValue(formData, "mapping_id");
   const reportType = textValue(formData, "report_type") as ReportTypeCode;
   const displayLabel = textValue(formData, "display_label");
@@ -3351,6 +3425,7 @@ async function editReportMappingAction(formData: FormData) {
 
 async function deleteReportMappingAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const mappingId = textValue(formData, "mapping_id");
   const reportType = textValue(formData, "report_type") as ReportTypeCode;
   const errorUrl = (message: string) => `/?module=admin&admin_tab=reports&error=${encodeURIComponent(message)}`;
@@ -3367,6 +3442,7 @@ async function deleteReportMappingAction(formData: FormData) {
 
 async function createReportDefinitionAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const name = textValue(formData, "report_name");
   const settingTypeCode = textValue(formData, "setting_type_code");
   const fieldLabels = formData.getAll("field_label").map((value) => String(value).trim()).filter(Boolean);
@@ -3398,38 +3474,39 @@ async function createReportDefinitionAction(formData: FormData) {
 
 async function createReportSettingTypeAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const name = textValue(formData, "report_type_name");
   const description = textValue(formData, "report_type_description") || null;
-  const errorUrl = (message: string) => `/?module=admin&admin_tab=reports&error=${encodeURIComponent(message)}`;
-  if (!name || name.length > 80) redirect(errorUrl("Enter a Report Type name of 80 characters or fewer."));
-  if (description && description.length > 240) redirect(errorUrl("Enter a Report Type description of 240 characters or fewer."));
+  if (!name || name.length > 80) return { error: "Enter a Report Type name of 80 characters or fewer." };
+  if (description && description.length > 240) return { error: "Enter a Report Type description of 240 characters or fewer." };
   const typeCode = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-  if (!/^[a-z][a-z0-9_]*$/.test(typeCode)) redirect(errorUrl("Enter a Report Type name that includes at least one letter."));
+  if (!/^[a-z][a-z0-9_]*$/.test(typeCode)) return { error: "Enter a Report Type name that includes at least one letter." };
   const supabase = createSupabaseUntypedAdminClient();
   const { error } = await supabase.from("report_setting_type").insert({ type_code: typeCode, name, description, sort_order: 1000 });
-  if (error) redirect(errorUrl(error.code === "23505" ? "A Report Type with this name already exists." : error.message));
+  if (error) return { error: error.code === "23505" ? "A Report Type with this name already exists." : error.message };
   revalidatePath("/");
   redirect("/?module=admin&admin_tab=reports");
 }
 
 async function editReportSettingTypeAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const id = textValue(formData, "report_type_id");
   const name = textValue(formData, "report_type_name");
   const description = textValue(formData, "report_type_description") || null;
-  const errorUrl = (message: string) => `/?module=admin&admin_tab=reports&error=${encodeURIComponent(message)}`;
-  if (!id) redirect(errorUrl("Choose a saved Report Type."));
-  if (!name || name.length > 80) redirect(errorUrl("Enter a Report Type name of 80 characters or fewer."));
-  if (description && description.length > 240) redirect(errorUrl("Enter a Report Type description of 240 characters or fewer."));
+  if (!id) return { error: "Choose a saved Report Type." };
+  if (!name || name.length > 80) return { error: "Enter a Report Type name of 80 characters or fewer." };
+  if (description && description.length > 240) return { error: "Enter a Report Type description of 240 characters or fewer." };
   const supabase = createSupabaseUntypedAdminClient();
   const { error } = await supabase.from("report_setting_type").update({ name, description }).eq("id", id);
-  if (error) redirect(errorUrl(error.message));
+  if (error) return { error: error.message };
   revalidatePath("/");
   redirect("/?module=admin&admin_tab=reports");
 }
 
 async function setReportDefinitionTypeAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const reportType = textValue(formData, "report_type") as ReportTypeCode;
   const settingTypeCode = textValue(formData, "setting_type_code");
   const errorUrl = (message: string) => `/?module=admin&admin_tab=reports&error=${encodeURIComponent(message)}`;
@@ -3445,6 +3522,7 @@ async function setReportDefinitionTypeAction(formData: FormData) {
 
 async function saveMappingObjectSourcesAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const mappingObject = textValue(formData, "mapping_object") as ReportMappingObjectCode;
   const sourceCodes = [...new Set(formData.getAll("source_code").map(String).map((value) => value.trim()).filter(Boolean))];
   const errorUrl = (message: string) => `/?module=admin&admin_tab=reports&error=${encodeURIComponent(message)}`;
@@ -3537,6 +3615,7 @@ function shipmentTrackingFieldsFromForm(formData: FormData) {
 
 async function assignStyleToSignatureSuiteAction(formData: FormData) {
   "use server";
+  await requireErpPermission("admin.settings");
   const signatureSuiteId = textValue(formData, "signature_suite_id");
   const styleId = textValue(formData, "style_id");
   const errorUrl = (message: string) => `/?module=admin&admin_tab=products&error=${encodeURIComponent(message)}`;
@@ -3557,6 +3636,7 @@ async function assignStyleToSignatureSuiteAction(formData: FormData) {
 
 async function createCustomerAction(formData: FormData) {
   "use server";
+  await requireErpPermission("customers.accounts");
 
   const supabase = createSupabaseAdminClient();
   const name = String(formData.get("name") ?? "").trim();
@@ -3566,28 +3646,58 @@ async function createCustomerAction(formData: FormData) {
     const value = String(formData.get(key) ?? "").trim();
     return value ? value : null;
   };
+  const sharedContact = formData.get("billing_same_as_main") === "on";
   const mainLocationContactName = optionalText("main_location_contact_name");
-  const billingContactName = optionalText("billing_contact_name");
+  const billingContactName = sharedContact ? mainLocationContactName : optionalText("billing_contact_name");
+  const billingEmail = optionalText(sharedContact ? "main_location_contact_email" : "billing_contact_email");
 
-  if (
-    !name ||
-    !accountTypeId ||
-    !businessTypeId ||
-    !mainLocationContactName ||
-    !billingContactName
-  ) {
-    redirect("/?module=add-customer&error=missing_required");
+  if (!name || !accountTypeId || !businessTypeId) {
+    return { error: "Enter a customer name, account type and business type." };
+  }
+  const contacts = sharedContact ? ["main_location_contact"] : ["main_location_contact", "billing_contact"];
+  for (const prefix of contacts) {
+    for (const key of ["name", "email", "phone"]) {
+      const field = prefix + "_" + key;
+      if (!optionalText(field)) return { field, error: "This field is required." };
+    }
   }
 
   const defaultDiscount = Number(formData.get("default_discount_percent") ?? 0);
-  const creditLimitRaw = optionalText("credit_limit");
-  const creditLimit = creditLimitRaw ? Number(creditLimitRaw) : null;
+  const billingTerms = newAccountBilling(formData);
+  if ("error" in billingTerms) return billingTerms;
   const locationName = optionalText("location_name");
+  const isShowroom = formData.get("is_showroom") === "on";
+  const eligible = isShowroom || formData.get("is_shipping_address") === "on";
   const territoryId = optionalText("territory_id");
-  const salesRepSelection = optionalText("sales_rep_selection");
-  const [salesRepId, salesRepAgencyId] = salesRepSelection
-    ? salesRepSelection.split("|")
-    : [null, null];
+  const agencyId = optionalText("sales_rep_agency_id");
+  const repId = optionalText("sales_rep_id");
+  const automatic = formData.get("territory_auto") === "1";
+  let assignment: LocationCoverageAssignment | null = null;
+  if (!eligible && (territoryId || agencyId || repId)) {
+    return { error: "Sales coverage requires a shipping address or showroom." };
+  }
+  if (!locationName && (agencyId || repId || (territoryId && !automatic))) {
+    return { field: "location_name", error: "Enter a location name to save the sales assignment." };
+  }
+  if (eligible && locationName) {
+    try {
+      const territory = automatic
+        ? await resolveLocationTerritory(optionalText("country_code") === "USA" ? optionalText("postal_code") : null)
+        : await selectedLocationTerritory(territoryId);
+      if ((territory?.id ?? null) !== territoryId) {
+        return { field: "territory_id", error: "Territory coverage changed. Check the postal code or select a territory." };
+      }
+      const options = await accountCoverageOptions(territoryId);
+      assignment = await resolveLocationCoverageAssignment(territoryId, agencyId, repId, options);
+      if (formData.has("displayed_agency_id") &&
+          (optionalText("displayed_agency_id") !== (assignment?.salesRepAgencyId ?? null) ||
+           optionalText("displayed_rep_id") !== (assignment?.salesRepId ?? null))) {
+        return { field: "territory_id", error: "Sales coverage changed. Reselect the territory to refresh the assignment." };
+      }
+    } catch (error) {
+      return { field: "territory_id", error: error instanceof Error ? error.message : "Check the sales assignment." };
+    }
+  }
   const countryCode = optionalText("country_code") ?? "USA";
   const country =
     countryOptions.find((option) => option.code === countryCode)?.name ??
@@ -3628,7 +3738,7 @@ async function createCustomerAction(formData: FormData) {
       (!customFreightAllowanceRaw || !customFreightRateRaw ||
         !Number.isFinite(customFreightAllowance) || customFreightAllowance < 0 ||
         !Number.isFinite(customFreightRate) || customFreightRate < 0)) {
-    redirect(`/?module=add-customer&error=${encodeURIComponent("Enter a valid custom FFA amount and freight rate.")}`);
+    return { error: "Enter a valid custom FFA amount and freight rate.", field: "custom_freight_allowance_amount" };
   }
   const freightAdmin = createSupabaseUntypedAdminClient();
   const selectedFreightLevelResult = freightTerms === "customer_pickup"
@@ -3639,7 +3749,7 @@ async function createCustomerAction(formData: FormData) {
         ? { data: { id: null, free_freight_allowance: customFreightAllowance }, error: null }
         : { data: null, error: null };
   if (selectedFreightLevelResult.error || !selectedFreightLevelResult.data) {
-    redirect(`/?module=add-customer&error=${encodeURIComponent(selectedFreightLevelResult.error?.message ?? (freightTerms === "customer_pickup" ? "Level 0 must be configured before Customer Pickup can be saved." : "Select an active Freight Level."))}`);
+    return { error: selectedFreightLevelResult.error?.message ?? (freightTerms === "customer_pickup" ? "Level 0 must be configured before Customer Pickup can be saved." : "Select an active Freight Level."), field: freightTerms === "customer_pickup" ? "freight_terms" : "freight_level_id" };
   }
   const selectedFreightLevel = selectedFreightLevelResult.data;
 
@@ -3648,7 +3758,7 @@ async function createCustomerAction(formData: FormData) {
     .insert({
       account_type_id: accountTypeId,
       billing_contact_name: billingContactName,
-      billing_email: optionalText("billing_contact_email"),
+      billing_email: billingEmail,
       business_type_id: businessTypeId,
       default_discount_percent: Number.isFinite(defaultDiscount)
         ? defaultDiscount
@@ -3674,9 +3784,7 @@ async function createCustomerAction(formData: FormData) {
     .single();
 
   if (error) {
-    redirect(
-      `/?module=add-customer&error=${encodeURIComponent(error.message)}`,
-    );
+    return { error: error.message };
   }
 
   const customerId = data.id;
@@ -3684,25 +3792,19 @@ async function createCustomerAction(formData: FormData) {
   const { error: billingError } = await supabase
     .from("customer_billing_profile")
     .insert({
-      credit_limit: creditLimit,
-      credit_limit_source:
-        creditLimit === null ? "system_default" : "customer_override",
+      ...billingTerms,
       customer_account_id: customerId,
-      default_statement_email: optionalText("billing_contact_email"),
-      invoice_delivery_method: optionalText("billing_contact_email")
+      default_statement_email: billingEmail,
+      invoice_delivery_method: billingEmail
         ? "email"
         : "print",
-      payment_days: Number(formData.get("payment_days") ?? 0),
-      payment_terms: optionalText("payment_terms") ?? "Due on Receipt",
-      statement_delivery_method: optionalText("billing_contact_email")
+      statement_delivery_method: billingEmail
         ? "email"
         : "print",
     });
 
   if (billingError) {
-    redirect(
-      `/?module=add-customer&error=${encodeURIComponent(billingError.message)}`,
-    );
+    return { error: billingError.message, customerId };
   }
 
   const { error: freightError } = await supabase
@@ -3725,11 +3827,10 @@ async function createCustomerAction(formData: FormData) {
       preferred_shipping_type: null,
     });
   if (freightError) {
-    redirect(`/?module=add-customer&error=${encodeURIComponent(freightError.message)}`);
+    return { error: freightError.message, customerId };
   }
 
   let locationId: string | null = null;
-  const isShowroom = formData.get("is_showroom") === "on";
   const isPrimaryShowroom =
     isShowroom && formData.get("is_primary_showroom") === "on";
 
@@ -3758,14 +3859,13 @@ async function createCustomerAction(formData: FormData) {
         state_province: optionalText("state_province"),
         status: "active",
         territory_id: territoryId,
+        territory_assignment_source: eligible && !territoryId && !automatic ? "manual_unassigned" : "auto",
       })
       .select("id")
       .single();
 
     if (locationError) {
-      redirect(
-        `/?module=add-customer&error=${encodeURIComponent(locationError.message)}`,
-      );
+      return { error: locationError.message, customerId };
     }
 
     locationId = locationData.id;
@@ -3783,29 +3883,25 @@ async function createCustomerAction(formData: FormData) {
         });
 
       if (showroomError) {
-        redirect(
-          `/?module=add-customer&error=${encodeURIComponent(showroomError.message)}`,
-        );
+        return { error: showroomError.message, customerId };
       }
     }
 
-    if (salesRepAgencyId && (isShowroom || formData.get("is_shipping_address") === "on")) {
+    if (assignment) {
       const { error: repAssignmentError } = await supabase
         .from("customer_location_rep_assignment")
         .insert({
-          assignment_source: "manual",
+          assignment_source: assignment.source,
           coverage_role: "primary",
           customer_location_id: locationId,
-          sales_rep_agency_id: salesRepAgencyId,
-          sales_rep_id: salesRepId,
+          sales_rep_agency_id: assignment.salesRepAgencyId,
+          sales_rep_id: assignment.salesRepId,
           status: "active",
           territory_id: territoryId,
         });
 
       if (repAssignmentError) {
-        redirect(
-          `/?module=add-customer&error=${encodeURIComponent(repAssignmentError.message)}`,
-        );
+        return { error: repAssignmentError.message, customerId };
       }
     }
   }
@@ -3818,7 +3914,7 @@ async function createCustomerAction(formData: FormData) {
         customer_location_id: locationId,
         department: optionalText("main_location_contact_department"),
         email: optionalText("main_location_contact_email"),
-        is_billing_contact: false,
+        is_billing_contact: sharedContact,
         is_primary: true,
         is_purchasing_contact:
           formData.get("main_contact_is_purchasing") === "on",
@@ -3835,13 +3931,11 @@ async function createCustomerAction(formData: FormData) {
       });
 
     if (mainContactError) {
-      redirect(
-        `/?module=add-customer&error=${encodeURIComponent(mainContactError.message)}`,
-      );
+      return { error: mainContactError.message, customerId };
     }
   }
 
-  if (billingContactName) {
+  if (!sharedContact && billingContactName) {
     const { error: billingContactError } = await supabase
       .from("customer_contact")
       .insert({
@@ -3859,13 +3953,11 @@ async function createCustomerAction(formData: FormData) {
       });
 
     if (billingContactError) {
-      redirect(
-        `/?module=add-customer&error=${encodeURIComponent(billingContactError.message)}`,
-      );
+      return { error: billingContactError.message, customerId };
     }
   }
 
-  redirect(`/?customer=${customerId}`);
+  return { customerId };
 }
 
 async function resolveFreightLevelForCustomer(
@@ -4256,6 +4348,7 @@ async function resolveOrderStatusReasonSelection(orderStatus: string, reasonSett
 
 async function createSalesOrderAction(formData: FormData) {
   "use server";
+  await requireErpPermission("orders.sales");
 
   const customerId = textValue(formData, "customer_id");
   const salesRepAgencyId = textValue(formData, "sales_rep_agency_id") || null;
@@ -5106,6 +5199,7 @@ async function updateSalesOrderLinesSection(formData: FormData, orderId: string,
 
 async function updateSalesOrderAction(formData: FormData) {
   "use server";
+  await requireErpPermission("orders.sales");
 
   const orderId = textValue(formData, "order_id");
   const customerId = textValue(formData, "customer_id");
@@ -5642,6 +5736,7 @@ async function updateSalesOrderAction(formData: FormData) {
 
 async function convertQuoteToOrderAction(formData: FormData) {
   "use server";
+  await requireErpPermission("orders.sales");
 
   const orderId = textValue(formData, "order_id");
   const orderList = orderListState(textValue(formData, "order_list"));
@@ -5820,6 +5915,7 @@ async function convertQuoteToOrderAction(formData: FormData) {
 
 async function setShippingPriorityAction(formData: FormData) {
   "use server";
+  await requireErpPermission("shipping.fulfillment");
 
   const orderId = textValue(formData, "order_id");
   const priority =
@@ -5847,6 +5943,7 @@ async function setShippingPriorityAction(formData: FormData) {
 
 async function createPendingShipmentAction(formData: FormData): Promise<ShipmentCreationResult> {
   "use server";
+  await requireErpPermission("shipping.fulfillment");
 
   const orderId = textValue(formData, "order_id");
   if (formData.has("replacement_shipment_id") || formData.has("replacement_packing_list_id")) {
@@ -6309,6 +6406,7 @@ async function createPendingShipmentAction(formData: FormData): Promise<Shipment
 
 async function confirmPhysicalShipmentPicksAction(formData: FormData) {
   "use server";
+  await requireErpPermission("shipping.fulfillment");
 
   const orderId = textValue(formData, "order_id");
   const shipmentId = textValue(formData, "shipment_id");
@@ -6330,6 +6428,7 @@ async function confirmPhysicalShipmentPicksAction(formData: FormData) {
 
 async function confirmPendingShipmentAction(formData: FormData) {
   "use server";
+  await requireErpPermission("shipping.fulfillment");
 
   const orderId = textValue(formData, "order_id");
   const shipmentId = textValue(formData, "shipment_id");
@@ -6347,9 +6446,9 @@ async function confirmPendingShipmentAction(formData: FormData) {
   }
   const shipment = packingList.freight_shipment;
   if (shipment.status === "pending" || shipment.status === "in_progress") {
-    const missing = missingShipmentConfirmationDetails(shipment);
+    const missing = shipmentConfirmationReminders(shipment);
     if (missing.length) {
-      redirect(`${fallbackUrl}&error=${encodeURIComponent(`Required before confirming: ${missing.join(" · ")}.`)}#shipment-confirmation-details`);
+      redirect(`${fallbackUrl}&error=${encodeURIComponent(missing.join(" "))}#shipment-confirmation-details`);
     }
   }
   // The release transaction rechecks persisted details and validates current picks,
@@ -6368,6 +6467,7 @@ async function confirmPendingShipmentAction(formData: FormData) {
 
 async function cancelPendingShipmentAction(formData: FormData): Promise<{ error: string } | { redirectTo: string }> {
   "use server";
+  await requireErpPermission("shipping.fulfillment");
 
   const orderId = textValue(formData, "order_id");
   const shipmentId = textValue(formData, "shipment_id");
@@ -6462,6 +6562,7 @@ async function backfillOrderCoverageFromPackingList(packingListId: string) {
 
 async function createInvoicesFromPackingListAction(formData: FormData) {
   "use server";
+  await requireErpPermission("finance.invoices");
 
   const packingListId = textValue(formData, "packing_list_id");
   if (!packingListId) redirect("/?module=invoices&error=The%20packing%20list%20could%20not%20be%20identified.");
@@ -6537,6 +6638,7 @@ async function createInvoicesFromPackingListAction(formData: FormData) {
 
 async function prepareCommissionStatementAction(formData: FormData) {
   "use server";
+  await requireErpPermission("finance.invoices");
 
   const agencyId = textValue(formData, "agency_id");
   const invoiceIds = [...new Set(formData.getAll("customer_invoice_ids").map(String).filter(Boolean))];
@@ -6549,6 +6651,7 @@ async function prepareCommissionStatementAction(formData: FormData) {
 
 async function createCommissionStatementAction(_previousError: string, formData: FormData): Promise<string> {
   "use server";
+  await requireErpPermission("finance.invoices");
 
   const agencyId = textValue(formData, "agency_id");
   const invoiceIds = [...new Set(formData.getAll("customer_invoice_ids").map(String).filter(Boolean))];
@@ -6590,6 +6693,7 @@ async function createCommissionStatementAction(_previousError: string, formData:
 
 async function saveCommissionStatementAction(formData: FormData) {
   "use server";
+  await requireErpPermission("finance.invoices");
 
   const statementId = textValue(formData, "commission_payment_id");
   const version = textValue(formData, "statement_version");
@@ -6622,6 +6726,7 @@ async function saveCommissionStatementAction(formData: FormData) {
 
 async function voidCommissionStatementAction(_previousError: string, formData: FormData): Promise<string> {
   "use server";
+  await requireErpPermission("finance.invoices");
 
   const statementId = textValue(formData, "commission_payment_id");
   const queue = "/?module=invoices&financial_section=commission&financial_commission_tab=draft";
@@ -6648,6 +6753,7 @@ async function voidCommissionStatementAction(_previousError: string, formData: F
 
 async function postCommissionStatementPaymentAction(formData: FormData) {
   "use server";
+  await requireErpPermission("finance.invoices");
 
   const paymentId = textValue(formData, "commission_payment_id");
   const paymentDate = textValue(formData, "payment_date") || new Date().toISOString().slice(0, 10);
@@ -6684,6 +6790,7 @@ async function postCommissionStatementPaymentAction(formData: FormData) {
 
 async function postInvoiceReceipt(financialFilters: FinancialInvoiceFilters, invoiceId: string, requestId: string, formData: FormData) {
   "use server";
+  await requireErpPermission("finance.invoices", "write", "ar.payment.post");
 
   const date = textValue(formData, "payment_date");
   const amount = textValue(formData, "amount");
@@ -6722,6 +6829,7 @@ async function postInvoiceReceipt(financialFilters: FinancialInvoiceFilters, inv
 
 async function reverseInvoiceReceipt(financialFilters: FinancialInvoiceFilters, invoiceId: string, paymentId: string, _previousError: string, formData: FormData) {
   "use server";
+  await requireErpPermission("finance.invoices", "write", "ar.payment.post");
 
   const reason = textValue(formData, "reason");
   if (!reason || reason.length > 1000) return "Enter a reason for reversing the payment.";
@@ -6738,6 +6846,7 @@ async function reverseInvoiceReceipt(financialFilters: FinancialInvoiceFilters, 
 
 async function recordInvoicePaymentAction(formData: FormData) {
   "use server";
+  await requireErpPermission("finance.invoices", "write", "ar.payment.post");
 
   const invoiceId = textValue(formData, "invoice_id");
   const fallbackUrl = `/?module=invoices&financial_section=invoices&financial_tab=outstanding&invoice=${encodeURIComponent(invoiceId)}&payment_mode=settlement`;
@@ -6862,6 +6971,7 @@ async function recordInvoicePaymentAction(formData: FormData) {
 
 async function createRgaFromOrderAction(formData: FormData) {
   "use server";
+  await requireErpPermission("rga.returns");
 
   const orderId = textValue(formData, "order_id");
   const orderList = orderListState(textValue(formData, "order_list"));
@@ -7019,6 +7129,7 @@ async function createRgaFromOrderAction(formData: FormData) {
 
 async function reviewRgaAction(formData: FormData) {
   "use server";
+  await requireErpPermission("rga.returns");
 
   const rgaId = textValue(formData, "rga_id");
   const decision = textValue(formData, "review_decision");
@@ -7078,6 +7189,7 @@ async function reviewRgaAction(formData: FormData) {
 
 async function issueRgaCreditMemoAction(formData: FormData) {
   "use server";
+  await requireErpPermission("rga.returns");
 
   const rgaId = textValue(formData, "rga_id");
   if (!rgaId) {
@@ -7091,6 +7203,7 @@ async function issueRgaCreditMemoAction(formData: FormData) {
 
 async function createRgaCreditMemoAction(formData: FormData) {
   "use server";
+  await requireErpPermission("rga.returns");
 
   const rgaId = textValue(formData, "rga_id");
   const context = rgaWorkflowFormContext(formData);
@@ -7136,6 +7249,7 @@ async function createRgaCreditMemoAction(formData: FormData) {
 
 async function createRgaReplacementOrderAction(formData: FormData) {
   "use server";
+  await requireErpPermission("rga.returns");
 
   const rgaId = textValue(formData, "rga_id");
   const context = rgaWorkflowFormContext(formData);
@@ -7192,6 +7306,7 @@ async function createRgaReplacementOrderAction(formData: FormData) {
 
 async function prepareRgaReplacementOrderAction(formData: FormData) {
   "use server";
+  await requireErpPermission("rga.returns");
   const rgaId = textValue(formData, "rga_id");
   if (!rgaId) redirect("/?module=rga&error=Select an approved RGA before creating a replacement order.");
   redirect(rgaWorkflowHref("rga-replacement-confirm", rgaId, rgaWorkflowFormContext(formData)));
@@ -7199,6 +7314,7 @@ async function prepareRgaReplacementOrderAction(formData: FormData) {
 
 async function prepareInvoiceConfirmationAction(formData: FormData) {
   "use server";
+  await requireErpPermission("finance.invoices");
 
   const packingListId = textValue(formData, "packing_list_id");
   const invoiceDate =
@@ -7366,6 +7482,7 @@ async function prepareInvoiceConfirmationAction(formData: FormData) {
 
 async function updatePackingListFreightChargeAction(formData: FormData) {
   "use server";
+  await requireErpPermission("finance.invoices");
 
   const packingListId = textValue(formData, "packing_list_id");
   const customerId = textValue(formData, "customer_id");
@@ -7415,6 +7532,7 @@ async function updatePackingListFreightChargeAction(formData: FormData) {
 
 async function updatePendingPackingListLinesAction(formData: FormData): Promise<ShipmentCreationResult> {
   "use server";
+  await requireErpPermission("shipping.fulfillment");
 
   const orderId = textValue(formData, "order_id");
   const shipmentId = textValue(formData, "shipment_id");
@@ -7529,6 +7647,7 @@ async function updatePendingPackingListLinesAction(formData: FormData): Promise<
 
 async function addPendingPackingListLinesAction(formData: FormData): Promise<ShipmentCreationResult> {
   "use server";
+  await requireErpPermission("shipping.fulfillment");
 
   const orderId = textValue(formData, "order_id");
   const shipmentId = textValue(formData, "shipment_id");
@@ -7779,6 +7898,7 @@ async function addPendingPackingListLinesAction(formData: FormData): Promise<Shi
 
 async function updateShipmentDetailsAction(formData: FormData): Promise<ShipmentCreationResult> {
   "use server";
+  await requireErpPermission("shipping.fulfillment");
 
   const orderId = textValue(formData, "order_id");
   const shipmentId = textValue(formData, "shipment_id");
@@ -7852,6 +7972,7 @@ async function updateShipmentDetailsAction(formData: FormData): Promise<Shipment
 
 async function uploadShipmentDocumentAction(formData: FormData): Promise<ShipmentCreationResult> {
   "use server";
+  await requireErpPermission("shipping.fulfillment");
 
   const orderId = textValue(formData, "order_id");
   const shipmentId = textValue(formData, "shipment_id");
@@ -7928,6 +8049,7 @@ async function uploadShipmentDocumentAction(formData: FormData): Promise<Shipmen
 
 async function deleteCustomersAction(formData: FormData) {
   "use server";
+  await requireErpPermission("customers.accounts");
 
   const supabase = createSupabaseAdminClient();
   const customerIds = formData
@@ -7965,6 +8087,7 @@ async function deleteCustomersAction(formData: FormData) {
 
 async function deleteProductsAction(formData: FormData) {
   "use server";
+  await requireErpPermission("products.catalog");
 
   const supabase = createSupabaseAdminClient();
   const productIds = formData
@@ -8012,6 +8135,7 @@ async function deleteProductsAction(formData: FormData) {
 
 async function uploadCustomerAttachmentAction(formData: FormData) {
   "use server";
+  await requireErpPermission("customers.accounts");
 
   const supabase = createSupabaseAdminClient();
   const customerId = String(formData.get("customer_id") ?? "").trim();
@@ -8074,6 +8198,7 @@ async function uploadProductDocumentAction(
   formData: FormData,
 ): Promise<ProductDocumentUploadState> {
   "use server";
+  await requireErpPermission("products.catalog");
 
   const supabase = createSupabaseAdminClient();
   const productId = String(formData.get("product_id") ?? "").trim();
@@ -8185,6 +8310,7 @@ async function uploadProductDocumentAction(
 
 async function uploadProductImageAction(_state: ProductImageUploadState, formData: FormData): Promise<ProductImageUploadState> {
   "use server";
+  await requireErpPermission("products.catalog");
 
   const productId = String(formData.get("product_id") ?? "").trim();
   const setupFlow = formData.get("setup_flow") === "product";
@@ -8316,6 +8442,7 @@ async function uploadProductImageAction(_state: ProductImageUploadState, formDat
 
 async function updateProductImagesAction(formData: FormData) {
   "use server";
+  await requireErpPermission("products.catalog");
 
   const supabase = createSupabaseAdminClient();
   const productId = String(formData.get("product_id") ?? "").trim();
@@ -8456,6 +8583,7 @@ async function updateProductImagesAction(formData: FormData) {
 
 async function updateCustomerStatusAction(customerId: string, savedStatus: string, _previous: CustomerStatusResult | null, formData: FormData): Promise<CustomerStatusResult> {
   "use server";
+  await requireErpPermission("customers.accounts");
 
   const status = textValue(formData, "status");
   const supabase = createSupabaseUntypedAdminClient();
@@ -8475,6 +8603,7 @@ async function updateCustomerStatusAction(customerId: string, savedStatus: strin
 
 async function updateAccountProfileAction(formData: FormData) {
   "use server";
+  await requireErpPermission("customers.accounts");
 
   const supabase = createSupabaseUntypedAdminClient();
   const customerId = String(formData.get("customer_id") ?? "").trim();
@@ -8483,9 +8612,7 @@ async function updateAccountProfileAction(formData: FormData) {
   const businessTypeId = String(formData.get("business_type_id") ?? "").trim();
 
   if (!customerId || !name || !accountTypeId || !businessTypeId) {
-    redirect(
-      `/?module=edit-account-profile&customer=${customerId}&error=missing_required`,
-    );
+    return { error: "Customer name, account type, and business type are required." };
   }
 
   const optionalText = (key: string) => {
@@ -8511,9 +8638,7 @@ async function updateAccountProfileAction(formData: FormData) {
     .eq("id", customerId);
 
   if (error) {
-    redirect(
-      `/?module=edit-account-profile&customer=${customerId}&error=${encodeURIComponent(error.message)}`,
-    );
+    return { error: error.message };
   }
 
   redirect(customerProfileBillingHref(customerId));
@@ -8546,14 +8671,15 @@ async function validateProductClassification(
 
 async function updateProductDescriptionAction(formData: FormData) {
   "use server";
+  await requireErpPermission("products.catalog");
   const productId = String(formData.get("product_id") ?? "").trim();
   if (!productId) redirect("/?module=products");
   const setupFlow = formData.get("setup_flow") === "product";
   const marketingMaterials = setupFlow && await isSavedMarketingProduct(productId);
-  const editUrl = productEditHref("edit-product-description", productId, {}, setupFlow ? { setup: "product" } : {});
+  const context = productEditReturnFromForm(formData);
   const rawDescription = formData.get("description");
   if (typeof rawDescription !== "string" || rawDescription.length > 3500) {
-    redirect(`${editUrl}&error=${encodeURIComponent("Product Description must be 3,500 characters or fewer.")}`);
+    return { error: "Product Description must be 3,500 characters or fewer." };
   }
   const description = rawDescription.trim();
   const { data, error } = await createSupabaseUntypedAdminClient()
@@ -8566,21 +8692,22 @@ async function updateProductDescriptionAction(formData: FormData) {
     .select("id")
     .maybeSingle();
   if (error || !data) {
-    redirect(`${editUrl}&error=${encodeURIComponent(error?.message ?? "Product was not found.")}`);
+    return { error: error?.message ?? "Product was not found." };
   }
   revalidatePath("/");
   redirect(withOrderNavigation(
     setupFlow
-      ? productEditHref(productSetupAfterContent(marketingMaterials), productId, {}, {
+      ? productEditHref(productSetupAfterContent(marketingMaterials), productId, context, {
         ...(marketingMaterials ? {} : { spec_section: "dimensions" }), setup: "product", setup_completed: "content",
       })
-      : productDetailHref(productId, undefined, "profile"),
+      : productDetailHref(productId, context.listState, "profile", context.warehouseReturn),
     { notice: "Product description saved." },
   ));
 }
 
 async function updatePartCustomerPriceAction(formData: FormData) {
   "use server";
+  await requireErpPermission("products.catalog");
   const partId = String(formData.get("part_id") ?? "").trim();
   if (!partId) redirect("/?module=product-parts");
   const context = productEditReturnFromForm(formData);
@@ -8614,6 +8741,7 @@ async function updatePartCustomerPriceAction(formData: FormData) {
 
 async function updateProductStatusAction(_previous: ProductStatusResult | null, formData: FormData): Promise<ProductStatusResult> {
   "use server";
+  await requireErpPermission("products.catalog");
 
   const productId = textValue(formData, "product_id");
   const status = textValue(formData, "status");
@@ -8647,6 +8775,7 @@ async function updateProductStatusAction(_previous: ProductStatusResult | null, 
 
 async function updateProductProfileAction(formData: FormData) {
   "use server";
+  await requireErpPermission("products.catalog");
 
   const supabase = createSupabaseAdminClient();
   const productId = String(formData.get("product_id") ?? "").trim();
@@ -8834,6 +8963,7 @@ async function updateProductProfileAction(formData: FormData) {
 
 async function createProductAction(formData: FormData): Promise<{ href: string } | AddProductErrors> {
   "use server";
+  await requireErpPermission("products.catalog");
 
   const supabase = createSupabaseAdminClient();
   const setupFlow = formData.get("setup_flow") === "product";
@@ -9006,6 +9136,7 @@ async function createProductAction(formData: FormData): Promise<{ href: string }
 
 async function updateProductPricingAction(formData: FormData) {
   "use server";
+  await requireErpPermission("products.catalog");
   const productId = String(formData.get("product_id") ?? "").trim();
   const setupFlow = formData.get("setup_flow") === "product";
   const returnContext = productEditReturnFromForm(formData);
@@ -9088,6 +9219,7 @@ async function saveProductChannelDataFields(productId: string, fields: Record<st
 
 async function updateProductSpecSheetAction(formData: FormData): Promise<SpecSheetUpdateResult> {
   "use server";
+  await requireErpPermission("products.catalog");
 
   const productId = textValue(formData, "product_id");
   const operation = textValue(formData, "operation");
@@ -9173,6 +9305,7 @@ async function updateProductSpecSheetAction(formData: FormData): Promise<SpecShe
 
 async function updateProductChannelDataAction(formData: FormData) {
   "use server";
+  await requireErpPermission("products.catalog");
   const productId = String(formData.get("product_id") ?? "").trim();
   if (!productId) redirect("/?module=products");
   const section = String(formData.get("channel_section") ?? "");
@@ -9205,6 +9338,7 @@ async function updateProductChannelDataAction(formData: FormData) {
 
 async function updateProductSpecsAction(formData: FormData) {
   "use server";
+  await requireErpPermission("products.catalog");
 
   const supabase = createSupabaseAdminClient();
   const productId = String(formData.get("product_id") ?? "").trim();
@@ -9450,6 +9584,7 @@ async function updateProductSpecsAction(formData: FormData) {
 
 async function updateProductBoxesAction(formData: FormData) {
   "use server";
+  await requireErpPermission("products.catalog");
 
   const supabase = createSupabaseAdminClient();
   const productId = String(formData.get("product_id") ?? "").trim();
@@ -9613,6 +9748,7 @@ async function updateProductBoxesAction(formData: FormData) {
 
 async function addProductBoxAction(formData: FormData): Promise<ProductBoxSaveResult> {
   "use server";
+  await requireErpPermission("products.catalog");
 
   const productId = String(formData.get("product_id") ?? "").trim();
   if (!productId) return { error: "Select a product before saving a box." };
@@ -9665,6 +9801,7 @@ async function addProductBoxAction(formData: FormData): Promise<ProductBoxSaveRe
 
 async function moveProductInventoryAction(formData: FormData) {
   "use server";
+  await requireErpPermission("warehouse.stock");
 
   const productId = textValue(formData, "product_id");
   const returnToPart = textValue(formData, "return_module") === "product-parts";
@@ -9719,6 +9856,7 @@ class InventoryLocationSaveError extends Error {}
 
 async function updateProductInventoryAction(formData: FormData) {
   "use server";
+  await requireErpPermission("warehouse.stock");
 
   try {
     return { href: await saveProductInventoryLocations(formData) };
@@ -10035,6 +10173,7 @@ async function saveProductInventoryLocations(formData: FormData) {
 
 async function updatePartInventoryAction(formData: FormData) {
   "use server";
+  await requireErpPermission("warehouse.stock");
 
   const supabase = createSupabaseAdminClient();
   const parentProductId = String(formData.get("product_id") ?? "").trim();
@@ -10210,6 +10349,7 @@ async function updatePartInventoryAction(formData: FormData) {
 
 async function updateProductPartsAction(formData: FormData) {
   "use server";
+  await requireErpPermission("products.catalog");
 
   const supabase = createSupabaseAdminClient();
   const initialProductId = String(formData.get("product_id") ?? "").trim();
@@ -10761,6 +10901,7 @@ async function updateProductPartsAction(formData: FormData) {
 
 async function removePartParentLinkAction(formData: FormData) {
   "use server";
+  await requireErpPermission("products.catalog");
 
   const supabase = createSupabaseAdminClient();
   const partId = String(formData.get("part_id") ?? "").trim();
@@ -10793,6 +10934,7 @@ async function removePartParentLinkAction(formData: FormData) {
 
 async function updateProductVendorsAction(formData: FormData) {
   "use server";
+  await requireErpPermission("products.catalog");
 
   const supabase = createSupabaseAdminClient();
   const productId = textValue(formData, "product_id");
@@ -10871,6 +11013,7 @@ function canBePartParent(product: PartParentCandidate) {
 
 async function searchPartParentsAction(partId: string, query: string) {
   "use server";
+  await requireErpPermission("products.catalog", "view");
 
   const term = query.trim().slice(0, 120);
   if (!term) return [];
@@ -10896,6 +11039,7 @@ async function searchPartParentsAction(partId: string, query: string) {
 
 async function addPartParentProductsAction(formData: FormData) {
   "use server";
+  await requireErpPermission("products.catalog");
 
   const supabase = createSupabaseAdminClient();
   const partId = String(formData.get("part_id") ?? "").trim();
@@ -10986,6 +11130,7 @@ async function addPartParentProductsAction(formData: FormData) {
 
 async function updateBillingCreditAction(formData: FormData) {
   "use server";
+  await requireErpPermission("finance.invoices", "write", "customers.accounts");
 
   const supabase = createSupabaseAdminClient();
   const customerId = String(formData.get("customer_id") ?? "").trim();
@@ -11226,10 +11371,30 @@ async function getLocationCoverageOptions(territoryId: string | null) {
   };
 }
 
+async function accountCoverageOptions(territoryId: string | null) {
+  const options = await getLocationCoverageOptions(territoryId);
+  // Prefer the explicit territory roster. Without one, keep manual selection within the agency.
+  const assigned = new Set(options.territoryRepIds);
+  const covered = new Set(options.reps.filter(rep => assigned.has(rep.id)).map(rep => rep.agencyId));
+  return {
+    ...options,
+    reps: options.reps.filter(rep => !covered.has(rep.agencyId) || assigned.has(rep.id)),
+  };
+}
+
+async function loadAccountCoverageAction(territoryId: string | null, zip: string) {
+  "use server";
+  await requireErpPermission("customers.accounts");
+  const territory = territoryId ? await selectedLocationTerritory(territoryId) : await resolveLocationTerritory(zip);
+  const id = territory?.id ?? null;
+  return { territoryId: id, ...await accountCoverageOptions(id) };
+}
+
 async function resolveLocationCoverageAssignment(
   territoryId: string | null,
   requestedAgencyId: string | null,
   requestedRepId: string | null,
+  coverage?: Awaited<ReturnType<typeof getLocationCoverageOptions>>,
 ) {
   if (!territoryId) {
     if (requestedAgencyId || requestedRepId) {
@@ -11238,7 +11403,7 @@ async function resolveLocationCoverageAssignment(
     return null;
   }
 
-  const options = await getLocationCoverageOptions(territoryId);
+  const options = coverage ?? await getLocationCoverageOptions(territoryId);
   const agency = requestedAgencyId
     ? options.agencies.find((candidate) => candidate.id === requestedAgencyId)
     : options.agencies.length === 1
@@ -11311,14 +11476,16 @@ async function replaceLocationCoverageAssignment(
   if (insertError) throw new Error(insertError.message);
 }
 
-async function addLocationAction(formData: FormData) {
+async function addLocationAction(formData: FormData, inlineErrors = false) {
   "use server";
+  await requireErpPermission("customers.accounts");
 
   const supabase = createSupabaseAdminClient();
   const customerId = String(formData.get("customer_id") ?? "").trim();
   const locationName = String(formData.get("location_name") ?? "").trim();
 
   if (!customerId || !locationName) {
+    if (inlineErrors) return { error: "Location name is required.", field: "location_name" };
     redirect(
       `/?module=add-location&customer=${customerId}&error=missing_required`,
     );
@@ -11348,6 +11515,10 @@ async function addLocationAction(formData: FormData) {
       optionalText("sales_rep_id"),
     ) : null;
   } catch (territoryError) {
+    if (inlineErrors) return {
+      error: territoryError instanceof Error ? territoryError.message : "Unable to resolve the location territory.",
+      field: "postal_code",
+    };
     redirect(
       `/?module=add-location&customer=${customerId}&error=${encodeURIComponent(territoryError instanceof Error ? territoryError.message : "Unable to resolve the location territory.")}`,
     );
@@ -11380,6 +11551,12 @@ async function addLocationAction(formData: FormData) {
     .single();
 
   if (error) {
+    if (inlineErrors) {
+      if (error.message.includes("customer_location_default_ship_to_unique")) {
+        return { field: "is_default_ship_to", error: "This account already has a default ship-to. Clear this checkbox to keep the existing default." };
+      }
+      return { error: error.message };
+    }
     redirect(
       `/?module=add-location&customer=${customerId}&error=${encodeURIComponent(error.message)}`,
     );
@@ -11388,31 +11565,39 @@ async function addLocationAction(formData: FormData) {
   try {
     await replaceLocationCoverageAssignment(data.id, coverageAssignment);
   } catch (assignmentError) {
+    if (inlineErrors) return {
+      created: true,
+      error: isPrimaryShowroom
+        ? "Location added, but sales coverage failed and Primary Showroom enrollment was skipped."
+        : "Location added, but sales coverage could not be saved.",
+    };
     redirect(
       `/?module=add-location&customer=${customerId}&error=${encodeURIComponent(assignmentError instanceof Error ? assignmentError.message : "Unable to save the location sales coverage.")}`,
     );
   }
 
   if (isPrimaryShowroom) {
-    const { error: showroomError } = await supabase
-      .from("primary_showroom_enrollment")
-      .insert({
-        customer_account_id: customerId,
-        customer_location_id: data.id,
-        program_status: "pending",
-        required_display_count: 0,
-        current_display_count: 0,
-        discount_percent: 0,
-      });
-
-    if (showroomError) {
+    try {
+      const { error: showroomError } = await supabase
+        .from("primary_showroom_enrollment")
+        .insert({
+          customer_account_id: customerId,
+          customer_location_id: data.id,
+          program_status: "pending",
+          required_display_count: 0,
+          current_display_count: 0,
+          discount_percent: 0,
+        });
+      if (showroomError) throw new Error(showroomError.message);
+    } catch (cause) {
+      if (inlineErrors) return { created: true, error: "Location added, but Primary Showroom enrollment could not be saved." };
       redirect(
-        `/?module=add-location&customer=${customerId}&error=${encodeURIComponent(showroomError.message)}`,
+        `/?module=add-location&customer=${customerId}&error=${encodeURIComponent(cause instanceof Error ? cause.message : "Unable to enroll showroom.")}`,
       );
     }
   }
 
-  redirect(`/?customer=${customerId}&tab=locations`);
+  redirect(`/?customer=${customerId}&tab=locations${inlineErrors ? "&notice=location_added" : ""}`);
 }
 
 async function getLocationShowroomReturnId(customerId?: string, locationId?: string, enrollmentId?: string) {
@@ -11425,6 +11610,7 @@ async function getLocationShowroomReturnId(customerId?: string, locationId?: str
 
 async function updateLocationAction(formData: FormData) {
   "use server";
+  await requireErpPermission("customers.accounts");
 
   const supabase = createSupabaseAdminClient();
   const customerId = String(formData.get("customer_id") ?? "").trim();
@@ -11566,6 +11752,7 @@ async function updateLocationAction(formData: FormData) {
 
 async function updateLocationFreightTermAction(formData: FormData) {
   "use server";
+  await requireErpPermission("customers.accounts");
 
   const customerId = String(formData.get("customer_id") ?? "").trim();
   const locationId = String(formData.get("location_id") ?? "").trim();
@@ -11671,8 +11858,9 @@ async function updateLocationFreightTermAction(formData: FormData) {
   redirect(destination);
 }
 
-async function updateContactAction(formData: FormData) {
+async function updateContactAction(formData: FormData, inlineErrors = false) {
   "use server";
+  await requireErpPermission("customers.accounts");
 
   const supabase = createSupabaseUntypedAdminClient();
   const customerId = String(formData.get("customer_id") ?? "").trim();
@@ -11684,6 +11872,7 @@ async function updateContactAction(formData: FormData) {
   const editUrl = `/?${editParams}`;
 
   if (!customerId || !contactId || !name) {
+    if (inlineErrors) return { error: "missing_required" };
     redirect(
       `${editUrl}&error=missing_required`,
     );
@@ -11697,6 +11886,7 @@ async function updateContactAction(formData: FormData) {
   const isPrimaryShowroomContact =
     formData.get("is_primary_showroom_contact") === "on";
   if (isPrimaryShowroomContact && !contactLocationId) {
+    if (inlineErrors) return { error: "Primary Showroom Contact must be assigned to a location." };
     redirect(
       `${editUrl}&error=${encodeURIComponent("Primary Showroom Contact must be assigned to a location.")}`,
     );
@@ -11726,6 +11916,7 @@ async function updateContactAction(formData: FormData) {
     .eq("customer_account_id", customerId);
 
   if (error) {
+    if (inlineErrors) return { error: error.message };
     redirect(
       `${editUrl}&error=${encodeURIComponent(error.message)}`,
     );
@@ -11738,14 +11929,16 @@ async function updateContactAction(formData: FormData) {
   redirect(`/?customer=${customerId}&tab=overview&overview_section=contacts#contacts`);
 }
 
-async function addContactAction(formData: FormData) {
+async function addContactAction(formData: FormData, inlineErrors = false) {
   "use server";
+  await requireErpPermission("customers.accounts");
 
   const supabase = createSupabaseUntypedAdminClient();
   const customerId = String(formData.get("customer_id") ?? "").trim();
   const name = String(formData.get("name") ?? "").trim();
 
   if (!customerId || !name) {
+    if (inlineErrors) return { error: "missing_required" };
     redirect(
       `/?module=add-contact&customer=${customerId}&error=missing_required`,
     );
@@ -11759,6 +11952,7 @@ async function addContactAction(formData: FormData) {
   const isPrimaryShowroomContact =
     formData.get("is_primary_showroom_contact") === "on";
   if (isPrimaryShowroomContact && !contactLocationId) {
+    if (inlineErrors) return { error: "Primary Showroom Contact must be assigned to a location." };
     redirect(
       `/?module=add-contact&customer=${customerId}&error=${encodeURIComponent("Primary Showroom Contact must be assigned to a location.")}`,
     );
@@ -11789,6 +11983,7 @@ async function addContactAction(formData: FormData) {
     .single();
 
   if (error) {
+    if (inlineErrors) return { error: error.message };
     redirect(
       `/?module=add-contact&customer=${customerId}&error=${encodeURIComponent(error.message)}`,
     );
@@ -11799,6 +11994,7 @@ async function addContactAction(formData: FormData) {
 
 async function updateFreightPolicyAction(formData: FormData) {
   "use server";
+  await requireErpPermission("customers.accounts");
 
   const supabase = createSupabaseAdminClient();
   const customerId = String(formData.get("customer_id") ?? "").trim();
@@ -11909,6 +12105,7 @@ async function updateFreightPolicyAction(formData: FormData) {
 
 async function updateCustomerDropshipSettingsAction(formData: FormData) {
   "use server";
+  await requireErpPermission("customers.accounts");
 
   const customerId = String(formData.get("customer_id") ?? "").trim();
   const returnUrl = `/?module=edit-dropship-settings&customer=${customerId}`;
@@ -11992,6 +12189,7 @@ async function updateCustomerDropshipSettingsAction(formData: FormData) {
 
 async function saveCustomerRepAssignmentAction(formData: FormData) {
   "use server";
+  await requireErpPermission("customers.accounts");
 
   const supabase = createSupabaseAdminClient();
   const customerId = textValue(formData, "customer_id");
@@ -13464,7 +13662,7 @@ async function getProductDetail(
         }
       : null,
     usedInParents,
-    vendors: (vendorProductsResult.data ?? []).map((vendorProduct) => ({
+    vendors: (await staffMayUse(await loadStaffIdentity(),"purchasing.vendor_po.cost") ? vendorProductsResult.data ?? [] : []).map((vendorProduct) => ({
       id: vendorProduct.id,
       lead_time_days: vendorProduct.lead_time_days,
       minimum_order_quantity: vendorProduct.minimum_order_quantity,
@@ -13581,7 +13779,9 @@ async function getCustomerEditorData(customerId: string, includeBilling = false)
   return { customer: customer.data, billing: billing.data };
 }
 
-async function getCustomerDashboard(customerId: string, memoFilters?: { query: string; page?: string }, includeFreightDetails = false) {
+type CustomerRelatedAccess = { orders: boolean; finance: boolean; shipping: boolean; returns: boolean };
+
+async function getCustomerDashboard(customerId: string, access: CustomerRelatedAccess, memoFilters?: { query: string; page?: string }, includeFreightDetails = false) {
   const supabase = createSupabaseAdminClient();
 
   const [
@@ -13615,15 +13815,15 @@ async function getCustomerDashboard(customerId: string, memoFilters?: { query: s
       .eq("customer_account_id", customerId)
       .order("is_primary", { ascending: false })
       .order("name", { ascending: true }),
-    supabase
+    access.orders ? supabase
       .from("sales_order")
       .select(
         "id, sales_order_number, customer_po_number, order_date, created_at, order_source, order_type, status, shipping_readiness_status, credit_hold_status, allow_partial_shipping, total_amount, converted_from_quote_id",
       )
       .eq("customer_account_id", customerId)
       .order("order_date", { ascending: false })
-      .limit(100),
-    supabase
+      .limit(100) : { data: [], error: null },
+    access.finance ? supabase
       .from("customer_invoice")
       .select(
         "id, invoice_number, sales_order_id, brand_name_snapshot, invoice_date, due_date, invoice_status, payment_status, total_amount, balance_due, sales_order(customer_po_number)",
@@ -13631,7 +13831,7 @@ async function getCustomerDashboard(customerId: string, memoFilters?: { query: s
       .eq("customer_account_id", customerId)
       .order("invoice_date", { ascending: false })
       .order("created_at", { ascending: false })
-      .limit(1000),
+      .limit(1000) : { data: [], error: null },
     memoFilters ? financialRows((from, to) => supabase
       .from("credit_memo")
       .select(
@@ -13641,14 +13841,14 @@ async function getCustomerDashboard(customerId: string, memoFilters?: { query: s
       .order("issue_date", { ascending: false })
       .order("id")
       .range(from, to)) : { data: [], error: null },
-    supabase
+    access.shipping ? supabase
       .from("packing_list")
       .select(
         "id, packing_list_number, sales_order_id, customer_po_number_snapshot, status, invoice_generation_status_snapshot, shipping_fee, allocated_freight_cost, freight_shipment_id, ship_date",
       )
       .eq("customer_account_id", customerId)
       .order("created_at", { ascending: false })
-      .limit(8),
+      .limit(8) : { data: [], error: null },
     supabase
       .from("primary_showroom_enrollment")
       .select("id, customer_location_id, program_status, enrollment_date, last_review_date, expiration_date, current_display_count, updated_at")
@@ -13659,13 +13859,13 @@ async function getCustomerDashboard(customerId: string, memoFilters?: { query: s
         "pending_renew",
         "suspended",
       ]),
-    supabase
+    access.returns ? supabase
       .from("rga")
       .select("id, rga_number, sales_order_id, original_customer_po_number_snapshot, status, requested_resolution_type, request_date")
       .eq("customer_account_id", customerId)
       .order("request_date", { ascending: false })
-      .limit(8),
-    queryCustomerBilling(supabase, customerId),
+      .limit(8) : { data: [], error: null },
+    access.finance ? queryCustomerBilling(supabase, customerId) : { data: null, error: null },
     supabase
       .from("customer_freight_policy")
       .select(
@@ -13719,7 +13919,7 @@ async function getCustomerDashboard(customerId: string, memoFilters?: { query: s
   const customer = customerResult.data as CustomerAccount;
   const [paymentRisk, customerBackorders] = await Promise.all([
     getCustomerPaymentRisk(invoicesResult.data ?? []),
-    getBackorderedItems(customerId),
+    access.orders ? getBackorderedItems(customerId) : [],
   ]);
   const backorderedOrderCount = new Set(customerBackorders.flatMap((item) => item.customerPos.map((po) => po.orderId))).size;
   const customerBackorderOrderMap = new Map<
@@ -13847,7 +14047,7 @@ async function getCustomerDashboard(customerId: string, memoFilters?: { query: s
   twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
   let ordersLast12MonthsCount = 0;
   let ordersLast12MonthsTotal = 0;
-  for (let offset = 0; ; offset += 1000) {
+  for (let offset = 0; access.orders; offset += 1000) {
     const { data: orderPage, error: orderPageError } = await supabase
       .from("sales_order")
       .select("id, total_amount, order_type, order_date")
@@ -14759,7 +14959,7 @@ async function getSalesOrderDetail(
   const shipmentsResult = shipmentIds.length
     ? await supabase
         .from("freight_shipment")
-        .select("id, carrier, master_tracking_number")
+        .select("id, carrier, shipping_type, master_tracking_number, pro_number, bol_number")
         .in("id", shipmentIds)
     : { data: [], error: null };
   if (shipmentsResult.error) throw new Error(shipmentsResult.error.message);
@@ -14803,7 +15003,10 @@ async function getSalesOrderDetail(
     bill_to_snapshot_json: billToSnapshot,
     converted_order: convertedOrderResult.data,
     posted_packing_lists: orderStatusPackingLists(
-      postedPackingLists, packingLineResult.data ?? [], linesResult.data ?? [], shipmentsResult.data ?? [],
+      postedPackingLists, packingLineResult.data ?? [], linesResult.data ?? [],
+      (shipmentsResult.data ?? []).map((shipment) => ({
+        ...shipment, trackingReference: shipmentTrackingReference(shipment)?.value,
+      })),
     ),
     lines: (linesResult.data ?? []).map((line) => ({
       ...line,
@@ -15338,7 +15541,7 @@ const getCustomerName = cache(async (customerId: string) => {
   const supabase = createSupabaseAdminClient();
   const { data, error } = await supabase
     .from("customer_account")
-    .select("id, name, account_type_id")
+    .select("id, name, account_type_id, account_number")
     .eq("id", customerId)
     .single();
 
@@ -15746,7 +15949,7 @@ async function getPurchasingDashboard() {
   const supabase = createSupabaseUntypedAdminClient();
   const [vendorsResult, purchaseOrdersResult, containersResult, agenciesResult, vendorInvoicesResult] = await Promise.all([
     supabase.from("vendor").select("id, vendor_number, name, contact_name, email, status").order("name", { ascending: true }),
-    supabase.from("vendor_purchase_order").select("id, vendor_po_number, vendor_name_snapshot, po_date, expected_ready_date, total_amount, currency, status, vendor_confirmed_at").order("po_date", { ascending: false }),
+    supabase.from("vendor_purchase_order").select("id, vendor_po_number, vendor_name_snapshot, po_date, expected_ready_date, subtotal_amount, freight_amount, total_amount, currency, status, vendor_confirmed_at").order("po_date", { ascending: false }),
     supabase.from("import_container").select(`id, container_number, shipping_agency, etd, ${containerScheduleColumns}`).order("created_at", { ascending: false }),
     supabase.from("purchasing_agency").select("id, business_type, agency_name, contact_name, contact_email, contact_phone").order("agency_name"),
     supabase.from("container_vendor_invoice").select("id, import_container_id, vendor_id, vendor_name_snapshot, erp_invoice_number, vendor_invoice_number, invoice_date, due_date, invoice_status").order("invoice_date", { ascending: false, nullsFirst: false }),
@@ -15757,7 +15960,7 @@ async function getPurchasingDashboard() {
   if (vendorInvoicesResult.error) throw new Error(vendorInvoicesResult.error.message);
   const purchaseOrderIds = (purchaseOrdersResult.data ?? []).map((order) => order.id);
   const { data: purchaseOrderLines, error: purchaseOrderLinesError } = purchaseOrderIds.length
-    ? await supabase.from("vendor_purchase_order_line").select("vendor_purchase_order_id, quantity_ordered, quantity_exited_factory, production_status").in("vendor_purchase_order_id", purchaseOrderIds)
+    ? await supabase.from("vendor_purchase_order_line").select("vendor_purchase_order_id, quantity_ordered, quantity_exited_factory, quantity_received, line_status, unit_cost, line_total, production_status").in("vendor_purchase_order_id", purchaseOrderIds)
     : { data: [], error: null };
   if (purchaseOrderLinesError) throw new Error(purchaseOrderLinesError.message);
   const vendorInvoices = vendorInvoicesResult.data ?? [];
@@ -15774,7 +15977,7 @@ async function getPurchasingDashboard() {
       const totalAmount = (vendorInvoiceLines ?? []).filter((line) => line.container_vendor_invoice_id === invoice.id).reduce((sum, line) => sum + Number(line.quantity) * Number(line.unit_price), 0);
       return { id: invoice.id, container_id: invoice.import_container_id, container_number: container?.container_number ?? "Unavailable", loaded_date: container?.loaded_date ?? null, vendor_id: invoice.vendor_id, vendor_name: invoice.vendor_name_snapshot, erp_invoice_number: invoice.erp_invoice_number, vendor_invoice_number: invoice.vendor_invoice_number, invoice_date: invoice.invoice_date, due_date: invoice.due_date, total_amount: totalAmount, invoice_status: (invoice.invoice_status === "paid" ? "paid" : "open") as "open" | "paid" };
     }),
-    purchaseOrders: (purchaseOrdersResult.data ?? []).map((order) => ({ ...order, loading: poLoadingSummary((purchaseOrderLines ?? []).filter((line) => line.vendor_purchase_order_id === order.id)) })),
+    purchaseOrders: (purchaseOrdersResult.data ?? []).map((order) => ({ ...order, financialMismatch: !poAmountsMatch(order, (purchaseOrderLines ?? []).filter((line) => line.vendor_purchase_order_id === order.id)), loading: poLoadingSummary((purchaseOrderLines ?? []).filter((line) => line.vendor_purchase_order_id === order.id)) })),
     vendors: vendorsResult.data ?? [],
   };
 }
@@ -15947,17 +16150,28 @@ async function getPurchaseOrderLineQaStatuses(purchaseOrderId: string, lineIds: 
       else if (status === "pass") statuses.set(lineId, "not_inspected");
     }
   }
+  if(flowEnabled())await Promise.all(lineIds.map(async line=>{
+    const {data,error}=await supabase.rpc("freight_line_qa",{p_line:line});
+    if(error)throw new Error("Cannot verify production batch QA.");
+    if(data==="pass"||data==="failed"||data==="not_inspected")statuses.set(line,data);
+  }));
   return statuses;
 }
 
 async function getContainerQaDecisions(column: "container_id" | "po_line_id", ids: string[]) {
   if (!ids.length) return [];
-  const { data, error } = await createSupabaseUntypedAdminClient().from("container_qa_exception_decision")
-    .select("container_id, po_line_id, decision, qa_status, approved_quantity, reason, recorded_at")
-    .in(column, ids).order("recorded_at", { ascending: false }).returns<QaLoadingDecision[]>();
-  if (error && ["42P01", "PGRST205"].includes(error.code)) return [];
-  if (error) throw new Error(error.message);
-  return data ?? [];
+  const rows:QaLoadingDecision[]=[];
+  const client=createSupabaseUntypedAdminClient();
+  for(;;){
+    const {data,error}=await client.from("container_qa_exception_decision")
+      .select("container_id, po_line_id, decision, qa_status, approved_quantity, reason, recorded_at")
+      .in(column,ids).order("recorded_at",{ascending:false}).order("id")
+      .range(rows.length,rows.length+499).returns<QaLoadingDecision[]>();
+    if(error && ["42P01","PGRST205"].includes(error.code))return [];
+    if(error)throw new Error(error.message);
+    if(!data?.length)return rows;
+    rows.push(...data);
+  }
 }
 
 async function containerLoadingValidationError(containerId: string): Promise<string | null> {
@@ -15979,12 +16193,12 @@ async function containerLoadingValidationError(containerId: string): Promise<str
     }
     if ((rows?.length ?? 0) < 1000) break;
   }
-  if (!linesByOrder.size) return "Add at least one product before marking the container Loaded.";
+  if (!linesByOrder.size) return "Add at least one product before confirming factory departure.";
   const decisions = await getContainerQaDecisions("container_id", [containerId]);
 
   for (const [purchaseOrderId, lines] of linesByOrder) {
     const cancelledLine = [...lines.values()].find((line) => line.production_status === "cancelled");
-    if (cancelledLine) return `Remove cancelled product ${cancelledLine.product_sku_snapshot} from the container before marking it Loaded.`;
+    if (cancelledLine) return `Remove cancelled product ${cancelledLine.product_sku_snapshot} from the container before confirming factory departure.`;
 
     // A reservation may predate the QA rule or its inspection may have changed.
     const qaStatuses = await getPurchaseOrderLineQaStatuses(purchaseOrderId, [...lines.keys()]);
@@ -15992,7 +16206,7 @@ async function containerLoadingValidationError(containerId: string): Promise<str
       const status = qaStatuses.get(line.id);
       return status !== "pass" && (!status || approvedQaLoadingQuantity(decisions, containerId, line.id, status) < quantities.get(line.id)!);
     });
-    if (blockedLine) return `Record a QA Pass or an authorized loading override for ${blockedLine.product_sku_snapshot} before marking the container Loaded.`;
+    if (blockedLine) return `Record a QA Pass or an authorized loading override for ${blockedLine.product_sku_snapshot} before confirming factory departure.`;
   }
   return null;
 }
@@ -16173,6 +16387,7 @@ async function getContainerServiceInvoiceDetail(invoiceId: string) {
 
 async function createContainerAction(purchasingOrigin: string | undefined, formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.container.edit");
   const containerNumber = textValue(formData, "container_number");
   const fail = (message: string) => ({ error: message });
   if (!containerNumber) return fail("Enter a container number.");
@@ -16203,18 +16418,16 @@ async function createContainerAction(purchasingOrigin: string | undefined, formD
 
 async function updateContainerHeaderAction(purchasingOrigin: string | undefined, formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.container.edit");
   const containerId = textValue(formData, "container_id");
   const section = textValue(formData, "section");
   const baseUrl = withPurchasingReturn(`/?module=container&container=${containerId}`, purchasingOrigin);
   if (!containerId || !["shipping", "schedule", "broker", "loading_site"].includes(section)) redirect(withPurchasingReturn(`/?module=purchasing&error=${encodeURIComponent("Invalid container update request.")}`, purchasingOrigin));
   if (section !== "schedule") {
-    const { data: container, error: containerError } = await createSupabaseUntypedAdminClient().from("import_container").select("container_status").eq("id", containerId).maybeSingle();
+    const { data: container, error: containerError } = await createSupabaseUntypedAdminClient().from("import_container").select("container_status, loaded_date").eq("id", containerId).maybeSingle();
     if (containerError || !container) redirect(`${baseUrl}&container_edit_mode=1&container_edit=${section}&error=${encodeURIComponent(containerError?.message ?? "Container was not found.")}`);
-    const options = await getContainerStatusOptions();
-    const currentStatusIndex = options.findIndex((option) => option.code === container.container_status);
-    const loadedStatusIndex = options.findIndex((option) => option.code === "loaded");
-    const isLocked = currentStatusIndex >= 0 && loadedStatusIndex >= 0 ? currentStatusIndex >= loadedStatusIndex : ["loaded", "on_water", "customs_cleared", "delivered", "cancelled"].includes(container.container_status);
-    if (isLocked) redirect(withPurchasingReturn(`/?module=container-detail&container=${containerId}&error=${encodeURIComponent("Container details cannot be edited after the container reaches Loaded status.")}`, purchasingOrigin));
+    const isLocked = Boolean(container.loaded_date) || !["draft", "booked"].includes(container.container_status);
+    if (isLocked) redirect(withPurchasingReturn(`/?module=container-detail&container=${containerId}&error=${encodeURIComponent("Container details cannot be edited after factory departure.")}`, purchasingOrigin));
   }
   let loadingSite;
   try { loadingSite = section === "loading_site" ? await resolveContainerLoadingSite(textValue(formData, "consolidation_loading_vendor_id")) : null; } catch (error) { redirect(`${baseUrl}&error=${encodeURIComponent(error instanceof Error ? error.message : "The loading site could not be saved.")}`); }
@@ -16245,6 +16458,7 @@ async function updateContainerHeaderAction(purchasingOrigin: string | undefined,
 
 async function updateContainerStatusAction(purchasingOrigin: string | undefined, formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.container.edit");
   const containerId = textValue(formData, "container_id");
   const containerStatus = textValue(formData, "container_status");
   const baseUrl = withPurchasingReturn(`/?module=container-detail&container=${containerId}`, purchasingOrigin);
@@ -16256,26 +16470,40 @@ async function updateContainerStatusAction(purchasingOrigin: string | undefined,
   const { data: container, error: containerError } = await supabase.from("import_container").select("container_status, loaded_date").eq("id", containerId).maybeSingle();
   if (containerError || !container) redirect(`${baseUrl}&error=${encodeURIComponent(containerError?.message ?? "Container was not found.")}`);
   if (["delivered", "delivered_with_exceptions", "cancelled"].includes(container.container_status)) redirect(`${baseUrl}&error=${encodeURIComponent("Finalized or cancelled containers cannot be updated.")}`);
-  if (!availableContainerStatusOptions(options, container.container_status).some((option) => option.code === containerStatus)) redirect(`${baseUrl}&error=${encodeURIComponent("Select a later container status.")}`);
+  if (!availableContainerStatusOptions(options, container.container_status, container.loaded_date).some((option) => option.code === containerStatus)) redirect(`${baseUrl}&error=${encodeURIComponent("Select a later container status.")}`);
   const loadedIndex = options.findIndex((option) => option.code === "loaded");
-  if (!container.loaded_date && loadedIndex >= 0 && targetIndex > loadedIndex && containerStatus !== "cancelled") redirect(`${baseUrl}&error=${encodeURIComponent("Mark the container Loaded before advancing its shipment status.")}`);
+  if (!container.loaded_date && loadedIndex >= 0 && targetIndex > loadedIndex && containerStatus !== "cancelled") redirect(`${baseUrl}&error=${encodeURIComponent("Confirm factory departure before advancing the shipment status.")}`);
+  const exitDate = textValue(formData, "factory_exit_date");
+  if(flowEnabled()&&["loaded","arrived"].includes(containerStatus))redirect(baseUrl+"&error=Use+the+container+movement+form");
   if (containerStatus === "loaded") {
+    const date = new Date(exitDate + "T00:00:00Z");
+    // A factory can be up to 14 hours ahead of UTC. Reject dates still in the future everywhere.
+    const latestFactoryDate = new Date(Date.now() + 14 * 3600000).toISOString().slice(0, 10);
+    if (textValue(formData, "confirm_departure") !== "yes" || !/^\d{4}-\d{2}-\d{2}$/.test(exitDate)
+      || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== exitDate || exitDate > latestFactoryDate) {
+      redirect(baseUrl + "&error=" + encodeURIComponent("Confirm departure with a valid Factory Exit Date."));
+    }
     let validationError: string | null;
     try {
       validationError = await containerLoadingValidationError(containerId);
     } catch {
-      validationError = "Unable to verify QA results for this container. Try again before marking it Loaded.";
+      validationError = "Unable to verify QA results for this container. Try again before confirming factory departure.";
     }
     if (validationError) redirect(`${baseUrl}&error=${encodeURIComponent(validationError)}`);
   }
-  const { error } = await supabase.from("import_container").update({ container_status: containerStatus, ...(containerStatus === "loaded" && !container.loaded_date ? { loaded_date: new Date().toISOString().slice(0, 10) } : {}) }).eq("id", containerId);
-  if (error) redirect(`${baseUrl}&error=${encodeURIComponent(error.message)}`);
+  let change = supabase.from("import_container").update({
+    container_status: containerStatus, ...(containerStatus === "loaded" ? { loaded_date: exitDate } : {}),
+  }).eq("id", containerId).eq("container_status", container.container_status);
+  if (!container.loaded_date) change = change.is("loaded_date", null);
+  const { data: updated, error } = await change.select("id").maybeSingle();
+  if (error || !updated) redirect(baseUrl + "&error=" + encodeURIComponent(error?.message ?? "Container changed. Refresh and review its status."));
   revalidatePath("/");
   redirect(baseUrl);
 }
 
 async function postContainerReceiptAction(formData: FormData) {
   "use server";
+  await requireErpPermission("warehouse.stock");
   const containerId = textValue(formData, "container_id");
   const baseUrl = `/?module=warehouse-receive&container=${encodeURIComponent(containerId)}`;
   const fail = (message: string) => redirect(`${baseUrl}&error=${encodeURIComponent(message)}`);
@@ -16304,6 +16532,7 @@ async function postContainerReceiptAction(formData: FormData) {
   }
   if (!lines.length) fail("Enter at least one received quantity.");
 
+  if(flowEnabled())return fail("Refresh and review the current batch and QA details.");
   const { error } = await supabase.rpc("post_container_receipt", {
     p_container_id: containerId,
     p_warehouse_id: warehouseId,
@@ -16323,11 +16552,24 @@ async function postContainerReceiptAction(formData: FormData) {
 
 async function completeContainerReceivingAction(formData: FormData) {
   "use server";
+  await requireErpPermission("warehouse.stock");
   const containerId = textValue(formData, "container_id");
   if (!containerId) redirect("/?module=warehouse");
   const baseUrl = `/?module=warehouse-receive&container=${encodeURIComponent(containerId)}`;
   const deliveryDate = textValue(formData, "delivery_date");
   const completedBy = textValue(formData, "completed_by_name");
+  if (flowEnabled()) {
+    const actor=await loadStaffIdentity();
+    if(actor.state!=="active")redirect("/?module=warehouse");
+    const {error}=await createSupabaseUntypedAdminClient().rpc("finish_receiving",{
+      p_actor:actor.staff.id,p_container:containerId,p_day:deliveryDate,
+      p_version:textValue(formData,"revision"),p_outstanding:textValue(formData,"outstanding"),
+      p_confirmed:textValue(formData,"confirmed")==="yes"
+    });
+    if(error)redirect(baseUrl+"&error="+encodeURIComponent(error.code==="P0001"?error.message:"Unable to complete receiving. Reload and check the saved quantities."));
+    revalidatePath("/");
+    redirect("/?module=warehouse&warehouse_tab=receiving_exceptions&notice=receiving_completed");
+  }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(deliveryDate) || !completedBy) redirect(`${baseUrl}&error=${encodeURIComponent("Enter the delivery date and the person completing receiving.")}`);
   const { error } = await createSupabaseUntypedAdminClient().rpc("complete_container_receiving", {
     p_container_id: containerId,
@@ -16341,6 +16583,7 @@ async function completeContainerReceivingAction(formData: FormData) {
 
 async function closeReceivingExceptionAction(formData: FormData) {
   "use server";
+  await requireErpPermission("warehouse.stock");
   const exceptionId = textValue(formData, "exception_id");
   const closedBy = textValue(formData, "closed_by_name");
   const note = textValue(formData, "resolution_note");
@@ -16358,6 +16601,7 @@ async function closeReceivingExceptionAction(formData: FormData) {
 
 async function postWarehousePutawayAction(formData: FormData) {
   "use server";
+  await requireErpPermission("warehouse.stock");
   const baseUrl = "/?module=warehouse&warehouse_tab=putaway";
   const fail = (message: string) => redirect(`${baseUrl}&error=${encodeURIComponent(message)}`);
   const balanceId = textValue(formData, "balance_id");
@@ -16381,7 +16625,12 @@ async function postWarehousePutawayAction(formData: FormData) {
   if (destination?.location_code === UNSPECIFIED_PICK_LOCATION_CODE) {
     fail("Choose a storage location to complete putaway. Location Unassigned is temporary.");
   }
-  const { error } = await supabase.rpc("putaway_received_stock", {
+  const staff = flowEnabled()?await loadStaffIdentity():null;
+  if(flowEnabled()&&staff?.state!=="active")return fail("Sign in before posting putaway.");
+  const { error } = staff?.state==="active" ? await supabase.rpc("dock_putaway",{
+    p_actor:staff.staff.id,p_token:textValue(formData,"request_id"),
+    p_data:{balance:balanceId,destination:destinationId,quantity:quantityText,expected:textValue(formData,"expected_quantity"),notes:textValue(formData,"notes")}
+  }) : await supabase.rpc("putaway_received_stock", {
     p_balance_id: balanceId,
     p_to_location_id: destinationId,
     p_quantity: Number(quantityText),
@@ -16395,6 +16644,7 @@ async function postWarehousePutawayAction(formData: FormData) {
 
 async function finalizeContainerAction(purchasingOrigin: string | undefined, formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.container.edit");
   const containerId = textValue(formData, "container_id");
   const baseUrl = withPurchasingReturn(`/?module=container&container=${containerId}`, purchasingOrigin);
   if (!containerId) redirect(withPurchasingReturn(`/?module=purchasing&error=${encodeURIComponent("Container could not be identified.")}`, purchasingOrigin));
@@ -16410,6 +16660,8 @@ async function finalizeContainerAction(purchasingOrigin: string | undefined, for
 
 async function saveContainerVendorInvoiceAction(formData: FormData) {
   "use server";
+  await requireErpPermission("finance.invoices");
+  await requireErpPermission("purchasing.vendor_po.cost","view");
   const containerId = textValue(formData, "container_id");
   const vendorId = textValue(formData, "vendor_id");
   let invoiceId = textValue(formData, "container_vendor_invoice_id");
@@ -16502,6 +16754,8 @@ async function saveContainerVendorInvoiceAction(formData: FormData) {
 
 async function issueVendorCreditDemandAction(formData: FormData) {
   "use server";
+  await requireErpPermission("finance.invoices");
+  await requireErpPermission("purchasing.vendor_po.cost","view");
   const containerId = textValue(formData, "container_id");
   const vendorId = textValue(formData, "vendor_id");
   if (!containerId || !vendorId) redirect("/?module=purchasing&error=Choose%20a%20vendor%20and%20container");
@@ -16515,6 +16769,8 @@ async function issueVendorCreditDemandAction(formData: FormData) {
 
 async function updateVendorCreditDemandStatusAction(formData: FormData) {
   "use server";
+  await requireErpPermission("finance.invoices");
+  await requireErpPermission("purchasing.vendor_po.cost","view");
   const demandId = textValue(formData, "credit_demand_id");
   const containerId = textValue(formData, "container_id");
   const vendorId = textValue(formData, "vendor_id");
@@ -16532,6 +16788,8 @@ async function updateVendorCreditDemandStatusAction(formData: FormData) {
 
 async function uploadContainerVendorInvoiceDocumentAction(formData: FormData) {
   "use server";
+  await requireErpPermission("finance.invoices");
+  await requireErpPermission("purchasing.vendor_po.cost","view");
   const containerId = textValue(formData, "container_id");
   const invoiceId = textValue(formData, "container_vendor_invoice_id");
   const file = formData.get("vendor_invoice_document_file");
@@ -16575,6 +16833,8 @@ async function uploadContainerVendorInvoiceDocumentAction(formData: FormData) {
 
 async function updateContainerVendorInvoiceStatusAction(formData: FormData) {
   "use server";
+  await requireErpPermission("finance.invoices");
+  await requireErpPermission("purchasing.vendor_po.cost","view");
   const containerId = textValue(formData, "container_id");
   const invoiceId = textValue(formData, "container_vendor_invoice_id");
   const paidDate = textValue(formData, "paid_date");
@@ -16618,6 +16878,8 @@ async function updateContainerVendorInvoiceStatusAction(formData: FormData) {
 
 async function deleteContainerVendorInvoiceAction(formData: FormData) {
   "use server";
+  await requireErpPermission("finance.invoices");
+  await requireErpPermission("purchasing.vendor_po.cost","view");
   const containerId = textValue(formData, "container_id");
   const invoiceId = textValue(formData, "container_vendor_invoice_id");
   const detailUrl = `/?module=container-detail&container=${containerId}&container_tab=vendor_invoices`;
@@ -16634,6 +16896,7 @@ async function deleteContainerVendorInvoiceAction(formData: FormData) {
 
 async function uploadContainerDocumentAction(purchasingOrigin: string | undefined, formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.container.edit");
   const containerId = textValue(formData, "container_id");
   const baseUrl = textValue(formData, "return_to_detail") === "1" ? withPurchasingReturn(`/?module=container-detail&container=${containerId}&container_tab=documents`, purchasingOrigin) : withPurchasingReturn(`/?module=container&container=${containerId}`, purchasingOrigin);
   const file = formData.get("container_document_file");
@@ -16664,6 +16927,7 @@ async function uploadContainerDocumentAction(purchasingOrigin: string | undefine
 
 async function deleteContainerDocumentAction(purchasingOrigin: string | undefined, formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.container.edit");
   const containerId = textValue(formData, "container_id");
   const documentId = textValue(formData, "container_document_id");
   const baseUrl = textValue(formData, "return_to_detail") === "1" ? withPurchasingReturn(`/?module=container-detail&container=${containerId}&container_tab=documents`, purchasingOrigin) : withPurchasingReturn(`/?module=container&container=${containerId}`, purchasingOrigin);
@@ -16731,6 +16995,8 @@ async function getContainerServiceInvoiceDraftDocuments(containerId: string, ser
 
 async function uploadContainerServiceInvoiceDraftDocumentAction(formData: FormData) {
   "use server";
+  await requireErpPermission("finance.invoices");
+  await requireErpPermission("purchasing.vendor_po.cost","view");
   const containerId = textValue(formData, "container_id");
   const serviceType = textValue(formData, "service_type");
   const file = formData.get("agency_invoice_document_file");
@@ -16759,6 +17025,8 @@ async function uploadContainerServiceInvoiceDraftDocumentAction(formData: FormDa
 
 async function saveContainerServiceInvoiceAction(formData: FormData) {
   "use server";
+  await requireErpPermission("finance.invoices");
+  await requireErpPermission("purchasing.vendor_po.cost","view");
   const containerId = textValue(formData, "container_id");
   const serviceType = textValue(formData, "service_type");
   const serviceInvoiceId = textValue(formData, "service_invoice_id");
@@ -16823,6 +17091,8 @@ async function saveContainerServiceInvoiceAction(formData: FormData) {
 
 async function recordContainerServiceInvoicePaymentAction(formData: FormData) {
   "use server";
+  await requireErpPermission("finance.invoices");
+  await requireErpPermission("purchasing.vendor_po.cost","view");
   const invoiceId = textValue(formData, "service_invoice_id");
   const paidDate = textValue(formData, "paid_date");
   const paidAmount = Number(textValue(formData, "paid_amount"));
@@ -16855,6 +17125,8 @@ async function recordContainerServiceInvoicePaymentAction(formData: FormData) {
 
 async function uploadContainerServiceInvoicePaymentDocumentAction(formData: FormData) {
   "use server";
+  await requireErpPermission("finance.invoices");
+  await requireErpPermission("purchasing.vendor_po.cost","view");
   const invoiceId = textValue(formData, "service_invoice_id");
   const file = formData.get("service_invoice_document_file");
   const detailUrl = `/?module=service-invoice&service_invoice=${invoiceId}&payment_entry=1`;
@@ -16880,6 +17152,7 @@ async function uploadContainerServiceInvoicePaymentDocumentAction(formData: Form
 
 async function savePurchasingAgencyAction(formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.orders");
   const agencyId = textValue(formData, "agency_id");
   const editSection = textValue(formData, "edit_section");
   const businessType = textValue(formData, "business_type");
@@ -16904,6 +17177,7 @@ async function savePurchasingAgencyAction(formData: FormData) {
 
 async function deletePurchasingAgencyAction(formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.orders");
   const agencyId = textValue(formData, "agency_id");
   if (!agencyId) return { error: "The agency could not be identified." };
   const { error } = await createSupabaseUntypedAdminClient().from("purchasing_agency").delete().eq("id", agencyId);
@@ -16913,6 +17187,7 @@ async function deletePurchasingAgencyAction(formData: FormData) {
 
 async function addContainerProductAction(purchasingOrigin: string | undefined, formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.container.edit");
   const containerId = textValue(formData, "container_id");
   const purchaseOrderId = textValue(formData, "purchase_order_id");
   const lineId = textValue(formData, "purchase_order_line_id");
@@ -16921,13 +17196,17 @@ async function addContainerProductAction(purchasingOrigin: string | undefined, f
   if (!containerId || !purchaseOrderId || !lineId || !Number.isFinite(quantity) || quantity <= 0) return fail("Enter a quantity greater than zero.");
   const supabase = createSupabaseUntypedAdminClient();
   const [{ data: container, error: containerError }, { data: order, error: orderError }, { data: line, error: lineError }] = await Promise.all([
-    supabase.from("import_container").select("id, container_status").eq("id", containerId).maybeSingle(),
+    supabase.from("import_container").select("id, container_status, loaded_date").eq("id", containerId).maybeSingle(),
     supabase.from("vendor_purchase_order").select("id, status").eq("id", purchaseOrderId).maybeSingle(),
     supabase.from("vendor_purchase_order_line").select("id, product_id, quantity_ordered, production_status").eq("id", lineId).eq("vendor_purchase_order_id", purchaseOrderId).maybeSingle(),
   ]);
-  if (containerError || !container || !["draft", "booked"].includes(container.container_status)) return fail(containerError?.message ?? "Container products cannot be changed after factory loading.");
+  if (containerError || !container || container.loaded_date || !["draft", "booked"].includes(container.container_status)) return fail(containerError?.message ?? "Container contents are locked after factory departure.");
   if (orderError || !order || ["draft", "closed", "cancelled"].includes(order.status)) return fail(orderError?.message ?? "This purchase order is not available for container loading.");
   if (lineError || !line || line.production_status === "cancelled") return fail(lineError?.message ?? "This product line is not available for container loading.");
+  if(flowEnabled()){
+    const {data:batch,error:batchError}=await supabase.rpc("freight_has_batches",{p_line:lineId});
+    if(batchError||batch)return fail("Use the container profile to select the production batch.");
+  }
   const qaStatuses = await getPurchaseOrderLineQaStatuses(purchaseOrderId, [lineId]);
   const qaStatus = qaStatuses.get(lineId);
   const { data: reservations, error: reservationsError } = await supabase.from("import_container_line").select("quantity_packed, container:import_container!inner(container_status)").eq("vendor_purchase_order_line_id", lineId).eq("is_active", true).neq("container.container_status", "cancelled");
@@ -16952,14 +17231,15 @@ async function addContainerProductAction(purchasingOrigin: string | undefined, f
 
 async function updateContainerProductAction(purchasingOrigin: string | undefined, formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.container.edit");
   const containerId = textValue(formData, "container_id");
   const containerLineId = textValue(formData, "container_line_id");
   const quantity = Number(textValue(formData, "quantity_packed"));
   const baseUrl = withPurchasingReturn(`/?module=container&container=${containerId}`, purchasingOrigin);
   if (!containerId || !containerLineId || !Number.isFinite(quantity) || quantity <= 0) redirect(`${baseUrl}&error=${encodeURIComponent("Enter a quantity greater than zero.")}`);
   const supabase = createSupabaseUntypedAdminClient();
-  const { data: container, error: containerError } = await supabase.from("import_container").select("container_status").eq("id", containerId).maybeSingle();
-  if (containerError || !container || !["draft", "booked"].includes(container.container_status)) redirect(`${baseUrl}&error=${encodeURIComponent(containerError?.message ?? "Container products cannot be changed after factory loading.")}`);
+  const { data: container, error: containerError } = await supabase.from("import_container").select("container_status, loaded_date").eq("id", containerId).maybeSingle();
+  if (containerError || !container || container.loaded_date || !["draft", "booked"].includes(container.container_status)) redirect(`${baseUrl}&error=${encodeURIComponent(containerError?.message ?? "Container contents are locked after factory departure.")}`);
   const { data: containerLine, error: containerLineError } = await supabase.from("import_container_line").select("id, vendor_purchase_order_line_id, quantity_packed").eq("id", containerLineId).eq("import_container_id", containerId).eq("is_active", true).maybeSingle();
   if (containerLineError || !containerLine) redirect(`${baseUrl}&error=${encodeURIComponent(containerLineError?.message ?? "Container product line was not found.")}`);
   const { data: purchaseOrderLine, error: purchaseOrderLineError } = await supabase.from("vendor_purchase_order_line").select("id, vendor_purchase_order_id, quantity_ordered").eq("id", containerLine.vendor_purchase_order_line_id).maybeSingle();
@@ -16988,6 +17268,7 @@ async function updateContainerProductAction(purchasingOrigin: string | undefined
 
 async function recordContainerQaDecisionAction(purchasingOrigin: string | undefined, formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.orders", "write", "purchasing.container.qa_exception.approve");
   const containerId = textValue(formData, "container_id");
   const purchaseOrderId = textValue(formData, "purchase_order_id");
   const lineId = textValue(formData, "purchase_order_line_id");
@@ -17026,13 +17307,14 @@ async function recordContainerQaDecisionAction(purchasingOrigin: string | undefi
 
 async function deleteContainerProductAction(purchasingOrigin: string | undefined, formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.container.edit");
   const containerId = textValue(formData, "container_id");
   const containerLineId = textValue(formData, "container_line_id");
   const baseUrl = withPurchasingReturn(`/?module=container&container=${containerId}`, purchasingOrigin);
   if (!containerId || !containerLineId) redirect(`${baseUrl}&error=${encodeURIComponent("Container product line could not be identified.")}`);
   const supabase = createSupabaseUntypedAdminClient();
-  const { data: container, error: containerError } = await supabase.from("import_container").select("container_status").eq("id", containerId).maybeSingle();
-  if (containerError || !container || !["draft", "booked"].includes(container.container_status)) redirect(`${baseUrl}&error=${encodeURIComponent(containerError?.message ?? "Container products cannot be changed after factory loading.")}`);
+  const { data: container, error: containerError } = await supabase.from("import_container").select("container_status, loaded_date").eq("id", containerId).maybeSingle();
+  if (containerError || !container || container.loaded_date || !["draft", "booked"].includes(container.container_status)) redirect(`${baseUrl}&error=${encodeURIComponent(containerError?.message ?? "Container contents are locked after factory departure.")}`);
   const { data: containerLine, error: containerLineError } = await supabase.from("import_container_line").select("id, vendor_purchase_order_line_id, quantity_packed").eq("id", containerLineId).eq("import_container_id", containerId).eq("is_active", true).maybeSingle();
   if (containerLineError || !containerLine) redirect(`${baseUrl}&error=${encodeURIComponent(containerLineError?.message ?? "Container product line was not found.")}`);
   const { error: deactivateError } = await supabase.from("import_container_line").update({ is_active: false }).eq("id", containerLine.id);
@@ -17041,87 +17323,74 @@ async function deleteContainerProductAction(purchasingOrigin: string | undefined
   redirect(`${baseUrl}&container_edit_mode=1`);
 }
 
-async function getActivePurchaseOrderVendors() {
-  const { data, error } = await createSupabaseUntypedAdminClient()
-    .from("vendor")
-    .select("id, name, currency, price_currency")
-    .eq("status", "active")
-    .order("name", { ascending: true });
-  if (error) throw new Error(error.message);
-  return (data ?? []).map((vendor) => ({
-    id: vendor.id,
-    name: vendor.name,
-    currency: vendor.price_currency ?? vendor.currency ?? "USD",
+async function getActivePurchaseOrderVendors(vendorId?: string) {
+  const supabase = createSupabaseUntypedAdminClient();
+  const base = "id, name, legal_name, vendor_number, currency, price_currency, default_lead_time_days";
+  const load = (fields: string) => {
+    const query = supabase.from("vendor").select(fields).eq("status", "active");
+    if (vendorId) query.eq("id", vendorId);
+    return query.order("name").overrideTypes<(VendorOption & { price_currency: string | null })[], { merge: false }>();
+  };
+  let result = await load(base + ", shipping_preparation_days, estimated_transit_days");
+  if (result.error?.code === "42703" || result.error?.code === "PGRST204") result = await load(base);
+  if (result.error) throw new Error(result.error.message);
+  return (result.data ?? []).map(vendor => ({
+    ...vendor, currency: vendor.price_currency ?? vendor.currency ?? "USD",
   }));
 }
 
-async function createVendorPurchaseOrderAction(purchasingOrigin: string | undefined, formData: FormData) {
+async function loadPoDefaults(vendorId: string) {
   "use server";
-  const vendorId = textValue(formData, "vendor_id");
-  const vendorPoNumber = textValue(formData, "vendor_po_number");
-  const fail = (message: string) => redirect(withPurchasingReturn(`/?module=create-vendor-purchase-order&error=${encodeURIComponent(message)}`, purchasingOrigin));
-  if (!vendorId || !vendorPoNumber) fail("Select a vendor and enter a PO number.");
-  const supabase = createSupabaseUntypedAdminClient();
-  const { data: vendor, error: vendorError } = await supabase
-    .from("vendor")
-    .select("name, currency, price_currency, address_line_1, address_line_2, city, state_province, postal_code, country")
-    .eq("id", vendorId)
-    .eq("status", "active")
-    .maybeSingle();
-  if (vendorError || !vendor) fail(vendorError?.message ?? "The selected vendor is not active.");
-  const { data: existingPurchaseOrder, error: existingPurchaseOrderError } = await supabase
-    .from("vendor_purchase_order")
-    .select("id")
-    .eq("vendor_po_number", vendorPoNumber)
-    .maybeSingle();
-  if (existingPurchaseOrderError) fail(existingPurchaseOrderError.message);
-  if (existingPurchaseOrder) redirect(withPurchasingReturn(`/?module=vendor-purchase-order&purchase_order=${existingPurchaseOrder.id}`, purchasingOrigin));
-  const { data: purchaseOrder, error } = await supabase.from("vendor_purchase_order").insert({
-    vendor_po_number: vendorPoNumber,
-    vendor_id: vendorId,
-    po_date: textValue(formData, "po_date"),
-    expected_ready_date: textValue(formData, "expected_ready_date") || null,
-    expected_ship_date: textValue(formData, "expected_ship_date") || null,
-    expected_arrival_date: textValue(formData, "expected_arrival_date") || null,
-    expected_available_date: textValue(formData, "expected_available_date") || null,
-    status: "draft",
-    currency: vendor!.price_currency ?? vendor!.currency ?? "USD",
-    vendor_name_snapshot: vendor!.name,
-    vendor_address_snapshot_json: {
-      address_line_1: vendor!.address_line_1,
-      address_line_2: vendor!.address_line_2,
-      city: vendor!.city,
-      state_province: vendor!.state_province,
-      postal_code: vendor!.postal_code,
-      country: vendor!.country,
-    },
-    notes: textValue(formData, "notes") || null,
-  }).select("id").single();
-  if (error || !purchaseOrder) fail(error?.message ?? "Purchase order could not be created.");
-  redirect(withPurchasingReturn(`/?module=vendor-purchase-order&purchase_order=${purchaseOrder!.id}`, purchasingOrigin));
+  await requireErpPermission("purchasing.vendor_po.cost","view");
+  const [vendor] = await getActivePurchaseOrderVendors(vendorId);
+  if (!vendor) return null;
+  return { default_lead_time_days: vendor.default_lead_time_days,
+    shipping_preparation_days: vendor.shipping_preparation_days, estimated_transit_days: vendor.estimated_transit_days };
 }
 
-async function getVendorPurchaseOrderWorkspace(purchaseOrderId: string, viewQa: boolean) {
+const purchasingSchemaMessage = "Purchasing setup is incomplete. Ask your ERP administrator to verify the PO scheduling database release.";
+
+async function createVendorPurchaseOrderAction(purchasingOrigin: string | undefined, formData: FormData) {
+  "use server";
+  await requireErpPermission("purchasing.vendor_po.create");
+  const vendorId = textValue(formData,"vendor_id");
+  if (!vendorId) return { error: "Select an active vendor." };
+  const dates = submittedDates(formData);
+  const problem = Object.values(scheduleErrors(dates))[0];
+  if (problem) return { error: problem };
+  const manual = textValue(formData,"vendor_po_number");
+  if (formData.has("vendor_po_number") && !manual) return {error:"Enter a PO number or choose automatic numbering."};
+  const actor = await getInternalErpUser(createSupabaseAdminClient());
+  if(!actor) return {error:"Sign in with an active staff account."};
+  const {data, error} = await createSupabaseUntypedAdminClient().rpc("open_po_draft", {
+    p_actor:actor,
+    p_request: textValue(formData,"request_id"), p_vendor: vendorId,
+    p_fields: {...dates, currency:textValue(formData,"currency"), vendor_po_number:manual, vendor_instructions:textValue(formData,"vendor_instructions"), notes:textValue(formData,"notes")},
+  });
+  if (error || !data) return {error: error && ["PGRST202","42883"].includes(error.code)
+    ? purchasingSchemaMessage : error?.message ?? "Could not create the draft."};
+  revalidatePath("/");
+  redirect(withPurchasingReturn(`/?module=vendor-purchase-order&purchase_order=${data}&po_tab=order_products`,purchasingOrigin));
+}
+
+async function getVendorPurchaseOrderWorkspace(purchaseOrderId: string, viewQa: boolean, catalog=false) {
   const supabase = createSupabaseUntypedAdminClient();
   const { data: order, error: orderError } = await supabase
     .from("vendor_purchase_order")
-    .select("id, vendor_id, vendor_po_number, vendor_name_snapshot, vendor_address_snapshot_json, currency, status, po_date, expected_ready_date, expected_ship_date, expected_arrival_date, expected_available_date, subtotal_amount, freight_amount, total_amount, notes, review_notes")
+    .select("id, vendor_id, vendor_po_number, vendor_name_snapshot, vendor_address_snapshot_json, updated_at, currency, status, po_date, expected_ready_date, expected_ship_date, expected_arrival_date, expected_available_date, subtotal_amount, freight_amount, total_amount, notes, review_notes")
     .eq("id", purchaseOrderId)
     .maybeSingle();
   if (orderError) throw new Error(orderError.message);
   if (!order) return null;
-  const [{ data: vendorProducts, error: vendorProductsError }, { data: lines, error: linesError }, { data: vendorContact, error: vendorContactError }, { data: purchasingSettings, error: purchasingSettingsError }] = await Promise.all([
-    supabase.from("vendor_product").select("id, product_id, vendor_item_number, unit_cost").eq("vendor_id", order.vendor_id).eq("is_active", true)
-      .not("vendor_item_number", "is", null).not("unit_cost", "is", null).order("vendor_item_number"),
-    supabase.from("vendor_purchase_order_line").select("id, product_id, product_sku_snapshot, product_name_snapshot, vendor_item_number_snapshot, quantity_ordered, unit_cost, line_total, line_status, expected_ready_date, notes, production_status, production_status_changed_at, quantity_exited_factory, cancellation_reason").eq("vendor_purchase_order_id", order.id).order("created_at"),
-    supabase.from("vendor").select("contact_name, email").eq("id", order.vendor_id).maybeSingle(),
+  const [vendorProducts, lines, { data: vendorContact, error: vendorContactError }, { data: purchasingSettings, error: purchasingSettingsError }] = await Promise.all([
+    catalog && order.status==="draft"
+      ? allPoRows(offset=>supabase.from("vendor_product").select("id, product_id, vendor_item_number, unit_cost, currency, is_active, product(sku,name)")
+          .eq("vendor_id",order.vendor_id).order("vendor_item_number").order("id").range(offset,offset+499)) : [],
+    allPoRows(offset=>supabase.from("vendor_purchase_order_line").select("id, product_id, product_sku_snapshot, product_name_snapshot, vendor_item_number_snapshot, quantity_ordered, unit_cost, line_total, line_status, expected_ready_date, notes, internal_line_notes, legacy_line_note, vendor_note_verified, production_status, production_status_changed_at, quantity_received, quantity_exited_factory, cancellation_reason").eq("vendor_purchase_order_id", order.id).order("created_at").order("id").range(offset,offset+499)),
+    supabase.from("vendor").select("contact_name, email, phone, vendor_number").eq("id", order.vendor_id).maybeSingle(),
     supabase.from("system_setting").select("setting_key, setting_value").in("setting_key", ["purchasing_import_tariff_rate_percent", "purchasing_vendor_production_commitment"]),
   ]);
-  if (vendorProductsError || linesError || vendorContactError || purchasingSettingsError) throw new Error(vendorProductsError?.message ?? linesError?.message ?? vendorContactError?.message ?? purchasingSettingsError?.message);
-  const productIds = (vendorProducts ?? []).map((product) => product.product_id);
-  const { data: products, error: productsError } = productIds.length ? await supabase.from("product").select("id, sku, name").in("id", productIds) : { data: [], error: null };
-  if (productsError) throw new Error(productsError.message);
-  const productById = new Map((products ?? []).map((product) => [product.id, product]));
+  if (vendorContactError || purchasingSettingsError) throw new Error(vendorContactError?.message ?? purchasingSettingsError?.message);
   const purchasingSettingByKey = new Map((purchasingSettings ?? []).map((setting) => [setting.setting_key, setting.setting_value]));
   const configuredTariffRate = Number(purchasingSettingByKey.get("purchasing_import_tariff_rate_percent") ?? DEFAULT_IMPORT_TARIFF_RATE_PERCENT);
   const tariffRatePercent = Number.isFinite(configuredTariffRate) && configuredTariffRate >= 0 && configuredTariffRate <= 100 ? configuredTariffRate : DEFAULT_IMPORT_TARIFF_RATE_PERCENT;
@@ -17140,8 +17409,18 @@ async function getVendorPurchaseOrderWorkspace(purchaseOrderId: string, viewQa: 
   let samplingSetupMissing = false;
   let qaProducts: { vendor_purchase_order_line_id: string; sampled_quantity: number | null; inspection_date: string | null }[] = [];
   if (!qaSetupMissing) {
-    const productQuery = inspection ? supabase.from("factory_inspection_product").select("vendor_purchase_order_line_id, sampled_quantity, inspection_date").eq("factory_inspection_id", inspection.id).order("added_at") : supabase.from("factory_inspection_product").select("vendor_purchase_order_line_id, sampled_quantity, inspection_date").limit(0);
-    const productResult = await productQuery;
+    const fetchProducts=async()=>{
+      const products:typeof qaProducts=[];
+      while(inspection){
+        const {data,error}=await supabase.from("factory_inspection_product").select("vendor_purchase_order_line_id, sampled_quantity, inspection_date").eq("factory_inspection_id",inspection.id)
+          .order("added_at").order("id").range(products.length,products.length+499);
+        if(error)return {data:products,error};
+        if(!data?.length)break;
+        products.push(...data);
+      }
+      return {data:products,error:null};
+    };
+    const productResult = await fetchProducts();
     if (productResult.error && missingQaSchemaCodes.has(productResult.error.code)) {
       const fallbackQuery = inspection ? supabase.from("factory_inspection_product").select("vendor_purchase_order_line_id, sampled_quantity").eq("factory_inspection_id", inspection.id).order("added_at") : supabase.from("factory_inspection_product").select("vendor_purchase_order_line_id, sampled_quantity").limit(0);
       const fallback = await fallbackQuery;
@@ -17194,32 +17473,32 @@ async function getVendorPurchaseOrderWorkspace(purchaseOrderId: string, viewQa: 
     inspection_status: factoryInspectionStatus(qaProducts.map((product) => qaStatusByLine.get(product.vendor_purchase_order_line_id) ?? "not_inspected"), qaLinesResult.data),
   } : inspection;
   const loadedPoLineIds = (lines ?? []).filter((line) => Number(line.quantity_exited_factory) > 0).map((line) => line.id);
-  const [packedHistory, qaDecisions] = await Promise.all([
-    loadedPoLineIds.length ? supabase.from("import_container_line")
-      .select("id, vendor_purchase_order_line_id, quantity_packed, container:import_container!inner(id, container_number, loaded_date, actual_loading_date)")
-      .in("vendor_purchase_order_line_id", loadedPoLineIds).eq("is_active", true)
-      .not("container.loaded_date", "is", null).neq("container.container_status", "cancelled").returns<QaLoadedLine[]>()
-      : { data: [], error: null },
-    getContainerQaDecisions("po_line_id", loadedPoLineIds),
-  ]);
-  if (packedHistory.error) throw new Error(packedHistory.error.message);
-  const qaFirstResultDates: Record<string, string> = {};
-  for (let offset = 0; loadedPoLineIds.length && Object.keys(qaFirstResultDates).length < loadedPoLineIds.length; offset += 1000) {
-    const { data, error } = await supabase.from("factory_inspection_line")
-      .select("vendor_purchase_order_line_id, created_at").in("vendor_purchase_order_line_id", loadedPoLineIds)
-      .in("pass_fail_status", ["pass", "fail"]).order("created_at").order("id").range(offset, offset + 999);
-    if (error) {
-      if (missingQaSchemaCodes.has(error.code)) break;
-      throw new Error(error.message);
+  const qaLoadedLines:QaLoadedLine[]=[];
+  const qaDecisions:QaLoadingDecision[]=[];
+  const qaFirstResultDates:Record<string,string>={};
+  for(let start=0;start<loadedPoLineIds.length;start+=80){
+    const ids=loadedPoLineIds.slice(start,start+80);
+    const [packs,decisions]=await Promise.all([
+      allPoRows(offset=>supabase.from("import_container_line")
+        .select("id, vendor_purchase_order_line_id, quantity_packed, container:import_container!inner(id, container_number, loaded_date, actual_loading_date)")
+        .in("vendor_purchase_order_line_id",ids).eq("is_active",true)
+        .not("container.loaded_date","is",null).neq("container.container_status","cancelled")
+        .order("id").range(offset,offset+499).returns<QaLoadedLine[]>()),
+      getContainerQaDecisions("po_line_id",ids)
+    ]);
+    qaLoadedLines.push(...packs);
+    qaDecisions.push(...decisions);
+    for(let offset=0;ids.some(id=>!qaFirstResultDates[id]);){
+      const {data,error}=await supabase.from("factory_inspection_line")
+        .select("vendor_purchase_order_line_id, created_at").in("vendor_purchase_order_line_id",ids)
+        .in("pass_fail_status",["pass","fail"]).order("created_at").order("id").range(offset,offset+499);
+      if(error && !missingQaSchemaCodes.has(error.code))throw new Error(error.message);
+      if(!data?.length)break;
+      for(const row of data)if(row.vendor_purchase_order_line_id&&row.created_at)qaFirstResultDates[row.vendor_purchase_order_line_id]??=row.created_at;
+      offset+=data.length;
     }
-    for (const result of data ?? []) {
-      if (result.vendor_purchase_order_line_id && result.created_at) {
-        qaFirstResultDates[result.vendor_purchase_order_line_id] ??= result.created_at;
-      }
-    }
-    if ((data?.length ?? 0) < 1000) break;
   }
-  const imageRows = await readFactoryInspectionEvidence(qaLinesResult.data.map((line) => line.id));
+  const imageRows = viewQa ? await readFactoryInspectionEvidence(qaLinesResult.data.map((line) => line.id)) : [];
   const qaImages = await Promise.all(imageRows.map(async (image) => {
     const attachment = image.attachment;
     const signed = attachment ? await supabase.storage.from(attachment.storage_bucket).createSignedUrl(attachment.storage_path, 60 * 60) : null;
@@ -17229,21 +17508,21 @@ async function getVendorPurchaseOrderWorkspace(purchaseOrderId: string, viewQa: 
   const addressSnapshot = order.vendor_address_snapshot_json && typeof order.vendor_address_snapshot_json === "object" && !Array.isArray(order.vendor_address_snapshot_json) ? order.vendor_address_snapshot_json as Record<string, unknown> : {};
   const vendorAddress = [addressSnapshot.address_line_1, addressSnapshot.address_line_2, [addressSnapshot.city, addressSnapshot.state_province, addressSnapshot.postal_code].filter(Boolean).join(", "), addressSnapshot.country].filter((value) => typeof value === "string" && value.trim()).join("\n");
   return {
-    qaLoadedLines: packedHistory.data ?? [],
+    qaLoadedLines,
     qaDecisions,
     qaFirstResultDates,
-    order: { ...order, subtotal_amount: Number(order.subtotal_amount), freight_amount: Number(order.freight_amount), total_amount: Number(order.total_amount), vendor_name: order.vendor_name_snapshot, vendor_address: vendorAddress, vendor_contact_name: vendorContact?.contact_name ?? null, vendor_email: vendorContact?.email ?? null },
-    products: (vendorProducts ?? []).flatMap((vendorProduct) => {
-      const product = productById.get(vendorProduct.product_id);
-      return product ? [{ id: vendorProduct.id, sku: product.sku, name: product.name, vendor_item_number: vendorProduct.vendor_item_number, unit_cost: Number(vendorProduct.unit_cost) }] : [];
+    order: { ...order, financialMismatch: !poAmountsMatch(order, lines ?? []), tariffRatePercent, subtotal_amount: Number(order.subtotal_amount), freight_amount: Number(order.freight_amount), total_amount: Number(order.total_amount), vendor_name: order.vendor_name_snapshot, vendor_address: vendorAddress, vendor_number: vendorContact?.vendor_number, vendor_phone: vendorContact?.phone, vendor_contact_name: vendorContact?.contact_name ?? null, vendor_email: vendorContact?.email ?? null },
+    products: vendorProducts.map(({product,...vp}) => {
+      const linked=Array.isArray(product) ? product[0] : product;
+      return {...vp, sku:linked?.sku ?? "", name:linked?.name ?? "Missing product",
+        unit_cost:vp.unit_cost == null ? null : Number(vp.unit_cost)};
     }),
-    lines: (lines ?? []).map((line) => ({ id: line.id, product_id: line.product_id, sku: line.product_sku_snapshot, name: line.product_name_snapshot, vendor_item_number: line.vendor_item_number_snapshot, quantity_ordered: Number(line.quantity_ordered), unit_cost: Number(line.unit_cost), line_total: Number(line.line_total), line_status: line.line_status, expected_ready_date: line.expected_ready_date, notes: line.notes, production_status: line.production_status, production_status_changed_at: line.production_status_changed_at, quantity_exited_factory: Number(line.quantity_exited_factory ?? 0), cancellation_reason: line.cancellation_reason, qa_status: qaStatusByLine.get(line.id) ?? "not_inspected" })),
+    lines: (lines ?? []).map((line) => ({ id: line.id, product_id: line.product_id, sku: line.product_sku_snapshot, name: line.product_name_snapshot, vendor_item_number: line.vendor_item_number_snapshot, quantity_ordered: Number(line.quantity_ordered), unit_cost: Number(line.unit_cost), line_total: Number(line.line_total), line_status: line.line_status, expected_ready_date: line.expected_ready_date, notes: line.notes, internal_line_notes:line.internal_line_notes, archivedNote:line.legacy_line_note, vendor_note_verified:line.vendor_note_verified, production_status: line.production_status, production_status_changed_at: line.production_status_changed_at, quantity_received: line.quantity_received==null?null:Number(line.quantity_received), quantity_exited_factory: line.quantity_exited_factory==null?NaN:Number(line.quantity_exited_factory), cancellation_reason: line.cancellation_reason, qa_status: qaStatusByLine.get(line.id) ?? "not_inspected" })),
     qa: { areas: displayQaAreas, images: qaImages, inspection: displayInspection, plans, actors: qaActors, canEditQa: qaAccess.allowed, hasQaActor: Boolean(qaAccess.actor), finalizationAvailable: finalization?.finalizationAvailable ?? false, finalized: Object.fromEntries((finalization?.data ?? []).filter((product) => product.finalized_at).map((product) => [product.vendor_purchase_order_line_id, { date: product.finalized_at!, actor: qaActors[product.finalized_by_user_id ?? ""] }])), correctionsAvailable: qaLinesResult.correctionsAvailable, productDetails: qaProducts.map((product) => ({ lineId: product.vendor_purchase_order_line_id, sampledQuantity: product.sampled_quantity === null ? null : Number(product.sampled_quantity), inspectionDate: product.inspection_date })), productLineIds: qaProducts.map((product) => product.vendor_purchase_order_line_id), results: qaLinesResult.data ?? [], samplingSetupMissing, setupMissing: qaSetupMissing },
     purchasingSettings: { tariffRatePercent, vendorProductionCommitment },
   };
 }
 
-const PRE_VENDOR_CONFIRMATION_EDITABLE_PO_STATUSES = ["draft", "ready_for_review", "for_vendor_confirmation"];
 
 async function logFactoryQaEdit(
   supabase: ReturnType<typeof createSupabaseUntypedAdminClient>,
@@ -17262,6 +17541,7 @@ async function logFactoryQaEdit(
 
 async function addFactoryInspectionProductAction(purchasingOrigin: string | undefined, formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.factory_qa.edit");
   const purchaseOrderId = textValue(formData, "purchase_order_id");
   const purchaseOrderLineId = textValue(formData, "purchase_order_line_id");
   const sampledQuantity = Number(textValue(formData, "sampled_quantity"));
@@ -17293,6 +17573,7 @@ async function addFactoryInspectionProductAction(purchasingOrigin: string | unde
 
 async function saveFactoryInspectionProductDetailsAction(purchasingOrigin: string | undefined, formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.factory_qa.edit");
   const purchaseOrderId = textValue(formData, "purchase_order_id");
   const purchaseOrderLineId = textValue(formData, "purchase_order_line_id");
   const sampledQuantity = Number(textValue(formData, "sampled_quantity"));
@@ -17379,6 +17660,7 @@ async function refreshFactoryInspectionStatus(inspectionId: string) {
 
 async function saveFactoryInspectionResultAction(purchasingOrigin: string | undefined, formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.factory_qa.edit");
   const purchaseOrderId = textValue(formData, "purchase_order_id");
   const purchaseOrderLineId = textValue(formData, "purchase_order_line_id");
   const inspectionPointId = textValue(formData, "inspection_point_id");
@@ -17430,6 +17712,7 @@ async function saveFactoryInspectionResultAction(purchasingOrigin: string | unde
 
 async function finalizeFactoryInspectionProductAction(purchasingOrigin: string | undefined, formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.factory_qa.edit");
   const purchaseOrderId = textValue(formData, "purchase_order_id");
   const lineId = textValue(formData, "purchase_order_line_id");
   const href = withPurchasingReturn(`/?module=vendor-purchase-order&purchase_order=${encodeURIComponent(purchaseOrderId)}&po_tab=ex_factory_qa&qa_line=${encodeURIComponent(lineId)}`, purchasingOrigin);
@@ -17466,6 +17749,7 @@ async function finalizeFactoryInspectionProductAction(purchasingOrigin: string |
 
 async function uploadFactoryInspectionImageAction(purchasingOrigin: string | undefined, formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.factory_qa.edit");
   const purchaseOrderId = textValue(formData, "purchase_order_id");
   const purchaseOrderLineId = textValue(formData, "purchase_order_line_id");
   const inspectionPointId = textValue(formData, "inspection_point_id");
@@ -17502,172 +17786,156 @@ async function uploadFactoryInspectionImageAction(purchasingOrigin: string | und
   redirect(`${returnUrl}#qa-point-${inspectionPointId}${requestedRound === 1 ? "" : `-round-${requestedRound}`}`);
 }
 
-async function addVendorPurchaseOrderLineAction(purchasingOrigin: string | undefined, formData: FormData) {
+type PoChange = "edit" | "delete" | "production";
+
+async function saveInternalNote(id:string,version:string,origin:string|undefined,form:FormData){
   "use server";
-  const purchaseOrderId = textValue(formData, "purchase_order_id");
-  const vendorProductId = textValue(formData, "vendor_product_id");
-  const fail = (message: string) => redirect(withPurchasingReturn(`/?module=vendor-purchase-order&purchase_order=${purchaseOrderId}&po_tab=order_products&error=${encodeURIComponent(message)}`, purchasingOrigin));
-  const quantityOrdered = Number(textValue(formData, "quantity_ordered"));
-  if (!purchaseOrderId || !vendorProductId || !Number.isFinite(quantityOrdered) || quantityOrdered <= 0) fail("Select a product and enter a quantity greater than zero.");
-  const supabase = createSupabaseUntypedAdminClient();
-  const { data: order, error: orderError } = await supabase.from("vendor_purchase_order").select("vendor_id, status, currency").eq("id", purchaseOrderId).maybeSingle();
-  if (orderError || !order || !PRE_VENDOR_CONFIRMATION_EDITABLE_PO_STATUSES.includes(order.status)) fail(orderError?.message ?? "Purchase orders can be edited until vendor confirmation is saved.");
-  const { data: vendorProduct, error: vendorProductError } = await supabase.from("vendor_product").select("product_id, vendor_item_number, vendor_item_name, unit_cost, currency").eq("id", vendorProductId).eq("vendor_id", order!.vendor_id).eq("is_active", true).maybeSingle();
-  if (vendorProductError || !vendorProduct) fail(vendorProductError?.message ?? "Vendor product was not found.");
-  if (!vendorProduct!.vendor_item_number || vendorProduct!.unit_cost === null || !vendorProduct!.currency) {
-    fail("Set the vendor item number, price, and currency before adding this product to a purchase order.");
-  }
-  if (vendorProduct!.currency !== order!.currency) fail(`This vendor price is in ${vendorProduct!.currency}, but the purchase order is in ${order!.currency}. Use a matching purchase order currency or update the vendor price first.`);
-  const { data: product, error: productError } = await supabase.from("product").select("sku, name, brand_id").eq("id", vendorProduct!.product_id).maybeSingle();
-  if (productError || !product) fail(productError?.message ?? "Catalog product was not found.");
-  const { error } = await supabase.from("vendor_purchase_order_line").insert({
-    vendor_purchase_order_id: purchaseOrderId,
-    product_id: vendorProduct!.product_id,
-    vendor_product_id: vendorProductId,
-    vendor_item_number_snapshot: vendorProduct!.vendor_item_number,
-    vendor_item_name_snapshot: vendorProduct!.vendor_item_name,
-    brand_id_snapshot: product!.brand_id,
-    product_sku_snapshot: product!.sku,
-    product_name_snapshot: product!.name,
-    quantity_ordered: quantityOrdered,
-    unit_cost: vendorProduct!.unit_cost,
-    production_status: order!.status === "for_vendor_confirmation" ? "pending_vendor_confirmation" : "pending_approval",
-    expected_ready_date: textValue(formData, "expected_ready_date") || null,
-    notes: textValue(formData, "notes") || null,
+  await requireErpPermission("purchasing.vendor_po.internal");
+  const {error}=await createSupabaseUntypedAdminClient().rpc("save_po_internal",{
+    p_actor:await getInternalErpUser(createSupabaseAdminClient()),p_id:id,p_version:version,
+    p_line:textValue(form,"line_id")||null,p_note:textValue(form,"note")
   });
-  if (error) fail(error.message);
+  if(error)return {error:"Order changed or locked. Review the current order before saving."};
   revalidatePath("/");
-  redirect(withPurchasingReturn(`/?module=vendor-purchase-order&purchase_order=${purchaseOrderId}&po_tab=order_products`, purchasingOrigin));
+  redirect(withPurchasingReturn("/?module=vendor-purchase-order&purchase_order="+id,origin));
 }
 
-async function updateVendorPurchaseOrderScheduleAction(purchasingOrigin: string | undefined, formData: FormData) {
-  "use server";
-  const purchaseOrderId = textValue(formData, "purchase_order_id");
-  const fail = (message: string) => redirect(withPurchasingReturn(`/?module=vendor-purchase-order&purchase_order=${purchaseOrderId}&po_tab=profile&error=${encodeURIComponent(message)}`, purchasingOrigin));
-  if (!purchaseOrderId || !textValue(formData, "po_date")) fail("A PO date is required.");
-  const freightAmount = Number(textValue(formData, "freight_amount") || 0);
-  if (!Number.isFinite(freightAmount) || freightAmount < 0) fail("Expected freight cost must be zero or greater.");
-  const { data: order, error: orderError } = await createSupabaseUntypedAdminClient().from("vendor_purchase_order").select("id").eq("id", purchaseOrderId).maybeSingle();
-  if (orderError || !order) fail(orderError?.message ?? "Purchase order was not found.");
-  const { error } = await createSupabaseUntypedAdminClient().from("vendor_purchase_order").update({
-    po_date: textValue(formData, "po_date"),
-    expected_ready_date: textValue(formData, "expected_ready_date") || null,
-    expected_ship_date: textValue(formData, "expected_ship_date") || null,
-    expected_arrival_date: textValue(formData, "expected_arrival_date") || null,
-    expected_available_date: textValue(formData, "expected_available_date") || null,
-    freight_amount: freightAmount,
-  }).eq("id", purchaseOrderId);
-  if (error) fail(error.message);
+async function OperationalOrders({create,query}:{create:boolean;query?:string}){
+  const db=createSupabaseUntypedAdminClient();
+  const rows=await allPoRows(offset=>db.from("vendor_purchase_order").select("id,vendor_po_number,vendor_name_snapshot,status,expected_ready_date").order("po_date",{ascending:false}).order("id").range(offset,offset+499));
+  const matches=rows.filter(row=>[row.vendor_po_number,row.vendor_name_snapshot].join(" ").toLowerCase().includes(query?.trim().toLowerCase()??""));
+  return <section className="dashboard-panel"><div className="section-title"><h2>Purchase Orders</h2>
+    {create&&<a className="primary-action" href="/?module=create-vendor-purchase-order">Create Purchase Order</a>}</div>
+    <form className="form-actions"><input type="hidden" name="module" value="purchasing"/><input name="purchasing_po_q" defaultValue={query} aria-label="PO number or vendor" placeholder="PO number or vendor"/><button className="secondary-action">Search</button></form>
+    <div className="table-wrap"><table><thead><tr><th>PO Number</th><th>Vendor</th><th>Status</th><th>Expected Ready</th></tr></thead><tbody>
+    {matches.map(row=><tr key={row.id}><td><a className="text-action" href={withPurchasingReturn("/?module=vendor-purchase-order&purchase_order="+row.id,"module=purchasing&purchasing_tab=purchase-orders&purchasing_po_q="+encodeURIComponent(query??""))}>{row.vendor_po_number}</a></td>
+    <td>{row.vendor_name_snapshot}</td><td>{row.status.replaceAll("_"," ")}</td><td>{row.expected_ready_date??"—"}</td></tr>)}</tbody></table></div></section>;
+}
+
+async function applyPoChange(id: string, version: string, action: PoChange, form: FormData) {
+  if(action!=="production" && !(await readPoActivity(id,version))?.editable) return "Return or revise this order before editing products. Verify the purchasing database update.";
+  // Bind a server-rendered revision. No fallback to separate line/header requests.
+  const fields = ["line_id", "vendor_product_id", "quantity_ordered", "notes", ...(form.has("internal_line_notes")?["internal_line_notes"]:[]), "po_date", "expected_ready_date",
+    "expected_ship_date", "expected_arrival_date", "expected_available_date", "freight_amount", "review_notes",
+    "production_status", "cancellation_reason"];
+  const { error } = await createSupabaseUntypedAdminClient().rpc("apply_po_change", {
+    p_actor:await getInternalErpUser(createSupabaseAdminClient()),
+    p_id: id, p_version: version, p_action: action,
+    p_data: Object.fromEntries(fields.map(key => [key, textValue(form, key) || null])),
+  });
+  if(error&&action==="production"&&!await staffMayUse(await loadStaffIdentity(),"purchasing.vendor_po.cost"))return "Unable to update this line. Check eligibility.";
+  if (error) return ["PGRST202", "42883"].includes(error.code)
+    ? "PO financial synchronization is unavailable. Ask your administrator to verify the database release before saving."
+    : error.message;
   revalidatePath("/");
+  return null;
+}
+
+async function readPoActivity(id:string,version:string):Promise<PoActivity|null> {
+  const actor=await getInternalErpUser(createSupabaseAdminClient());
+  if(!actor) return null;
+  const {data,error}=await createSupabaseUntypedAdminClient().rpc("po_activity",{p_actor:actor,p_id:id,p_version:version});
+  return error ? null : data;
+}
+
+async function applyDecision(id:string,version:string,action:string,fields:Record<string,string>,token:string) {
+  const codes={approve:"review",return:"review",confirm:"confirm",submit:"submit",revise:"revise",email:"email",download:"download",schedule:"vendor_instructions" in fields?"edit_draft":"schedule"} as const;
+  if(!Object.hasOwn(codes,action))return "Invalid decision.";
+  await requireErpPermission(`purchasing.vendor_po.${codes[action as keyof typeof codes]}`);
+  const actor=action==="approve" || action==="return"
+    ? await getInternalApprovalUser(createSupabaseAdminClient(),"purchasing.vendor_po.review")
+    : action==="email" ? await getInternalPermissionUser(createSupabaseAdminClient(),"purchasing.vendor_po.email",["edit","approve_post","admin"])
+    : await getInternalErpUser(createSupabaseAdminClient());
+  if(!actor) return "You do not have permission for this purchase order action.";
+  const {error}=await createSupabaseUntypedAdminClient().rpc("decide_po",{
+    p_actor:actor,p_id:id,p_version:version,p_action:action,p_request:token,p_data:fields
+  });
+  if(error && action==="schedule" && !await staffMayUse(await loadStaffIdentity(),"purchasing.vendor_po.cost"))return "Check schedule dates and order eligibility.";
+  if(error) return error.code==="P0001"?error.message:"Could not verify the purchasing workflow. Check dates and database setup before retrying.";
+  return null;
+}
+
+async function verifyVendorDocument(id:string,version:string,revision:number,email:boolean) {
+  "use server";
+  return !await applyDecision(id,version,email?"email":"download",{revision:String(revision)},crypto.randomUUID());
+}
+
+async function decidePurchaseOrder(id:string,version:string,origin:string|undefined,commitment:string,form:FormData) {
+  "use server";
+  const action=textValue(form,"decision");
+  if(!["submit","approve","return","revise","confirm"].includes(action)) return {error:"Choose a purchase order action."};
+  const fields:Record<string,string>={notes:textValue(form,"notes")};
+  if(action==="submit" || action==="approve") fields.commitment=commitment;
+  if(action==="confirm") for(const key of ["confirmation_date","vendor_reference","expected_ready_date","expected_ship_date","expected_available_date"]) fields[key]=textValue(form,key);
+  const error=await applyDecision(id,version,action,fields,textValue(form,"request_id"));
+  if(error) return {error};
+  revalidatePath("/");
+  if(action==="confirm")return {destination:withPurchasingReturn("/?module=vendor-purchase-order&purchase_order="+id,origin)};
+  const page=action==="return" || action==="revise"?"vendor-purchase-order":"vendor-purchase-order-review";
+  return {destination:withPurchasingReturn(`/?module=${page}&purchase_order=${id}${page==="vendor-purchase-order"?"&po_tab=order_products":""}`,origin)};
+}
+
+async function addPoProducts(id:string,version:string,token:string,items:Selection[]):ReturnType<SaveProducts> {
+  "use server";
+  await requireErpPermission("purchasing.vendor_po.edit_draft");
+  if(!id || !version || !Array.isArray(items) || !items.length) return {error:"Review the PO and select products."};
+  if(!(await readPoActivity(id,version))?.editable) return {error:"Return or revise the PO before adding products. Verify the purchasing database update."};
+  const {data,error}=await createSupabaseUntypedAdminClient().rpc("add_po_products",{
+    p_actor:await getInternalErpUser(createSupabaseAdminClient()),
+    p_id:id,p_version:version,p_request:token,p_items:items,
+  });
+  if(error && ["PGRST202","42883","42P01"].includes(error.code)) return {error:"Multiple product entry requires the purchasing database update. No products saved."};
+  revalidatePath("/");
+  if(error) return {error:error.code==="P0001" ? error.message : "Could not add products. Check quantities, prices and dates and try again."};
+  return {receipt:data};
+}
+
+async function updateVendorPurchaseOrderScheduleAction(draft: boolean, purchasingOrigin: string | undefined, version: string, formData: FormData) {
+  "use server";
+  await requireErpPermission(draft?"purchasing.vendor_po.edit_draft":"purchasing.vendor_po.schedule");
+  const purchaseOrderId = textValue(formData, "purchase_order_id");
+  const fail = (message: string) => draft ? {error:message} : redirect(withPurchasingReturn(`/?module=vendor-purchase-order&purchase_order=${purchaseOrderId}&po_tab=profile&error=${encodeURIComponent(message)}`, purchasingOrigin));
+  if (draft) {
+    const error = Object.values(scheduleErrors(submittedDates(formData)))[0];
+    if (error) return fail(error);
+  }
+  if (!purchaseOrderId || !textValue(formData, "po_date")) return fail("A PO date is required.");
+  const freightAmount = Number(textValue(formData, "freight_amount") || 0);
+  if (!Number.isFinite(freightAmount) || freightAmount < 0) return fail("Expected freight cost must be zero or greater.");
+  const problem = await applyDecision(purchaseOrderId,version,"schedule",
+    Object.fromEntries(["expected_ready_date","expected_ship_date","expected_arrival_date","expected_available_date",...(draft?["po_date","freight_amount","vendor_instructions",...(formData.has("notes")?["notes"]:[])]:[])]
+      .map(key=>[key,textValue(formData,key)])),crypto.randomUUID());
+  if (problem) return fail(problem);
   redirect(withPurchasingReturn(`/?module=vendor-purchase-order&purchase_order=${purchaseOrderId}&po_tab=profile`, purchasingOrigin));
 }
 
-async function updateVendorPurchaseOrderLineAction(purchasingOrigin: string | undefined, formData: FormData) {
+async function updateVendorPurchaseOrderLineAction(purchasingOrigin: string | undefined, version: string, formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.vendor_po.edit_draft");
   const purchaseOrderId = textValue(formData, "purchase_order_id");
   const lineId = textValue(formData, "line_id");
   const quantityOrdered = Number(textValue(formData, "quantity_ordered"));
-  const fail = (message: string) => redirect(withPurchasingReturn(`/?module=vendor-purchase-order&purchase_order=${purchaseOrderId}&po_tab=order_products&error=${encodeURIComponent(message)}`, purchasingOrigin));
-  if (!purchaseOrderId || !lineId || !Number.isFinite(quantityOrdered) || quantityOrdered <= 0) fail("Enter a quantity greater than zero.");
-  const supabase = createSupabaseUntypedAdminClient();
-  const { data: order, error: orderError } = await supabase.from("vendor_purchase_order").select("id").eq("id", purchaseOrderId).in("status", PRE_VENDOR_CONFIRMATION_EDITABLE_PO_STATUSES).maybeSingle();
-  if (orderError || !order) fail(orderError?.message ?? "Purchase orders can be edited until vendor confirmation is saved.");
-  const { error } = await supabase.from("vendor_purchase_order_line").update({ quantity_ordered: quantityOrdered, expected_ready_date: textValue(formData, "expected_ready_date") || null, notes: textValue(formData, "notes") || null }).eq("id", lineId).eq("vendor_purchase_order_id", purchaseOrderId);
-  if (error) fail(error.message);
-  revalidatePath("/");
+  if (!purchaseOrderId || !lineId || !Number.isFinite(quantityOrdered) || quantityOrdered <= 0) return {error:"Enter a quantity greater than zero."};
+  const problem = await applyPoChange(purchaseOrderId, version, "edit", formData);
+  if (problem) return {error:problem};
   redirect(withPurchasingReturn(`/?module=vendor-purchase-order&purchase_order=${purchaseOrderId}&po_tab=order_products`, purchasingOrigin));
 }
 
-async function deleteVendorPurchaseOrderLineAction(purchasingOrigin: string | undefined, formData: FormData) {
+async function deleteVendorPurchaseOrderLineAction(purchasingOrigin: string | undefined, version: string, formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.vendor_po.edit_draft");
   const purchaseOrderId = textValue(formData, "purchase_order_id");
   const lineId = textValue(formData, "line_id");
   const fail = (message: string) => redirect(withPurchasingReturn(`/?module=vendor-purchase-order&purchase_order=${purchaseOrderId}&po_tab=order_products&error=${encodeURIComponent(message)}`, purchasingOrigin));
   if (!purchaseOrderId || !lineId) fail("The purchase order product was not found.");
-  const supabase = createSupabaseUntypedAdminClient();
-  const { data: order, error: orderError } = await supabase.from("vendor_purchase_order").select("id").eq("id", purchaseOrderId).in("status", PRE_VENDOR_CONFIRMATION_EDITABLE_PO_STATUSES).maybeSingle();
-  if (orderError || !order) fail(orderError?.message ?? "Purchase orders can be edited until vendor confirmation is saved.");
-  const { error } = await supabase.from("vendor_purchase_order_line").delete().eq("id", lineId).eq("vendor_purchase_order_id", purchaseOrderId);
-  if (error) fail(error.message);
-  revalidatePath("/");
+  const problem = await applyPoChange(purchaseOrderId, version, "delete", formData);
+  if (problem) return fail(problem);
   redirect(withPurchasingReturn(`/?module=vendor-purchase-order&purchase_order=${purchaseOrderId}&po_tab=order_products`, purchasingOrigin));
 }
 
-async function submitVendorPurchaseOrderForReviewAction(purchasingOrigin: string | undefined, formData: FormData) {
+async function updateVendorPurchaseOrderLineProductionAction(purchasingOrigin: string | undefined, version: string, formData: FormData) {
   "use server";
-  const purchaseOrderId = textValue(formData, "purchase_order_id");
-  const fail = (message: string) => ({ error: message });
-  if (!purchaseOrderId) return fail("The purchase order could not be identified.");
-  const supabase = createSupabaseUntypedAdminClient();
-  const { count, error: lineError } = await supabase.from("vendor_purchase_order_line").select("id", { count: "exact", head: true }).eq("vendor_purchase_order_id", purchaseOrderId);
-  if (lineError || !count) return fail(lineError?.message ?? "Add at least one product before sending this PO for review.");
-  const { error } = await supabase.from("vendor_purchase_order").update({ status: "ready_for_review" }).eq("id", purchaseOrderId).eq("status", "draft");
-  if (error) return fail(error.message);
-  return { destination: withPurchasingReturn(`/?module=vendor-purchase-order-review&purchase_order=${purchaseOrderId}`, purchasingOrigin) };
-}
-
-async function reviewVendorPurchaseOrderAction(purchasingOrigin: string | undefined, formData: FormData) {
-  "use server";
-  const purchaseOrderId = textValue(formData, "purchase_order_id");
-  const decision = textValue(formData, "decision");
-  const fail = (message: string) => ({ error: message });
-  if (!purchaseOrderId || !["approve", "reject"].includes(decision)) return fail("Choose approve or reject.");
-  const reviewNotes = textValue(formData, "review_notes") || null;
-  if (decision === "reject" && !reviewNotes) return fail("Add review notes when rejecting a purchase order.");
-  const supabase = createSupabaseUntypedAdminClient();
-  const nextLineStatus = decision === "approve" ? "pending_vendor_confirmation" : "pending_approval";
-  const statusChangedAt = new Date().toISOString();
-  const { data: reviewableOrder, error: reviewableOrderError } = await supabase.from("vendor_purchase_order").select("id").eq("id", purchaseOrderId).eq("status", "ready_for_review").maybeSingle();
-  if (reviewableOrderError || !reviewableOrder) return fail(reviewableOrderError?.message ?? "This purchase order is no longer awaiting review.");
-  const { data: lines, error: linesError } = await supabase.from("vendor_purchase_order_line").select("id").eq("vendor_purchase_order_id", purchaseOrderId);
-  if (linesError) return fail(linesError.message);
-  const { error: lineStatusError } = await supabase.from("vendor_purchase_order_line").update({ production_status: nextLineStatus, production_status_changed_at: statusChangedAt }).eq("vendor_purchase_order_id", purchaseOrderId);
-  if (lineStatusError) return fail(lineStatusError.message);
-  if (lines?.length) {
-    const { error: eventError } = await supabase.from("vendor_purchase_order_line_production_event").insert(lines.map((line) => ({ vendor_purchase_order_line_id: line.id, production_status: nextLineStatus, changed_at: statusChangedAt })));
-    if (eventError) return fail(eventError.message);
-  }
-  const { error } = await supabase.from("vendor_purchase_order").update({ status: decision === "approve" ? "for_vendor_confirmation" : "draft", review_notes: reviewNotes, reviewed_at: statusChangedAt }).eq("id", purchaseOrderId).eq("status", "ready_for_review");
-  if (error) return fail(error.message);
-  return { destination: withPurchasingReturn(`/?module=vendor-purchase-order-review&purchase_order=${purchaseOrderId}`, purchasingOrigin) };
-}
-
-async function confirmVendorPurchaseOrderAction(purchasingOrigin: string | undefined, formData: FormData) {
-  "use server";
-  const purchaseOrderId = textValue(formData, "purchase_order_id");
-  const fail = (message: string) => ({ error: message });
-  const expectedReadyDate = textValue(formData, "expected_ready_date");
-  const expectedShipDate = textValue(formData, "expected_ship_date");
-  const expectedAvailableDate = textValue(formData, "expected_available_date");
-  if (!purchaseOrderId || !expectedReadyDate || !expectedShipDate || !expectedAvailableDate) return fail("Enter the confirmed ready, ship, and available dates.");
-  const supabase = createSupabaseUntypedAdminClient();
-  const { data: order, error: orderError } = await supabase.from("vendor_purchase_order").select("vendor_po_number").eq("id", purchaseOrderId).eq("status", "for_vendor_confirmation").maybeSingle();
-  if (orderError || !order) return fail(orderError?.message ?? "This PO is no longer awaiting vendor confirmation.");
-  const { data: lines, error: linesError } = await supabase.from("vendor_purchase_order_line").select("id, product_id, quantity_ordered").eq("vendor_purchase_order_id", purchaseOrderId);
-  if (linesError || !lines?.length) return fail(linesError?.message ?? "This purchase order has no products to confirm.");
-  const lineIds = lines!.map((line) => line.id);
-  const { data: existingIncoming, error: existingIncomingError } = await supabase.from("incoming_inventory").select("id, vendor_purchase_order_line_id").in("vendor_purchase_order_line_id", lineIds).in("status", ["expected", "in_transit"]);
-  if (existingIncomingError) return fail(existingIncomingError.message);
-  const existingLineIds = new Set((existingIncoming ?? []).flatMap((row) => row.vendor_purchase_order_line_id ? [row.vendor_purchase_order_line_id] : []));
-  const { error: incomingUpdateError } = await supabase.from("incoming_inventory").update({ expected_date: expectedAvailableDate }).in("vendor_purchase_order_line_id", lineIds).in("status", ["expected", "in_transit"]);
-  if (incomingUpdateError) return fail(incomingUpdateError.message);
-  const incomingRows = lines!.filter((line) => !existingLineIds.has(line.id)).map((line) => ({ product_id: line.product_id, vendor_purchase_order_line_id: line.id, expected_quantity: line.quantity_ordered, expected_date: expectedAvailableDate, status: "expected", source_reference: `Vendor PO ${order!.vendor_po_number}` }));
-  if (incomingRows.length) {
-    const { error: incomingInsertError } = await supabase.from("incoming_inventory").insert(incomingRows);
-    if (incomingInsertError) return fail(incomingInsertError.message);
-  }
-  const productionStartedAt = new Date().toISOString();
-  const { error: productionLineError } = await supabase.from("vendor_purchase_order_line").update({ production_status: "in_production", production_status_changed_at: productionStartedAt }).eq("vendor_purchase_order_id", purchaseOrderId);
-  if (productionLineError) return fail(productionLineError.message);
-  const { error: productionEventError } = await supabase.from("vendor_purchase_order_line_production_event").insert(lines!.map((line) => ({ vendor_purchase_order_line_id: line.id, production_status: "in_production", changed_at: productionStartedAt })));
-  if (productionEventError) return fail(productionEventError.message);
-  const { error } = await supabase.from("vendor_purchase_order").update({ expected_ready_date: expectedReadyDate, expected_ship_date: expectedShipDate, expected_available_date: expectedAvailableDate, status: "in_production", vendor_confirmed_at: productionStartedAt }).eq("id", purchaseOrderId).eq("status", "for_vendor_confirmation");
-  if (error) return fail(error.message);
-  return { destination: withPurchasingReturn(`/?module=vendor-purchase-order-review&purchase_order=${purchaseOrderId}`, purchasingOrigin) };
-}
-
-async function updateVendorPurchaseOrderLineProductionAction(purchasingOrigin: string | undefined, formData: FormData) {
-  "use server";
+  await requireErpPermission("purchasing.vendor_po.production");
   const purchaseOrderId = textValue(formData, "purchase_order_id");
   const lineId = textValue(formData, "line_id");
   const productionStatus = textValue(formData, "production_status");
@@ -17675,31 +17943,48 @@ async function updateVendorPurchaseOrderLineProductionAction(purchasingOrigin: s
   const fail = (message: string) => ({ error: message });
   const allowedStatuses = ["in_production", "complete", "qa_pass", "qa_failed", "exit_factory", "cancelled"];
   if (!purchaseOrderId || !lineId || !allowedStatuses.includes(productionStatus)) return fail("Choose a valid production status.");
+  if(productionStatus==="cancelled")await requireErpPermission("purchasing.vendor_po.cancel");
   if (productionStatus === "cancelled" && !cancellationReason) return fail("Enter a reason for cancelling this product line.");
 
   const supabase = createSupabaseUntypedAdminClient();
   const { data: order, error: orderError } = await supabase.from("vendor_purchase_order").select("id").eq("id", purchaseOrderId).eq("status", "in_production").maybeSingle();
   if (orderError || !order) return fail(orderError?.message ?? "Only purchase orders in production can receive production updates.");
-  const changedAt = new Date().toISOString();
-  const { error: updateError } = await supabase.from("vendor_purchase_order_line").update({ production_status: productionStatus, production_status_changed_at: changedAt, cancellation_reason: productionStatus === "cancelled" ? cancellationReason : null }).eq("id", lineId).eq("vendor_purchase_order_id", purchaseOrderId);
-  if (updateError) return fail(updateError.message);
-  revalidatePath("/");
-  const { error: historyError } = await supabase.from("vendor_purchase_order_line_production_event").insert({ vendor_purchase_order_line_id: lineId, production_status: productionStatus, changed_at: changedAt, notes: productionStatus === "cancelled" ? cancellationReason : null });
-  if (historyError) return fail(historyError.message);
+
+  if (productionStatus === "cancelled") {
+    const [line, packing] = await Promise.all([
+      supabase.from("vendor_purchase_order_line").select("quantity_exited_factory, quantity_received, line_status, production_status")
+        .eq("id", lineId).eq("vendor_purchase_order_id", purchaseOrderId).maybeSingle(),
+      supabase.from("import_container_line").select("id, container:import_container!inner(container_status)")
+        .eq("vendor_purchase_order_line_id", lineId).eq("is_active", true).neq("container.container_status", "cancelled").limit(1),
+    ]);
+    if (!line.data || line.error || packing.error) return fail("Unable to verify fulfillment. Refresh before cancelling.");
+    if (Number(line.data.quantity_exited_factory) > 0 || Number(line.data.quantity_received) > 0
+      || ["received", "partially_received"].includes(line.data.line_status) || line.data.production_status === "exit_factory") {
+      return fail("Dispatched or received merchandise cannot be cancelled here.");
+    }
+    if (packing.data?.length) return fail("Remove staged merchandise from active containers before cancelling.");
+  }
+  const problem = await applyPoChange(purchaseOrderId, version, "production", formData);
+  if (problem) return fail(problem);
   return { destination: withPurchasingReturn(`/?module=vendor-purchase-order-production&purchase_order=${purchaseOrderId}`, purchasingOrigin) };
 }
 
 async function createVendorAction(purchasingOrigin: string | undefined, formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.orders");
+  const defaults = submittedDefaults(formData);
+  if (!defaults) return { error: "Enter non-negative whole days or leave the default blank." };
+  // Keep inserts compatible with the earlier vendor schema when new fields are unused.
+  if (defaults.shipping_preparation_days == null) delete defaults.shipping_preparation_days;
+  if (defaults.estimated_transit_days == null) delete defaults.estimated_transit_days;
   const optionalText = (key: string) => textValue(formData, key) || null;
   const name = textValue(formData, "name");
-  const fail = (message: string) => redirect(withPurchasingReturn(`/?module=add-vendor&error=${encodeURIComponent(message)}`, purchasingOrigin));
-  if (!name) fail("Vendor name is required.");
+  if (!name) return { error: "Vendor name is required." };
   const paymentTerms = optionalText("payment_terms");
-  if (vendorPaymentTermsCurrency(paymentTerms)) fail("Enter payment terms such as Net 30 or Due on Receipt. Choose currency separately.");
+  if (vendorPaymentTermsCurrency(paymentTerms)) return { error: "Enter payment terms such as Net 30 or Due on Receipt. Choose currency separately." };
   const supabase = createSupabaseUntypedAdminClient();
-  const { error } = await supabase.from("vendor").insert({ name, legal_name: optionalText("legal_name"), country: textValue(formData, "country"), country_code: textValue(formData, "country_code").toUpperCase(), currency: textValue(formData, "currency").toUpperCase(), payment_terms: paymentTerms, contact_name: optionalText("contact_name"), email: optionalText("email"), phone: optionalText("phone"), address_line_1: optionalText("address_line_1"), address_line_2: optionalText("address_line_2"), city: optionalText("city"), state_province: optionalText("state_province"), postal_code: optionalText("postal_code"), notes: optionalText("notes"), status: "active" });
-  if (error) fail(error.message);
+  const { error } = await supabase.from("vendor").insert({ ...defaults, name, legal_name: optionalText("legal_name"), country: textValue(formData, "country"), country_code: textValue(formData, "country_code").toUpperCase(), currency: textValue(formData, "currency").toUpperCase(), payment_terms: paymentTerms, contact_name: optionalText("contact_name"), email: optionalText("email"), phone: optionalText("phone"), address_line_1: optionalText("address_line_1"), address_line_2: optionalText("address_line_2"), city: optionalText("city"), state_province: optionalText("state_province"), postal_code: optionalText("postal_code"), notes: optionalText("notes"), status: "active" });
+  if (error) return { error: error.code === "PGRST204" ? purchasingSchemaMessage : error.message };
   revalidatePath("/");
   redirect(purchasingBackHref(purchasingOrigin, "vendors") + "&notice=vendor_created");
 }
@@ -17711,7 +17996,7 @@ async function getVendorDashboard(vendorId: string): Promise<VendorDashboardData
   if (!vendor) return null;
   const [vendorProductsResult, ordersResult, vendorInvoicesResult] = await Promise.all([
     supabase.from("vendor_product").select("*").eq("vendor_id", vendorId).order("created_at", { ascending: false }),
-    supabase.from("vendor_purchase_order").select("id, vendor_po_number, po_date, expected_ready_date, total_amount, currency, status").eq("vendor_id", vendorId).order("po_date", { ascending: false }),
+    supabase.from("vendor_purchase_order").select("id, vendor_po_number, po_date, expected_ready_date, subtotal_amount, freight_amount, total_amount, currency, status").eq("vendor_id", vendorId).order("po_date", { ascending: false }),
     supabase.from("container_vendor_invoice").select("id, import_container_id, erp_invoice_number, vendor_invoice_number, invoice_date, due_date, invoice_status, created_at").eq("vendor_id", vendorId).order("invoice_date", { ascending: false }),
   ]);
   if (vendorProductsResult.error) throw new Error(vendorProductsResult.error.message);
@@ -17728,7 +18013,7 @@ async function getVendorDashboard(vendorId: string): Promise<VendorDashboardData
     productIds.length ? supabase.from("product_image").select("product_id, file_id, is_default_thumbnail, sort_order").in("product_id", productIds).eq("is_active", true).order("is_default_thumbnail", { ascending: false }).order("sort_order") : Promise.resolve({ data: [], error: null }),
     productIds.length ? supabase.from("product_finish").select("product_id, finish(finish_name)").in("product_id", productIds).eq("is_active", true).order("sort_order") : Promise.resolve({ data: [], error: null }),
     productIds.length ? supabase.from("product_spec_attribute").select("product_id, attribute_name, attribute_value, unit").in("product_id", productIds).eq("is_active", true).order("sort_order") : Promise.resolve({ data: [], error: null }),
-    orderIds.length ? supabase.from("vendor_purchase_order_line").select("id, vendor_purchase_order_id, product_id, vendor_product_id, product_sku_snapshot, quantity_ordered, quantity_exited_factory, unit_cost, production_status").in("vendor_purchase_order_id", orderIds) : Promise.resolve({ data: [], error: null }),
+    orderIds.length ? supabase.from("vendor_purchase_order_line").select("id, vendor_purchase_order_id, product_id, vendor_product_id, product_sku_snapshot, quantity_ordered, quantity_exited_factory, quantity_received, line_status, line_total, unit_cost, production_status").in("vendor_purchase_order_id", orderIds) : Promise.resolve({ data: [], error: null }),
     orderIds.length ? supabase.from("vendor_po_invoice").select("vendor_purchase_order_id, invoice_amount, amount_paid, paid_date, payment_method").in("vendor_purchase_order_id", orderIds) : Promise.resolve({ data: [], error: null }),
     vendorProductIds.length ? supabase.from("vendor_product_packing_box").select("id, vendor_product_id, catalog_product_packing_box_id, box_sequence, box_label, box_width_inches, box_depth_inches, box_height_inches, net_weight_lbs, gross_weight_lbs").in("vendor_product_id", vendorProductIds).eq("is_active", true).order("box_sequence") : Promise.resolve({ data: [], error: null }),
   ]);
@@ -17789,7 +18074,7 @@ async function getVendorDashboard(vendorId: string): Promise<VendorDashboardData
       prototype_sample_discount_percent: vendor.prototype_sample_discount_percent === null || vendor.prototype_sample_discount_percent === undefined ? null : Number(vendor.prototype_sample_discount_percent),
     },
     products: vendorProducts.map((row) => { const product = productById.get(row.product_id); const box = firstBoxByProduct.get(row.product_id); const imageFileId = firstImageByProduct.get(row.product_id); const vendorBoxes = (vendorPackingBoxesByProductId.get(row.id) ?? []).map((vendorBox) => ({ id: vendorBox.id, catalog_product_packing_box_id: vendorBox.catalog_product_packing_box_id, sequence: vendorBox.box_sequence, label: vendorBox.box_label, width: vendorBox.box_width_inches === null ? null : Number(vendorBox.box_width_inches), depth: vendorBox.box_depth_inches === null ? null : Number(vendorBox.box_depth_inches), height: vendorBox.box_height_inches === null ? null : Number(vendorBox.box_height_inches), net_weight: vendorBox.net_weight_lbs === null ? null : Number(vendorBox.net_weight_lbs), gross_weight: vendorBox.gross_weight_lbs === null ? null : Number(vendorBox.gross_weight_lbs) })); return { id: row.id, product_id: row.product_id, sku: product?.sku ?? "Unknown", name: product?.name ?? "Product unavailable", image_url: imageFileId ? imageUrlByFileId.get(imageFileId) ?? null : null, category: product?.product_category_id ? categoryById.get(product.product_category_id) ?? null : null, finishes: finishesByProductId.get(row.product_id) ?? [], dimensions: dimensionsByProductId.get(row.product_id) ?? [], vendor_item_number: row.vendor_item_number, vendor_item_name: row.vendor_item_name ?? null, unit_cost: row.unit_cost === null ? null : Number(row.unit_cost), currency: row.currency, minimum_order_quantity: row.minimum_order_quantity === null ? null : Number(row.minimum_order_quantity), lead_time_days: row.lead_time_days === null ? null : Number(row.lead_time_days), is_active: row.is_active, product_type: null, hs_code: hsCodeByProductId.get(row.product_id) ?? null, packing_boxes: vendorBoxes, box_width_inches: row.box_width_inches ?? box?.box_width ?? null, box_depth_inches: row.box_depth_inches ?? box?.box_length ?? null, box_height_inches: row.box_height_inches ?? box?.box_height ?? null, net_weight_lbs: row.net_weight_lbs ?? box?.net_weight ?? null, gross_weight_lbs: row.gross_weight_lbs ?? box?.gross_weight ?? null }; }),
-    purchaseOrders: (ordersResult.data ?? []).map((order) => ({ ...order, total_amount: order.total_amount === null ? null : Number(order.total_amount), loading: poLoadingSummary((linesResult.data ?? []).filter((line) => line.vendor_purchase_order_id === order.id)) })),
+    purchaseOrders: (ordersResult.data ?? []).map((order) => ({ ...order, total_amount: order.total_amount === null ? null : Number(order.total_amount), financialMismatch: !poAmountsMatch(order, (linesResult.data ?? []).filter((line) => line.vendor_purchase_order_id === order.id)), loading: poLoadingSummary((linesResult.data ?? []).filter((line) => line.vendor_purchase_order_id === order.id)) })),
     containers: (containers ?? []).map((container) => ({ ...container, has_vendor_packing_list: packingListContainerIds.has(container.id), invoice_amount: invoices.reduce((sum, invoice) => sum + Number(invoice.invoice_amount), 0), amount_paid: invoices.reduce((sum, invoice) => sum + Number(invoice.amount_paid), 0), paid_date: invoices.find((invoice) => invoice.paid_date)?.paid_date ?? null, payment_method: invoices.find((invoice) => invoice.payment_method)?.payment_method ?? null })),
     invoices: vendorInvoices.map((invoice) => {
       const container = containerById.get(invoice.import_container_id);
@@ -17806,6 +18091,7 @@ function vendorRedirect(vendorId: string, tab: string, error?: string, origin?: 
 }
 async function updateVendorProfileAction(purchasingOrigin: string | undefined, formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.orders");
   const vendorId = textValue(formData, "vendor_id");
   const section = textValue(formData, "edit_section");
   if (!vendorId) redirect("/?module=purchasing");
@@ -17822,19 +18108,23 @@ async function updateVendorProfileAction(purchasingOrigin: string | undefined, f
       redirect(withPurchasingReturn(`/?module=vendor&vendor=${vendorId}&vendor_tab=profile&vendor_edit=profile&error=${encodeURIComponent("Enter payment terms such as Net 30 or Due on Receipt. Choose currency separately.")}`, purchasingOrigin));
     }
   }
+  const defaults = section === "profile" ? submittedDefaults(formData) : {};
+  if (!defaults) vendorRedirect(vendorId,"profile","Enter non-negative whole days or leave the default blank.",purchasingOrigin);
   const values = section === "payment" ? {
     bank_name: optional("bank_name"), bank_address: optional("bank_address"), bank_city: optional("bank_city"), bank_country: optional("bank_country"), bank_swift_code: optional("bank_swift_code"), bank_ach_routing_code: optional("bank_ach_routing_code"), bank_account_number: optional("bank_account_number"),
   } : {
+    ...defaults,
     name: textValue(formData, "name"), legal_name: optional("legal_name"), country: textValue(formData, "country"), country_code: textValue(formData, "country_code").toUpperCase(), currency: textValue(formData, "currency"), contact_name: optional("contact_name"), email: optional("email"), phone: optional("phone"), address_line_1: optional("address_line_1"), address_line_2: optional("address_line_2"), city: optional("city"), state_province: optional("state_province"), postal_code: optional("postal_code"), notes: optional("notes"),
     ...(!currencyOnlyTerms && formData.has("payment_terms") ? { payment_terms: paymentTerms } : {}),
   };
   const { error } = await supabase.from("vendor").update(values).eq("id", vendorId);
-  if (error) vendorRedirect(vendorId, "profile", error.message, purchasingOrigin);
+  if (error) vendorRedirect(vendorId, "profile", error.code === "PGRST204" ? purchasingSchemaMessage : error.message, purchasingOrigin);
   revalidatePath("/");
   vendorRedirect(vendorId, "profile", undefined, purchasingOrigin);
 }
 async function updateVendorTermsAction(purchasingOrigin: string | undefined, formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.orders");
   const vendorId = textValue(formData, "vendor_id");
   if (!vendorId) redirect("/?module=purchasing");
   const num = (key: string) => { const value = textValue(formData, key); return value ? Number(value) : null; };
@@ -17937,6 +18227,8 @@ function vendorPackingBoxRows(vendorProductId: string, boxes: VendorPackingBoxIn
 
 async function createVendorProductAction(purchasingOrigin: string | undefined, formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.orders");
+  await requireErpPermission("purchasing.vendor_po.cost","view");
   const vendorId = textValue(formData, "vendor_id");
   const fail = (message: string) => redirect(withPurchasingReturn(`/?module=vendor-product-add&vendor=${vendorId}&error=${encodeURIComponent(message)}`, purchasingOrigin));
   if (!vendorId || !textValue(formData, "product_id") || !textValue(formData, "vendor_item_number")) fail("Select a product and enter its vendor code.");
@@ -17979,6 +18271,8 @@ async function createVendorProductAction(purchasingOrigin: string | undefined, f
 
 async function updateVendorProductAction(purchasingOrigin: string | undefined, formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.orders");
+  await requireErpPermission("purchasing.vendor_po.cost","view");
   const vendorId = textValue(formData, "vendor_id");
   const vendorProductId = textValue(formData, "vendor_product_id");
   const fail = (message: string) => redirect(withPurchasingReturn(`/?module=vendor-product-edit&vendor=${vendorId}&vendor_product=${vendorProductId}&error=${encodeURIComponent(message)}`, purchasingOrigin));
@@ -18033,6 +18327,7 @@ async function getPrimaryShowroomPerformanceReport(customerId: string, enrollmen
 
 async function createPrimaryShowroomDisplaySnapshotAction(formData: FormData) {
   "use server";
+  await requireErpPermission("customers.accounts");
 
   const enrollmentId = textValue(formData, "enrollment_id");
   const customerId = textValue(formData, "customer_id");
@@ -18140,6 +18435,7 @@ async function getPrimaryShowroomSnapshotDetail(customerId: string, enrollmentId
 
 async function deletePrimaryShowroomSnapshotAction(formData: FormData) {
   "use server";
+  await requireErpPermission("customers.accounts");
   const customerId = textValue(formData, "customer_id");
   const enrollmentId = textValue(formData, "enrollment_id");
   const snapshotId = textValue(formData, "snapshot_id");
@@ -18158,6 +18454,7 @@ async function deletePrimaryShowroomSnapshotAction(formData: FormData) {
 
 async function addPrimaryShowroomRegistrationAction(formData: FormData) {
   "use server";
+  await requireErpPermission("customers.accounts");
   const customerId = textValue(formData, "customer_id");
   const enrollmentId = textValue(formData, "enrollment_id");
   const addUrl = `/?module=primary-showroom-registration-add&customer=${customerId}&primary_showroom=${enrollmentId}`;
@@ -18227,6 +18524,7 @@ async function getPrimaryShowroomRegistrationDetail(customerId: string, enrollme
 
 async function addPrimaryShowroomRegistrationAttachmentsAction(formData: FormData) {
   "use server";
+  await requireErpPermission("customers.accounts");
   const customerId = textValue(formData, "customer_id");
   const enrollmentId = textValue(formData, "enrollment_id");
   const registrationId = textValue(formData, "registration_id");
@@ -18261,6 +18559,7 @@ async function addPrimaryShowroomRegistrationAttachmentsAction(formData: FormDat
 
 async function deletePrimaryShowroomRegistrationAttachmentAction(formData: FormData) {
   "use server";
+  await requireErpPermission("customers.accounts");
   const customerId = textValue(formData, "customer_id");
   const enrollmentId = textValue(formData, "enrollment_id");
   const registrationId = textValue(formData, "registration_id");
@@ -18328,6 +18627,7 @@ async function syncPrimaryShowroomDisplayCount(enrollmentId: string) {
 
 async function getPrimaryShowroomDisplayOrdersAction(customerId: string, enrollmentId: string, productId: string) {
   "use server";
+  await requireErpPermission("customers.accounts", "view");
   const { data: enrollment, error } = await createSupabaseUntypedAdminClient()
     .from("primary_showroom_enrollment").select("customer_location_id")
     .eq("id", enrollmentId).eq("customer_account_id", customerId).maybeSingle();
@@ -18337,6 +18637,7 @@ async function getPrimaryShowroomDisplayOrdersAction(customerId: string, enrollm
 
 async function addPrimaryShowroomDisplayAction(customerId: string, enrollmentId: string, _previous: AddShowroomDisplayState, formData: FormData): Promise<AddShowroomDisplayState> {
   "use server";
+  await requireErpPermission("customers.accounts");
   const productId = textValue(formData, "product_id");
   const status = textValue(formData, "status");
   if (!productId) return { error: "Select an existing product." };
@@ -18408,6 +18709,7 @@ async function getPrimaryShowroomDisplayForEdit(customerId: string, enrollmentId
 
 async function updatePrimaryShowroomDisplayAction(formData: FormData) {
   "use server";
+  await requireErpPermission("customers.accounts");
   const customerId = textValue(formData, "customer_id");
   const enrollmentId = textValue(formData, "enrollment_id");
   const displayId = textValue(formData, "display_id");
@@ -18551,6 +18853,7 @@ async function getPrimaryShowroomImportOptions(customerId: string, enrollmentId:
 
 async function importPrimaryShowroomDisplaysAction(formData: FormData) {
   "use server";
+  await requireErpPermission("customers.accounts");
   const customerId = textValue(formData, "customer_id");
   const enrollmentId = textValue(formData, "enrollment_id");
   const poNumber = textValue(formData, "customer_po_number");
@@ -18637,6 +18940,7 @@ async function getPrimaryShowroomForEdit(
 
 async function updatePrimaryShowroomAction(formData: FormData) {
   "use server";
+  await requireErpPermission("customers.accounts");
 
   const customerId = textValue(formData, "customer_id");
   const enrollmentId = textValue(formData, "enrollment_id");
@@ -18727,10 +19031,24 @@ async function getContactLocationOptions(customerId: string) {
 
 export async function ErpRouter({
   searchParams,
+  readOnly = false,
+  readOnlyAgencyDirectory = false,
 }: {
   searchParams: SearchParams;
+  readOnly?: boolean;
+  readOnlyAgencyDirectory?: boolean;
 }) {
   const params = await searchParams;
+  if (params.module === "admin" && (!params.admin_tab || params.admin_tab === "users") && params.staff_access_user !== undefined) {
+    const list = new URLSearchParams();
+    for (const key of ["staff_query", "staff_status", "staff_role", "staff_page", "staff_size"] as const) {
+      const value = params[key];
+      if (typeof value === "string" && value) list.set(key, value);
+    }
+    return <Suspense key={JSON.stringify([params.staff_access_user, params.staff_access_tab])} fallback={<p role="status">Loading employee access…</p>}>
+      <StaffAccessPage id={params.staff_access_user} activeTab={params.staff_access_tab} listQuery={list.size ? "&" + list : ""} />
+    </Suspense>;
+  }
   if (params.module === "rga-solution") {
     redirect(withOrderNavigation(rgaWorkflowHref("rga-detail", params.rga, rgaWorkflowContext(params)), {
       error: params.error, notice: params.notice,
@@ -18864,8 +19182,9 @@ export async function ErpRouter({
     (Boolean(params.product) && (activeModule === "edit-part-price" ||
       (params.return_module === "product-parts" &&
         ["edit-product-profile", "edit-product-images", "edit-product-inventory"].includes(activeModule))));
+  const warehouseEditor = ["admin-zone-add", "admin-zone-edit", "admin-aisle-add", "admin-aisle-edit"].includes(activeModule);
   const hasProductEditorBreadcrumb = Boolean(params.product) && (
-    ["edit-product-profile", "edit-product-pricing-finishes", "edit-product-specs", "edit-product-boxes", "add-product-box", "edit-product-channel-data", "edit-product-parts", "edit-product-documents"].includes(activeModule) ||
+    ["edit-product-description", "edit-product-profile", "edit-product-pricing-finishes", "edit-product-specs", "edit-product-boxes", "add-product-box", "edit-product-channel-data", "edit-product-parts", "edit-product-documents"].includes(activeModule) ||
     (activeModule === "edit-product-inventory" && params.return_module !== "product-parts") ||
     (activeModule === "edit-product-vendors" && (params.vendor_action === "add" || params.vendor_action === "summary"))
   );
@@ -18883,6 +19202,16 @@ export async function ErpRouter({
       : { items: [], page: 1, pageSize: 10, totalCount: 0, totalPages: 1 };
   const selectedCustomerId =
     activeModule === "customers" ? params.customer : undefined;
+  const customerIdentity = selectedCustomerId ? await loadStaffIdentity() : undefined;
+  const [canViewCustomerOrders, customerFinance, customerShipping, customerReturns, customerMemos, customerReports] = customerIdentity
+    ? await Promise.all([
+      staffMayUse(customerIdentity, "orders.sales"),
+      staffMayUse(customerIdentity, "finance.invoices"),
+      staffMayUse(customerIdentity, "shipping.fulfillment"),
+      staffMayUse(customerIdentity, "rga.returns"),
+      staffMayUse(customerIdentity, "rga.credit_pdf"),
+      staffMayUse(customerIdentity, "reports.dashboard"),
+    ]) : [false, false, false, false, false, false];
   const customerModule = activeModule === "customers" || activeModule === "obsolete-customers";
   const customerProfileForm = activeModule === "add-customer" || activeModule === "edit-account-profile";
   const customerListOptions = customerModule && !selectedCustomerId;
@@ -18924,7 +19253,7 @@ export async function ErpRouter({
     loadOptions(customerModule || activeModule === "add-customer", "Customer statuses", getCustomerStatusOptions),
     loadOptions(customerListOptions || editCustomerCoverage, "Territories", getTerritoryOptions),
     loadOptions(customerListOptions, "Sales rep agencies", getSalesRepAgencyOptions),
-    loadOptions(editCustomerCoverage, "Sales reps", getSalesRepOptions),
+    loadOptions(activeModule === "edit-sales-rep", "Sales reps", getSalesRepOptions),
     loadOptions(productListOptions || productProfileOptions || activeModule === "data-export", "Product brands", getProductBrandOptions),
     loadOptions(productListOptions || productProfileOptions, "Product styles", getProductStyleOptions),
     loadOptions(productProfileOptions, "Product design styles", getProductDesignStyleOptions),
@@ -18934,7 +19263,9 @@ export async function ErpRouter({
     loadOptions(productProfileOptions, "Materials", getMaterialOptions),
     loadOptions(editInventory, "Warehouses", getWarehouseOptions),
     loadOptions(editInventory, "Warehouse locations", getWarehouseLocationOptions),
-    selectedCustomerId ? getCustomerDashboard(selectedCustomerId,
+    selectedCustomerId ? getCustomerDashboard(selectedCustomerId, {
+      orders: canViewCustomerOrders, finance: customerFinance, shipping: customerShipping, returns: customerReturns,
+    },
       params.tab === "credit-memo" ? { query: creditMemoSearch, page: params.credit_memo_page } : undefined,
       params.overview_section === "freight") : null,
     customerListOptions ? loadCustomerList() : emptyCustomerList,
@@ -19225,7 +19556,15 @@ export async function ErpRouter({
     { key: "credit-memo", label: "Credit Memo" },
     { key: "rga", label: "RGA" },
     { key: "attachments", label: "Attachments" },
-  ];
+  ].filter(({ key }) => {
+    const grant = customerTabPermission(key);
+    if (grant === "orders.sales") return canViewCustomerOrders;
+    if (grant === "finance.invoices") return customerFinance;
+    if (grant === "shipping.fulfillment") return customerShipping;
+    if (grant === "rga.returns") return customerReturns;
+    if (grant === "rga.credit_pdf") return customerMemos;
+    return true;
+  });
   const selectedCustomerTab = params.tab === "performance"
     ? "overview"
     : params.tab === "backorders"
@@ -19439,7 +19778,7 @@ export async function ErpRouter({
   );
   const customerInvoicePageHref = (page: number) =>
     `/?customer=${dashboard?.customer.id ?? ""}&tab=invoices&invoice_page=${page}&invoice_page_size=${customerInvoicePageSize}${customerInvoiceSearch ? `&invoice_q=${encodeURIComponent(customerInvoiceSearch)}` : ""}${customerInvoiceAdvanced ? "&invoice_advanced=1" : ""}${customerInvoiceDateFrom ? `&invoice_date_from=${encodeURIComponent(customerInvoiceDateFrom)}` : ""}${customerInvoiceDateTo ? `&invoice_date_to=${encodeURIComponent(customerInvoiceDateTo)}` : ""}${customerInvoiceStatus ? `&invoice_status=${encodeURIComponent(customerInvoiceStatus)}` : ""}${params.invoice_skus ? `&invoice_skus=${encodeURIComponent(params.invoice_skus)}` : ""}`;
-  const paymentRiskCard = dashboard ? (
+  const paymentRiskCard = dashboard && customerFinance ? (
       <div
         className={`account-order-total account-payment-risk account-payment-risk--${dashboard.paymentRisk.rank.key}`}
       >
@@ -19474,6 +19813,13 @@ export async function ErpRouter({
     "new-order": "Order or Quote Entry",
   };
   const customerFormTitle = customerFormTitles[activeModule];
+  const accountListParams = new URLSearchParams({ module: "customers" });
+  for (const key of ["q", "customer_page", "customer_page_size", "customer_account_type",
+    "customer_status", "customer_agency", "customer_territory", "customer_advanced"] as const) {
+    const value = params[key];
+    if (value) accountListParams.set(key, value);
+  }
+  const accountsHref = "/?" + accountListParams.toString();
   const customerFormAccount = customerFormTitle && activeModule !== "new-order" && params.customer
     ? await getCustomerName(params.customer).catch(() => null)
     : null;
@@ -19542,17 +19888,33 @@ export async function ErpRouter({
     return `/?${search.toString()}`;
   };
 
+  const rights=await purchasingAccess();
   const purchasingVendorPage = ["vendor", "vendor-product", "vendor-product-edit", "vendor-product-add"].includes(activeModule);
   const purchasingPoPage = ["vendor-purchase-order", "vendor-purchase-order-review", "vendor-purchase-order-production", "vendor-purchase-order-document"].includes(activeModule);
   const purchasingContainerPage = activeModule === "container" || activeModule === "container-detail";
   const containerLoadingSheetsPage = activeModule === "container-loading-sheets";
   const vendorPackingListPage = containerLoadingSheetsPage && params.export_type === "vendor_product_list" && Boolean(params.loading_vendor);
   const purchasingOrigin = purchasingReturnState(params.purchasing_return);
-  const [purchasingVendor, purchasingPo, purchasingContainer] = await Promise.all([
+  const [purchasingVendor, rawPo, purchasingContainer] = await Promise.all([
     purchasingVendorPage && params.vendor ? getVendorDashboard(params.vendor) : null,
-    purchasingPoPage && params.purchase_order ? getVendorPurchaseOrderWorkspace(params.purchase_order, params.po_tab === "ex_factory_qa") : null,
+    purchasingPoPage && params.purchase_order ? getVendorPurchaseOrderWorkspace(params.purchase_order, rights.qa && params.po_tab === "ex_factory_qa", rights.prepare && params.po_tab === "order_products") : null,
     (purchasingContainerPage || containerLoadingSheetsPage) && params.container ? getContainerWorkspace(params.container, activeModule === "container" ? params.container_po : undefined) : null,
   ]);
+  const officialDoc=activeModule==="vendor-purchase-order-document";
+  const activity=rawPo ? await readPoActivity(rawPo.order.id,rawPo.order.updated_at) : null;
+  const purchasingPo=rawPo && {
+    ...rawPo,
+    order:visibleOrder(rawPo.order,rights,officialDoc),
+    lines:rawPo.lines.map(line=>visibleLine({...line,notes:line.vendor_note_verified||activity?.verifiedLines?.includes(line.id)?line.notes:null,
+      legacyNote:rights.internal&&!officialDoc?(line.archivedNote??(!line.vendor_note_verified&&!activity?.verifiedLines?.includes(line.id)?line.notes:null)):null},rights,officialDoc)),
+    qaLoadedLines:rights.qa?rawPo.qaLoadedLines:[],qaDecisions:rights.qa?rawPo.qaDecisions:[],qaFirstResultDates:rights.qa?rawPo.qaFirstResultDates:{},
+    qa:{...rawPo.qa,canReadReports:rights.reports,canEditQa:rights.qaWrite&&rawPo.qa.canEditQa},
+  };
+  if(purchasingPo && (rights.prepare||rights.submit||rights.schedule||rights.confirm||rights.review||rights.revise||rights.qaWrite||rights.batches||rights.production||rights.editInternal||rights.download)) readOnly=false;
+  if(activeModule==="create-vendor-purchase-order"&&rights.create) readOnly=false;
+  const canReviewPo=!!purchasingPo && rights.review && purchasingPo.order.status==="ready_for_review" && !!await getInternalApprovalUser(createSupabaseAdminClient(),"purchasing.vendor_po.review");
+  const canEmailPo=rights.email && !!activity?.valid && !!await getInternalPermissionUser(createSupabaseAdminClient(),"purchasing.vendor_po.email",["edit","approve_post","admin"]);
+  const poDecision=decidePurchaseOrder.bind(null,purchasingPo?.order.id??"",purchasingPo?.order.updated_at??"",purchasingOrigin,purchasingPo?.purchasingSettings.vendorProductionCommitment??DEFAULT_VENDOR_PRODUCTION_COMMITMENT);
   const loadingExportIndexPage = containerLoadingSheetsPage && !params.export_type && !params.loading_vendor
     && purchasingContainer?.container?.container_status !== "booked";
   const completePackingListPage = containerLoadingSheetsPage && params.export_type === "packing_list"
@@ -19588,7 +19950,7 @@ export async function ErpRouter({
   const containerOriginVendor = purchasingContainerPage && originVendorId
     ? purchasingContainer?.containerLines.find((line) => line.vendor_id === originVendorId)?.vendor_name
     : undefined;
-  const containerBackLabel = originVendorId ? `Back to ${containerOriginVendor ?? "Vendor"}`
+  const containerBackLabel = purchasingOriginQuery.get("module")==="vendor-purchase-order"?"Back to Purchase Order":originVendorId ? `Back to ${containerOriginVendor ?? "Vendor"}`
     : !purchasingOrigin || ["containers", "incoming-containers"].includes(purchasingOriginQuery.get("purchasing_tab") ?? "")
       ? "Back to Containers" : "Back to Purchasing";
   const purchasingParent = exportContainer ? { label: exportContainer.container_number, href: containerDetailHref(exportContainer.id, params.container_tab, purchasingOrigin) }
@@ -19604,14 +19966,14 @@ export async function ErpRouter({
     : !["Product Master", "Customer Master"].includes(workspaceHeader.eyebrow) ? <span className="eyebrow">{workspaceHeader.eyebrow}</span> : null;
 
   return (
-    <main className="erp-shell">
+    <main className="erp-shell" data-erp-read-only={readOnly ? "" : undefined}>
       <ProductSetupCategoryProvider marketingMaterials={marketingSetup}>
       <section
         className={`erp-workspace${activeModule === "orders" || activeModule === "quotes" ? " erp-workspace--orders" : activeModule === "shipping" ? " erp-workspace--shipping" : activeModule === "sales-rep-agency" ? " erp-workspace--sales-agency" : activeModule === "invoices" ? " erp-workspace--financial-dashboard" : activeModule === "commission-statement" || activeModule === "commission-payment" || activeModule === "commission-statement-confirm" || ["invoice-create", "invoice-confirm", "invoice-created", "invoice-document"].includes(activeModule) ? " erp-workspace--financial-flow" : activeModule === "products" && !selectedProductId ? " erp-workspace--product-dashboard" : activeModule === "admin" ? " erp-workspace--admin" : ""}${moduleDashboardTitle || purchasingDetailPage || customerWorkspace || agencyWorkspace || rgaWorkflowPage || selectedProductId || productEditorWorkspace || orderDetailWorkspace ? " erp-workspace--module-dashboard" : ""}${customerWorkspace ? " erp-workspace--customer" : ""}`}
         data-product-setup={setupProductId ? "" : undefined}
         id="customers"
       >
-        {!purchasingDetailPage && !productDetail && !partDetail && !hasProductEditorBreadcrumb && !hasPartEditorBreadcrumb && !rgaWorkflowPage && !hasPaymentBreadcrumb && !hasCommissionStatementHeader && !hasPrimaryShowroomBreadcrumb && activeModule !== "credit-memo-document" && !moduleDashboardTitle && !customerWorkspace && !agencyWorkspace && !orderDetailWorkspace && !orderReturn && (hideWorkspaceHeader || workspaceHeader.eyebrow !== "ERP Dashboard") ? (
+        {!purchasingDetailPage && !productDetail && !partDetail && !warehouseEditor && !hasProductEditorBreadcrumb && !hasPartEditorBreadcrumb && !rgaWorkflowPage && !hasPaymentBreadcrumb && !hasCommissionStatementHeader && !hasPrimaryShowroomBreadcrumb && activeModule !== "credit-memo-document" && !moduleDashboardTitle && !customerWorkspace && !agencyWorkspace && !orderDetailWorkspace && !orderReturn && (hideWorkspaceHeader || workspaceHeader.eyebrow !== "ERP Dashboard") ? (
           <nav aria-label="ERP navigation" className="print-hidden">
             <Link className="eyebrow workspace-header-link" href="/">ERP Dashboard</Link>
           </nav>
@@ -19633,13 +19995,29 @@ export async function ErpRouter({
             />
           </div>
         ) : null}
-        {purchasingDetailPage ? <PurchasingDetailHeader
+        {activeModule === "create-vendor-purchase-order" ? (
+          <div className="po-entry-crumb print-hidden"><ErpBreadcrumb>
+            <li><Link href="/">ERP Dashboard</Link></li>
+            <li><span aria-hidden="true">›</span><Link href="/?module=purchasing">Purchasing</Link></li>
+            <li><span aria-hidden="true">›</span><Link href={purchasingBackHref(originList?.includes("purchasing_tab=purchase-orders") ? originList : undefined, "purchase-orders")}>Purchase Orders</Link></li>
+            <li><span aria-hidden="true">›</span><span aria-current="page">Create Purchase Order</span></li>
+          </ErpBreadcrumb></div>
+        ) : activeModule === "add-vendor" ? (
+          <div className="print-hidden">
+            <ErpBreadcrumb>
+              <li><Link href="/">ERP Dashboard</Link></li>
+              <li><span aria-hidden="true">›</span><Link href={originList ? `/?${originList}` : "/?module=purchasing"}>Purchasing</Link></li>
+              <li><span aria-hidden="true">›</span><Link href={purchasingBack}>Vendors</Link></li>
+              <li><span aria-hidden="true">›</span><span aria-current="page">Create Vendor</span></li>
+            </ErpBreadcrumb>
+          </div>
+        ) : purchasingDetailPage ? <PurchasingDetailHeader
           title={purchasingTitle}
-          breadcrumbLabel={loadingExportIndexPage ? "Export Loading Data" : purchasingContainerPage ? purchasingContainer?.container?.container_number : undefined}
+          breadcrumbLabel={activeModule==="vendor-purchase-order" ? purchasingPo?.order.vendor_po_number : loadingExportIndexPage ? "Export Loading Data" : purchasingContainerPage ? purchasingContainer?.container?.container_number : undefined}
           purchasingHref={!containerExportPage && !purchasingContainerPage && originList ? `/?${originList}` : undefined}
-          section={containerExportPage || purchasingContainerPage ? { label: "Containers", href: "/?module=purchasing&purchasing_tab=containers" } : undefined}
-          parent={purchasingParent}
-          back={containerExportPage || (purchasingVendorPage && purchasingParent) ? undefined : { href: purchasingBack, label: purchasingContainerPage ? containerBackLabel : originVendorId ? "Back to Vendor" : "Back to Purchasing" }}
+          section={activeModule==="vendor-purchase-order" ? {label:"Purchase Orders",href:purchasingBack} : containerExportPage || purchasingContainerPage ? { label: "Containers", href: "/?module=purchasing&purchasing_tab=containers" } : undefined}
+          parent={activeModule==="vendor-purchase-order"?undefined:purchasingParent}
+          back={activeModule==="vendor-purchase-order" || containerExportPage || (purchasingVendorPage && purchasingParent) ? undefined : { href: purchasingBack, label: purchasingContainerPage ? containerBackLabel : originVendorId ? "Back to Vendor" : "Back to Purchasing" }}
           actions={packingContainer && packingVendor && purchasingParent ? (
             <div className="vendor-packing-actions">
               <Link className="secondary-action secondary-action--light" href={purchasingParent.href}>Back to Container</Link>
@@ -19660,11 +20038,28 @@ export async function ErpRouter({
           <div className="print-hidden">
             <CustomerBreadcrumb
               account={customerFormAccount ?? undefined}
-              accountHref={["edit-freight", "edit-location-freight", "edit-dropship-settings"].includes(activeModule) && customerFormAccount ? customerFreightTermsHref(customerFormAccount.id) : undefined}
+              accountHref={customerFormAccount && activeModule === "add-location"
+                ? `/?customer=${encodeURIComponent(customerFormAccount.id)}&tab=locations`
+                : customerFormAccount && ["add-contact", "edit-contact"].includes(activeModule)
+                ? `/?customer=${encodeURIComponent(customerFormAccount.id)}&tab=overview&overview_section=contacts#contacts`
+                : ["edit-freight", "edit-location-freight", "edit-dropship-settings"].includes(activeModule) && customerFormAccount ? customerFreightTermsHref(customerFormAccount.id) : undefined}
+              accountsHref={activeModule === "add-customer" ? accountsHref : undefined}
               current={customerFormTitle}
             />
           </div>
         )
+        : warehouseEditor ? <header className="workspace-header">
+          <div>
+            <ErpBreadcrumb>
+              <li><Link href="/">ERP Dashboard</Link></li>
+              <li><span aria-hidden="true">›</span><Link href="/?module=admin">Admin Dashboard</Link></li>
+              <li><span aria-hidden="true">›</span><Link href="/?module=admin&admin_tab=warehouse">Warehouse Settings</Link></li>
+              {params.warehouse && <li><span aria-hidden="true">›</span><Link href={`/?module=admin-warehouse&warehouse=${encodeURIComponent(params.warehouse)}`}>Warehouse Information</Link></li>}
+              <li><span aria-hidden="true">›</span><span aria-current="page">{workspaceHeader.title}</span></li>
+            </ErpBreadcrumb>
+            <h1>{workspaceHeader.title}</h1>
+          </div>
+        </header>
         : moduleDashboardTitle ? <header className="workspace-header module-dashboard-header">
           <div>
             {activeModule === "customers" ? <CustomerBreadcrumb /> : <ErpBreadcrumb>
@@ -19684,11 +20079,12 @@ export async function ErpRouter({
 
         {activeModule === "add-customer" ? (
           <AddCustomerForm
+            accountsHref={accountsHref}
             accountTypeOptions={accountTypeOptions}
             businessTypeOptions={businessTypeOptions}
             error={params.error}
             freightLevels={await getActiveFreightLevelOptions()}
-            salesRepOptions={salesRepOptions}
+            loadCoverageAction={loadAccountCoverageAction}
             saveAction={createCustomerAction}
             statusOptions={customerStatusOptions}
             territoryOptions={territoryOptions}
@@ -19909,7 +20305,11 @@ export async function ErpRouter({
             saveAction={updateCustomerDropshipSettingsAction}
           /> : <ModulePlaceholder moduleName="Select a customer to edit dropship settings" />
         ) : activeModule === "sales-rep-agencies" ? (
-          <SalesRepAgenciesDashboard {...(await getSalesCoverageDashboard(params.agency_directory_view, params.agency_page, params.agency_page_size))} removeSalesRepAction={removeSalesRepFromAgencyAction} updateAgencyStatusAction={updateSalesRepAgencyStatusAction} />
+          <SalesRepAgenciesDashboard
+            {...(await getSalesCoverageDashboard(params.agency_directory_view, params.agency_page, params.agency_page_size, !readOnlyAgencyDirectory))}
+            removeSalesRepAction={readOnlyAgencyDirectory ? undefined : removeSalesRepFromAgencyAction}
+            updateAgencyStatusAction={readOnlyAgencyDirectory ? undefined : updateSalesRepAgencyStatusAction}
+          />
         ) : activeModule === "sales-rep-agency-edit" ? (
           <SalesRepAgencyEditor
             agencyId={params.agency}
@@ -20151,6 +20551,7 @@ export async function ErpRouter({
           />
         ) : activeModule === "edit-product-description" ? (
           <EditProductDescriptionForm
+            returnContext={productReturnContext}
             error={params.error}
             loadProduct={getProductDetail}
             marketingMaterials={marketingSetup}
@@ -20398,7 +20799,7 @@ export async function ErpRouter({
             voidCommissionAction={voidCommissionStatementAction}
           />
         ) : activeModule === "purchasing" ? (
-          <PurchasingDashboard
+          !rights.landed || !rights.internal || !rights.containers ? <OperationalOrders create={rights.create} query={params.purchasing_po_q}/> : <PurchasingDashboard
             containerQuery={params.purchasing_container_q}
             dashboard={await getPurchasingDashboard()}
             expenseReport={params.purchasing_tab === "reports" && params.purchasing_report !== "products" ? await getPurchasingExpensesWorkspace(params.purchasing_report_from, params.purchasing_report_to) : null}
@@ -20414,7 +20815,7 @@ export async function ErpRouter({
         ) : activeModule === "warehouse" || activeModule === "inventory" ? (
           <WarehouseDashboard closeExceptionAction={closeReceivingExceptionAction} dashboard={await getWarehouseDashboard()} error={params.error} notice={params.notice} putawayAction={postWarehousePutawayAction} />
         ) : activeModule === "warehouse-receive" ? (
-          <ContainerReceivingPage completeAction={completeContainerReceivingAction} error={params.error} notice={params.notice} postAction={postContainerReceiptAction} workspace={params.container ? await getContainerReceivingWorkspace(params.container) : null} />
+          <ContainerReceivingPage flow={await freight(params.container,true)} completeAction={completeContainerReceivingAction} error={params.error} notice={params.notice} postAction={postContainerReceiptAction} workspace={params.container ? await getContainerReceivingWorkspace(params.container) : null} />
         ) : activeModule === "create-container" ? (
           <ContainerEditor returnHref={purchasingBack} agencies={await getContainerAgencies()} error={params.error} saveAction={createContainerAction.bind(null, purchasingOrigin)} vendors={await getContainerLoadingSiteVendors()} />
         ) : activeModule === "container" ? await (async () => {
@@ -20422,10 +20823,7 @@ export async function ErpRouter({
           if (workspace?.container && workspace.container.container_status !== "draft" && params.container_edit_mode !== "1") redirect(withPurchasingReturn(`/?module=container-detail&container=${workspace.container.id}`, purchasingOrigin));
           const editingSection = ["shipping", "schedule", "broker", "loading_site"].includes(params.container_edit ?? "") ? params.container_edit as "shipping" | "schedule" | "broker" | "loading_site" : undefined;
           if (workspace?.container && editingSection && editingSection !== "schedule") {
-            const options = await getContainerStatusOptions();
-            const currentStatusIndex = options.findIndex((option) => option.code === workspace.container.container_status);
-            const loadedStatusIndex = options.findIndex((option) => option.code === "loaded");
-            const isLocked = currentStatusIndex >= 0 && loadedStatusIndex >= 0 ? currentStatusIndex >= loadedStatusIndex : ["loaded", "on_water", "customs_cleared", "delivered", "cancelled"].includes(workspace.container.container_status);
+            const isLocked = Boolean(workspace.container.loaded_date) || !["draft", "booked"].includes(workspace.container.container_status);
             if (isLocked) redirect(withPurchasingReturn(`/?module=container-detail&container=${workspace.container.id}`, purchasingOrigin));
           }
           return <ContainerWorkspace qaApprovalAction={workspace?.selectedOrder && await getInternalApprovalUser(createSupabaseAdminClient(), containerQaApprovalPermission) ? recordContainerQaDecisionAction.bind(null, purchasingOrigin) : undefined} purchasingOrigin={purchasingOrigin} activeOrders={workspace?.activeOrders ?? []} addProductAction={addContainerProductAction.bind(null, purchasingOrigin)} agencies={await getContainerAgencies()} container={workspace?.container ?? null} containerLines={workspace?.containerLines ?? []} deleteDocumentAction={deleteContainerDocumentAction.bind(null, purchasingOrigin)} deleteProductAction={deleteContainerProductAction.bind(null, purchasingOrigin)} documents={workspace?.documents ?? []} editingSection={editingSection} error={params.error} finalizeAction={finalizeContainerAction.bind(null, purchasingOrigin)} selectedLines={workspace?.selectedLines ?? []} selectedOrder={workspace?.selectedOrder ?? null} updateHeaderAction={updateContainerHeaderAction.bind(null, purchasingOrigin)} updateProductAction={updateContainerProductAction.bind(null, purchasingOrigin)} uploadDocumentAction={uploadContainerDocumentAction.bind(null, purchasingOrigin)} vendors={await getContainerLoadingSiteVendors()} />;
@@ -20435,7 +20833,7 @@ export async function ErpRouter({
         })() : activeModule === "container-detail" ? await (async () => {
           const workspace = purchasingContainer;
           const reportMappings = (await Promise.all([getReportFieldMappings("container_invoice"), getReportFieldMappings("container_packing_list")])).flat();
-          return <ContainerSummary canApproveQa={workspace?.container.container_status === "booked" && Boolean(await getInternalApprovalUser(createSupabaseAdminClient(), containerQaApprovalPermission))} purchasingOrigin={purchasingOrigin} container={workspace?.container ?? null} containerLines={workspace?.containerLines ?? []} creditDemands={workspace?.creditDemands ?? []} deleteDocumentAction={deleteContainerDocumentAction.bind(null, purchasingOrigin)} deliveryExceptions={workspace?.deliveryExceptions ?? []} documents={workspace?.documents ?? []} draftVendorId={params.container_invoice_vendor} error={params.error} initialTab={params.container_tab === "products" || params.container_tab === "delivery_report" || params.container_tab === "documents" || params.container_tab === "vendor_invoices" || params.container_tab === "service_invoices" || params.container_tab === "credit_demands" ? params.container_tab : "profile"} invoiceReadOnly={params.container_invoice_view === "1"} issueCreditDemandAction={issueVendorCreditDemandAction} reportMappings={reportMappings} selectedInvoiceId={params.container_invoice} saveVendorInvoiceAction={saveContainerVendorInvoiceAction} serviceInvoices={workspace?.serviceInvoices ?? []} statusOptions={await getContainerStatusOptions()} updateCreditDemandStatusAction={updateVendorCreditDemandStatusAction} updateStatusAction={updateContainerStatusAction.bind(null, purchasingOrigin)} updateVendorInvoiceStatusAction={updateContainerVendorInvoiceStatusAction} uploadDocumentAction={uploadContainerDocumentAction.bind(null, purchasingOrigin)} uploadVendorInvoiceDocumentAction={uploadContainerVendorInvoiceDocumentAction} vendorInvoices={workspace?.vendorInvoices ?? []} />;
+          return <ContainerSummary flow={await freight(workspace?.container?.id,false)} canApproveQa={workspace?.container.container_status === "booked" && !workspace.container.loaded_date && Boolean(await getInternalApprovalUser(createSupabaseAdminClient(), containerQaApprovalPermission))} purchasingOrigin={purchasingOrigin} container={workspace?.container ?? null} containerLines={workspace?.containerLines ?? []} creditDemands={workspace?.creditDemands ?? []} deleteDocumentAction={deleteContainerDocumentAction.bind(null, purchasingOrigin)} deliveryExceptions={workspace?.deliveryExceptions ?? []} documents={workspace?.documents ?? []} draftVendorId={params.container_invoice_vendor} error={params.error} initialTab={params.container_tab === "products" || params.container_tab === "delivery_report" || params.container_tab === "documents" || params.container_tab === "vendor_invoices" || params.container_tab === "service_invoices" || params.container_tab === "credit_demands" ? params.container_tab : "profile"} invoiceReadOnly={params.container_invoice_view === "1"} issueCreditDemandAction={issueVendorCreditDemandAction} reportMappings={reportMappings} selectedInvoiceId={params.container_invoice} saveVendorInvoiceAction={saveContainerVendorInvoiceAction} serviceInvoices={workspace?.serviceInvoices ?? []} statusOptions={await getContainerStatusOptions()} updateCreditDemandStatusAction={updateVendorCreditDemandStatusAction} updateStatusAction={updateContainerStatusAction.bind(null, purchasingOrigin)} updateVendorInvoiceStatusAction={updateContainerVendorInvoiceStatusAction} uploadDocumentAction={uploadContainerDocumentAction.bind(null, purchasingOrigin)} uploadVendorInvoiceDocumentAction={uploadContainerVendorInvoiceDocumentAction} vendorInvoices={workspace?.vendorInvoices ?? []} />;
         })() : activeModule === "container-loading-sheets" ? await (async () => {
           const workspace = purchasingContainer;
           return <ContainerLoadingSheetPage container={workspace?.container ?? null} exportType={params.export_type} lines={workspace?.containerLines ?? []} purchasingOrigin={purchasingOrigin} returnTab={params.container_tab} reportMappings={await getReportFieldMappings("container_packing_list")} selectedVendorId={params.loading_vendor} />;
@@ -20453,7 +20851,7 @@ export async function ErpRouter({
         ) : (
           <PurchasingAgencyEditor agency={params.purchasing_agency ? await getPurchasingAgency(params.purchasing_agency) : null} defaultBusinessType={params.agency_type === "customs_broker" ? "customs_broker" : "shipping"} deleteAction={deletePurchasingAgencyAction} error={params.error} invoices={params.purchasing_agency ? await getPurchasingAgencyInvoices(params.purchasing_agency) : []} saveAction={savePurchasingAgencyAction} />
         ) : activeModule === "create-vendor-purchase-order" ? (
-          <PurchaseOrderEditor returnHref={purchasingBack}
+          <PurchaseOrderEditor internal={rights.editInternal} today={purchasingToday()} loadDefaults={loadPoDefaults} returnHref={purchasingBack}
             error={params.error}
             saveAction={createVendorPurchaseOrderAction.bind(null, purchasingOrigin)}
             selectedVendorId={params.vendor}
@@ -20461,18 +20859,26 @@ export async function ErpRouter({
           />
         ) : activeModule === "vendor-purchase-order" ? await (async () => {
           const workspace = purchasingPo;
-          if (workspace?.order.status === "in_production" && params.po_tab !== "ex_factory_qa") redirect(withPurchasingReturn(`/?module=vendor-purchase-order-review&purchase_order=${workspace.order.id}`, purchasingOrigin));
-          const purchaseOrderTab = params.po_tab === "order_products" || params.po_tab === "ex_factory_qa" ? params.po_tab : "profile";
-          return <PurchaseOrderDetail qaLoadedLines={workspace?.qaLoadedLines ?? []} qaDecisions={workspace?.qaDecisions ?? []} qaFirstResultDates={workspace?.qaFirstResultDates ?? {}} resolveQaExceptionAction={workspace?.qaLoadedLines.length && await getInternalApprovalUser(createSupabaseAdminClient(), containerQaApprovalPermission) ? recordContainerQaDecisionAction.bind(null, purchasingOrigin) : undefined} purchasingOrigin={purchasingOrigin} activeTab={purchaseOrderTab} addLineAction={addVendorPurchaseOrderLineAction.bind(null, purchasingOrigin)} addQaProductAction={addFactoryInspectionProductAction.bind(null, purchasingOrigin)} deleteLineAction={deleteVendorPurchaseOrderLineAction.bind(null, purchasingOrigin)} editingLineId={params.po_line} editingSchedule={params.po_edit === "schedule"} error={params.error} lines={workspace?.lines ?? []} order={workspace?.order ?? null} products={workspace?.products ?? []} qa={workspace?.qa ?? { areas: [], images: [], inspection: null, correctionsAvailable: false, productDetails: [], productLineIds: [], results: [], samplingSetupMissing: false, setupMissing: true }} qaAddProduct={params.qa_add === "1"} saveQaProductDetailsAction={saveFactoryInspectionProductDetailsAction.bind(null, purchasingOrigin)} saveQaResultAction={saveFactoryInspectionResultAction.bind(null, purchasingOrigin)} finalizeQaAction={finalizeFactoryInspectionProductAction.bind(null, purchasingOrigin)} selectedQaLineId={params.qa_line} submitForReviewAction={submitVendorPurchaseOrderForReviewAction.bind(null, purchasingOrigin)} updateLineAction={updateVendorPurchaseOrderLineAction.bind(null, purchasingOrigin)} updateScheduleAction={updateVendorPurchaseOrderScheduleAction.bind(null, purchasingOrigin)} uploadQaImageAction={uploadFactoryInspectionImageAction.bind(null, purchasingOrigin)} />;
+          const identity=await loadStaffIdentity();
+          const batches=rights.batches&&process.env.ERP_PRODUCTION_BATCHES==="true";
+          const purchaseOrderTab=(["order_products","ex_factory_qa","containers","receiving","history",...(batches?["batches"]:[])].find(tab=>tab===params.po_tab)??"profile");
+          const warehouse=identity.state==="active" && await staffMayUse(identity,"warehouse.stock","view");
+          const operations=workspace && identity.state==="active" && await staffMayUse(identity,"purchasing.orders","view")
+            ? (await createSupabaseUntypedAdminClient().rpc("po_overview",{p_actor:identity.staff.id,p_id:workspace.order.id,p_batches:batches,p_receipts:warehouse && purchaseOrderTab==="receiving"})).data : null;
+          return <PurchaseOrderDetail access={rights} saveNote={saveInternalNote.bind(null,workspace?.order.id??"",workspace?.order.updated_at??"",purchasingOrigin)} today={purchasingToday()} pick={params.po_pick==="1"} canReview={canReviewPo} canEmail={canEmailPo} batches={batches} warehouse={warehouse} operations={operations} page={Number(params.po_page)} activity={activity} loadDefaults={loadPoDefaults} qaLoadedLines={workspace?.qaLoadedLines ?? []} qaDecisions={workspace?.qaDecisions ?? []} qaFirstResultDates={workspace?.qaFirstResultDates ?? {}} resolveQaExceptionAction={workspace?.qaLoadedLines.length && await staffMayUse(identity,"purchasing.container.qa_exception.approve","write") && await getInternalApprovalUser(createSupabaseAdminClient(), containerQaApprovalPermission) ? recordContainerQaDecisionAction.bind(null, purchasingOrigin) : undefined} purchasingOrigin={purchasingOrigin} activeTab={purchaseOrderTab} saveProducts={!rights.prepare ? undefined : addPoProducts.bind(null, workspace?.order.id ?? "", workspace?.order.updated_at ?? "")} addQaProductAction={addFactoryInspectionProductAction.bind(null, purchasingOrigin)} deleteLineAction={deleteVendorPurchaseOrderLineAction.bind(null, purchasingOrigin, workspace?.order.updated_at ?? "")} editingLineId={params.po_line} editingSchedule={params.po_edit === "schedule"} error={params.error} lines={workspace?.lines ?? []} order={workspace?.order ?? null} products={workspace?.products ?? []} qa={workspace?.qa ?? { areas: [], images: [], inspection: null, correctionsAvailable: false, productDetails: [], productLineIds: [], results: [], samplingSetupMissing: false, setupMissing: true }} qaAddProduct={params.qa_add === "1"} saveQaProductDetailsAction={saveFactoryInspectionProductDetailsAction.bind(null, purchasingOrigin)} saveQaResultAction={saveFactoryInspectionResultAction.bind(null, purchasingOrigin)} finalizeQaAction={finalizeFactoryInspectionProductAction.bind(null, purchasingOrigin)} selectedQaLineId={params.qa_line} submitForReviewAction={poDecision} updateLineAction={updateVendorPurchaseOrderLineAction.bind(null, purchasingOrigin, workspace?.order.updated_at ?? "")} updateScheduleAction={updateVendorPurchaseOrderScheduleAction.bind(null, rights.prepare && workspace?.order.status === "draft", purchasingOrigin, workspace?.order.updated_at ?? "")} uploadQaImageAction={uploadFactoryInspectionImageAction.bind(null, purchasingOrigin)} />;
         })() : activeModule === "vendor-purchase-order-review" ? await (async () => {
           const workspace = purchasingPo;
-          return <PurchaseOrderReview purchasingOrigin={purchasingOrigin} decisionAction={reviewVendorPurchaseOrderAction.bind(null, purchasingOrigin)} error={params.error} lines={workspace?.lines ?? []} order={workspace?.order ?? null} showVendorConfirmation={params.po_vendor_confirmation === "1"} submitForReviewAction={submitVendorPurchaseOrderForReviewAction.bind(null, purchasingOrigin)} tariffRatePercent={workspace?.purchasingSettings.tariffRatePercent ?? DEFAULT_IMPORT_TARIFF_RATE_PERCENT} vendorConfirmationAction={confirmVendorPurchaseOrderAction.bind(null, purchasingOrigin)} workflow={workspace ? { lines: workspace.lines, inspectionRecorded: Boolean(workspace.qa.inspection), qaUnavailable: workspace.qa.setupMissing, loadedLines: workspace.qaLoadedLines, decisions: workspace.qaDecisions, firstResultDates: workspace.qaFirstResultDates, purchasingOrigin } : undefined} />;
+          return <PurchaseOrderReview access={rights} canReview={canReviewPo} canEmail={canEmailPo} purchasingOrigin={purchasingOrigin} activity={activity} today={purchasingToday()} writable={!readOnly} decisionAction={poDecision} error={params.error} lines={workspace?.lines ?? []} order={workspace?.order ?? null} showVendorConfirmation={params.po_vendor_confirmation === "1"} submitForReviewAction={poDecision} tariffRatePercent={rights.landed?workspace?.purchasingSettings.tariffRatePercent:undefined} workflow={workspace ? { lines: workspace.lines, inspectionRecorded: Boolean(workspace.qa.inspection), qaUnavailable: workspace.qa.setupMissing, loadedLines: workspace.qaLoadedLines, decisions: workspace.qaDecisions, firstResultDates: workspace.qaFirstResultDates, purchasingOrigin } : undefined} />;
         })() : activeModule === "vendor-purchase-order-production" ? await (async () => {
           const workspace = purchasingPo;
-          return <PurchaseOrderProductionUpdate purchasingOrigin={purchasingOrigin} error={params.error} lines={workspace?.lines ?? []} order={workspace?.order ?? null} saveAction={updateVendorPurchaseOrderLineProductionAction.bind(null, purchasingOrigin)} />;
+          return <PurchaseOrderProductionUpdate canCancel={rights.cancel} purchasingOrigin={purchasingOrigin} error={params.error} lines={workspace?.lines ?? []} order={workspace?.order ?? null} saveAction={updateVendorPurchaseOrderLineProductionAction.bind(null, purchasingOrigin, workspace?.order.updated_at ?? "")} />;
         })() : activeModule === "vendor-purchase-order-document" ? await (async () => {
           const workspace = purchasingPo;
-          return <VendorPurchaseOrderDocumentPage purchasingOrigin={purchasingOrigin} lines={workspace?.lines ?? []} order={workspace?.order ?? null} tariffRatePercent={workspace?.purchasingSettings.tariffRatePercent ?? DEFAULT_IMPORT_TARIFF_RATE_PERCENT} vendorProductionCommitment={workspace?.purchasingSettings.vendorProductionCommitment ?? DEFAULT_VENDOR_PRODUCTION_COMMITMENT} />;
+          if (!workspace || !activity?.valid || !activity.revision || workspace.order.financialMismatch ||
+            params.po_revision!==String(activity.revision) || params.po_version!==workspace.order.updated_at) {
+            return <div className="form-alert" role="alert">Current approval and matching order amounts are required. Reopen the purchase order review.</div>;
+          }
+          return <VendorPurchaseOrderDocumentPage instructions={activity.instructions} canEmail={canEmailPo} revision={activity.revision} delivery={params.po_delivery} verify={verifyVendorDocument.bind(null, workspace.order.id, workspace.order.updated_at,activity.revision)} purchasingOrigin={purchasingOrigin} lines={workspace?.lines ?? []} order={workspace?.order ?? null} vendorProductionCommitment={activity.commitment ?? ""} />;
         })() : activeModule === "add-vendor" ? (
           <VendorEditor returnHref={purchasingBack} error={params.error} saveAction={createVendorAction.bind(null, purchasingOrigin)} />
         ) : activeModule === "vendor" ? (
@@ -20522,7 +20928,7 @@ export async function ErpRouter({
         ) : activeModule === "data-export" ? (
           <DataExportDashboard brands={productBrandOptions} dataset={params.export_data} mappingId={params.export_mapping} />
         ) : activeModule === "admin" ? (
-<AdminDashboard addReportAction={createReportDefinitionAction} addReportTypeAction={createReportSettingTypeAction} assignReportTypeAction={setReportDefinitionTypeAction} assignStyleAction={assignStyleToSignatureSuiteAction} createDataExportProfileAction={createProductExportProfileAction} createReportMappingAction={createReportMappingAction} deactivateCustomerSettingAction={deactivateCustomerSettingAction} deactivateOrderStatusReasonAction={deactivateOrderStatusReasonAction} deactivateProductSettingAction={deactivateProductSettingAction} deactivateQaSettingAction={deactivateFactoryInspectionSettingAction} deactivateWarehousesAction={deactivateWarehousesAction} deleteReportMappingAction={deleteReportMappingAction} editReportMappingAction={editReportMappingAction} editReportTypeAction={editReportSettingTypeAction} erpLogoUrl={await getErpLogoUrl()} error={params.error} saveBrandAction={saveBrandAction} saveErpIdentityAction={saveErpIdentityAction} setBrandActiveAction={setBrandActiveAction} saveCustomerSettingAction={saveCustomerSettingAction} saveDataExportProfileAction={saveProductExportProfileAction} saveDropshipSettingsAction={saveDropshipSettingsAction} saveFreightCarrierAction={saveFreightCarrierAction} saveFreightLevelAction={saveFreightLevelAction} saveMappingObjectSourcesAction={saveMappingObjectSourcesAction} saveOrderStatusReasonAction={saveOrderStatusReasonAction} savePrimaryShowroomSettingsAction={savePrimaryShowroomSettingsAction} saveProductPricingSettingsAction={saveProductPricingSettingsAction} saveProductSettingAction={saveProductSettingAction} saveUnassignedInventorySettingsAction={saveUnassignedInventorySettingsAction} savePurchasingSettingsAction={savePurchasingSettingsAction} saveQaAreaAction={saveFactoryInspectionAreaSettingAction} saveQaPointAction={saveFactoryInspectionPointSettingAction} selectedDataExportProfileId={params.data_export_profile} selectedFreightTab={params.freight_tab} selectedQaAreaId={params.qa_area} selectedProductSettingsSection={params.product_settings_section} selectedTab={params.admin_tab} selectedStaffId={params.staff_access_user} uploadXoMappingAction={uploadXoMappingAction} />
+<AdminDashboard addReportAction={createReportDefinitionAction} addReportTypeAction={createReportSettingTypeAction} assignReportTypeAction={setReportDefinitionTypeAction} assignStyleAction={assignStyleToSignatureSuiteAction} createDataExportProfileAction={createProductExportProfileAction} createReportMappingAction={createReportMappingAction} deactivateCustomerSettingAction={deactivateCustomerSettingAction} deactivateOrderStatusReasonAction={deactivateOrderStatusReasonAction} deactivateProductSettingAction={deactivateProductSettingAction} deactivateQaSettingAction={deactivateFactoryInspectionSettingAction} deactivateWarehousesAction={deactivateWarehousesAction} deleteReportMappingAction={deleteReportMappingAction} editReportMappingAction={editReportMappingAction} editReportTypeAction={editReportSettingTypeAction} erpLogoUrl={await getErpLogoUrl()} error={params.error} saveBrandAction={saveBrandAction} saveErpIdentityAction={saveErpIdentityAction} setBrandActiveAction={setBrandActiveAction} saveCustomerSettingAction={saveCustomerSettingAction} saveDataExportProfileAction={saveProductExportProfileAction} saveDropshipSettingsAction={saveDropshipSettingsAction} saveFreightCarrierAction={saveFreightCarrierAction} saveFreightLevelAction={saveFreightLevelAction} saveMappingObjectSourcesAction={saveMappingObjectSourcesAction} saveOrderStatusReasonAction={saveOrderStatusReasonAction} savePrimaryShowroomSettingsAction={savePrimaryShowroomSettingsAction} saveProductPricingSettingsAction={saveProductPricingSettingsAction} saveProductSettingAction={saveProductSettingAction} saveUnassignedInventorySettingsAction={saveUnassignedInventorySettingsAction} savePurchasingSettingsAction={savePurchasingSettingsAction} saveQaAreaAction={saveFactoryInspectionAreaSettingAction} saveQaPointAction={saveFactoryInspectionPointSettingAction} selectedDataExportProfileId={params.data_export_profile} selectedFreightTab={params.freight_tab} selectedQaAreaId={params.qa_area} selectedProductSettingsSection={params.product_settings_section} selectedTab={params.admin_tab} uploadXoMappingAction={uploadXoMappingAction} />
         ) : activeModule === "orders" || activeModule === "quotes" ? (
           <OrdersOverview
             convertQuoteToOrderAction={convertQuoteToOrderAction}
@@ -20600,6 +21006,8 @@ export async function ErpRouter({
                           value={dashboard.customer.status}
                         />
                         <CustomerStatusControl
+                          accountName={dashboard.customer.name}
+                          accountNumber={dashboard.customer.account_number}
                           options={customerStatusOptions}
                           saveAction={updateCustomerStatusAction.bind(null, dashboard.customer.id, dashboard.customer.status)}
                           status={dashboard.customer.status}
@@ -20624,7 +21032,7 @@ export async function ErpRouter({
                 <details className="customer-summary" data-overview={selectedCustomerTab === "overview" || undefined} key={selectedCustomerTab} open={selectedCustomerTab === "overview"}>
                   <summary>Account summary</summary>
                   <section aria-label="Account metrics" className="metric-grid customer-metric-grid">
-                  <div className="metric order-summary-metric">
+                  {canViewCustomerOrders && <><div className="metric order-summary-metric">
                     <span>Orders in the Last 12 Months</span>
                     <div className="order-summary-metric-values">
                       <div>
@@ -20683,8 +21091,8 @@ export async function ErpRouter({
                   <Metric
                     labelText="Last Order Date"
                     value={dateLabel(dashboard.lastOrderDate)}
-                  />
-                  <div className="metric">
+                  /></>}
+                  {customerFinance && <div className="metric">
                     <span>Invoices</span>
                     <div className="order-summary-metric-values">
                       <Link
@@ -20700,7 +21108,7 @@ export async function ErpRouter({
                         <strong>{money(openBalance)}</strong>
                       </div>
                     </div>
-                  </div>
+                  </div>}
                   <div className="metric freight-term-metric">
                     <span>Freight Terms</span>
                     <dl className="freight-term-metric-values">
@@ -20729,7 +21137,7 @@ export async function ErpRouter({
                       </div>
                     </dl>
                   </div>
-                  <Link
+                  {customerReturns && <Link
                     aria-current={
                       selectedCustomerTab === "rga" ? "page" : undefined
                     }
@@ -20738,8 +21146,8 @@ export async function ErpRouter({
                   >
                     <span>Open RGA</span>
                     <strong>{numberFormatter.format(openRgaCount)}</strong>
-                  </Link>
-                  <div className="metric">
+                  </Link>}
+                  {customerShipping && <div className="metric">
                     <span>Pending for Invoicing</span>
                     <Link
                       className="metric-link"
@@ -20749,7 +21157,7 @@ export async function ErpRouter({
                         {numberFormatter.format(uninvoicedPackingLists)}
                       </strong>
                     </Link>
-                  </div>
+                  </div>}
                   </section>
                 </details>
 
@@ -20770,12 +21178,12 @@ export async function ErpRouter({
                 {selectedCustomerTab === "overview" ? (
                   <nav className="customer-secondary-row customer-secondary-tabs" aria-label="Overview sections">
                     {[
-                      { key: "profile", label: "Profile & Billing" },
+                      { key: "profile", label: customerFinance ? "Profile & Billing" : "Profile" },
                       { key: "contacts", label: "Contacts" },
                       { key: "sales-rep", label: "Sales Rep" },
                       { key: "freight", label: "Freight Terms" },
                       { key: "performance", label: "Performance" },
-                    ].map((section) => (
+                    ].filter(({ key }) => key !== "performance" || customerReports).map((section) => (
                       <Link
                         aria-current={selectedOverviewSection === section.key ? "page" : undefined}
                         href={`/?customer=${dashboard.customer.id}&tab=overview&overview_section=${section.key}`}
@@ -21119,7 +21527,7 @@ export async function ErpRouter({
                         </dl>
                       </article>
 
-                      <article className="info-panel">
+                      {customerFinance && <article className="info-panel">
                         <div className="panel-title-row">
                           <h4>Billing / Credit</h4>
                           <Link
@@ -21160,7 +21568,7 @@ export async function ErpRouter({
                             </dd>
                           </div>
                         </dl>
-                      </article>
+                      </article>}
                     </section>
                   </article>
 
@@ -21184,6 +21592,9 @@ export async function ErpRouter({
                         </Link>
                       </div>
                     </div>
+                    {selectedCustomerTab === "locations" && params.notice === "location_added" ? (
+                      <p className="form-success" role="status">Location added.</p>
+                    ) : null}
                     {selectedCustomerTab === "locations" && params.notice === "location_updated" ? (
                       <p className="form-success" role="status">Location changes saved.</p>
                     ) : null}
@@ -22055,7 +22466,7 @@ export async function ErpRouter({
                     </div>
                   </article> : null}
 
-                  <article
+                  {customerReports && <article
                     className={
                       selectedCustomerTab === "overview" && selectedOverviewSection === "performance"
                         ? "data-section"
@@ -22070,7 +22481,7 @@ export async function ErpRouter({
                       <p>Compare invoiced sales and shipped displays by account in the Customer Performance report.</p>
                       <Link className="secondary-action secondary-action--light" href="/?module=reports&report_category=customers&report_tab=performance">Open Customer Performance report</Link>
                     </div>
-                  </article>
+                  </article>}
                 </section>
               </section>
             )}

@@ -1,5 +1,7 @@
 "use server";
 
+import { requireErpPermission } from "@/lib/erp-workspace-access";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { configuredAddressCountries, type AddressCountry } from "@/lib/address-region-settings";
@@ -12,6 +14,7 @@ const regionsFromText = (value: string) => value.split(/\r?\n/).map((line) => li
 });
 
 export async function saveAddressRegionSettingsAction(formData: FormData) {
+  await requireErpPermission("admin.settings");
   const fail = (message: string): never => redirect(`/?module=admin&admin_tab=customers&error=${encodeURIComponent(message)}`);
   const codes = textValue(formData, "country_codes").split(",").map((code) => code.trim().toUpperCase()).filter(Boolean);
   const countries: AddressCountry[] = [];

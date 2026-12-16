@@ -10,16 +10,17 @@ export function customerFreightTermsHref(customerId: string, notice?: "account_f
   return `/?customer=${encodeURIComponent(customerId)}&tab=overview&overview_section=freight${notice ? `&notice=${notice}` : ""}#freight`;
 }
 
-export function CustomerBreadcrumb({ account, accountHref, current, previousStep }: {
+export function CustomerBreadcrumb({ account, accountHref, accountsHref = "/?module=customers", current, previousStep }: {
   account?: { id: string; name: string };
   accountHref?: string;
+  accountsHref?: string;
   current?: string;
   previousStep?: ReactNode;
 }) {
   return <ErpBreadcrumb>
     <li><Link href="/">ERP Dashboard</Link></li>
-    <li><span aria-hidden="true">›</span><Link href="/?module=customers">Customers</Link></li>
-    <li><span aria-hidden="true">›</span>{account || current ? <Link href="/?module=customers#accounts">Accounts Dashboard</Link> : <Link aria-current="page" href="#accounts">Accounts Dashboard</Link>}</li>
+    <li><span aria-hidden="true">›</span><Link href={accountsHref}>Customers</Link></li>
+    <li><span aria-hidden="true">›</span>{account || current ? <Link href={accountsHref + "#accounts"}>Accounts Dashboard</Link> : <Link aria-current="page" href="#accounts">Accounts Dashboard</Link>}</li>
     {account ? <li>
       <span aria-hidden="true">›</span>
       {current ? <Link href={accountHref ?? `/?customer=${encodeURIComponent(account.id)}`}>{account.name}</Link> : <span aria-current="page">{account.name}</span>}

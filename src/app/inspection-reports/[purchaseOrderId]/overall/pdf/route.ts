@@ -3,7 +3,11 @@ import { generateOverallInspectionReportPdf } from "@/lib/inspection-report-pdf"
 
 export const runtime = "nodejs";
 
+import { denyUnlessStaffMayUse } from "@/lib/erp-workspace-access";
+
 export async function GET(_request: Request, { params }: { params: Promise<{ purchaseOrderId: string }> }) {
+  const denied = await denyUnlessStaffMayUse("purchasing.inspection_pdf");
+  if (denied) return denied;
   const { purchaseOrderId } = await params;
   const report = await getOverallInspectionReport(purchaseOrderId);
   if (!report) return new Response("Overall inspection report not found.", { status: 404 });

@@ -1,5 +1,7 @@
 "use server";
 
+import { requireErpPermission } from "@/lib/erp-workspace-access";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
@@ -38,6 +40,7 @@ async function legacyMapping(id: string): Promise<DataMapping | null> {
 }
 
 export async function createDataMappingAction(formData: FormData): Promise<void> {
+  await requireErpPermission("export.settings");
   const dataset = field(formData, "dataset");
   const platform = field(formData, "platform");
   const fileName = field(formData, "file_name");
@@ -60,6 +63,7 @@ export async function createDataMappingAction(formData: FormData): Promise<void>
 }
 
 export async function saveExportMappingDraftAction(formData: FormData): Promise<void> {
+  await requireErpPermission("export.settings");
   const raw = formData.get("draft_json");
   if (typeof raw !== "string" || raw.length > 300_000) fail("Invalid mapping size.");
   let value: unknown;
@@ -87,6 +91,7 @@ export async function saveExportMappingDraftAction(formData: FormData): Promise<
 }
 
 export async function uploadDataMappingAction(formData: FormData): Promise<void> {
+  await requireErpPermission("export.settings");
   const id = field(formData, "mapping_id");
   if (!/^[0-9a-f-]{36}$/i.test(id)) fail("Choose a saved data mapping.");
   const upload = formData.get("mapping_file");

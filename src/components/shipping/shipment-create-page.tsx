@@ -15,7 +15,7 @@ import { summarizeShipmentPicks } from "./shipment-allocation-validation";
 import { CancelShipmentButton } from "./cancel-shipment-button";
 import { ConfirmPhysicalPicksButton, ConfirmShipmentButton } from "./confirm-shipment-button";
 import { DraftPackingListTable } from "./draft-packing-list-table";
-import { configuredCustomerShipmentCarriers, missingShipmentConfirmationDetails, pickupCarrier, shipmentFreightTypeLabels, shipmentTrackingFields, summarizeShippingPolicy } from "@/lib/order-shipping-policy";
+import { configuredCustomerShipmentCarriers, shipmentConfirmationReminders, pickupCarrier, shipmentFreightTypeLabels, shipmentTrackingFields, summarizeShippingPolicy } from "@/lib/order-shipping-policy";
 import { canCreateShipmentForOrderStatus } from "@/lib/order-lifecycle";
 import { getOrderLineWarehouseReservations, getOrderPickLocations } from "@/lib/warehouse-reservation-data";
 import { allPackingLinesHaveWarehouseLocations, hasPackingBoxDetails, packingBoxLabel, summarizePreparationBoxPicks } from "@/lib/packing-list-allocation";
@@ -104,7 +104,7 @@ export async function ShipmentCreatePage({
   }
   const pendingShipment = shipment?.status === "pending" || shipment?.status === "in_progress";
   const physicalPicksConfirmed = Boolean(shipment?.physical_picks_confirmed_at);
-  const missingDetails = shipment && pendingShipment ? missingShipmentConfirmationDetails(shipment) : [];
+  const missingDetails = shipment && pendingShipment ? shipmentConfirmationReminders(shipment) : [];
   const lineConfirmationError = pendingShipment && order.lines.some((line) => line.id === shipmentErrorLine) ? error : null;
   const customerCarriers = configuredCustomerShipmentCarriers(order);
   const packingList = packingListResult.data;
@@ -457,7 +457,7 @@ export async function ShipmentCreatePage({
   const confirmationBlockers = [
     !pendingShipment ? "Only a pending shipment can be confirmed." : null,
     editLines ? "Save Draft Picks or Cancel Edit before confirming." : editingSection ? "Save or cancel your current edit." : null,
-    missingDetails.length ? `Complete ${missingDetails.join(" and ")}.` : null,
+    ...missingDetails,
     !savedPicks.allPicksSaved ? `${picksStatus}.` : null,
     incompleteBoxSkus.length ? setsStatus : null,
     !incompleteBoxSkus.length && savedPicks.incomplete.length ? "Review incomplete or mismatched picks." : null,
@@ -925,7 +925,7 @@ export async function ShipmentCreatePage({
               <section className="shipment-readiness" aria-labelledby="shipment-readiness-heading">
                 <h4 id="shipment-readiness-heading">Shipment readiness</h4>
                 <dl>
-                  <div><dt>Shipment details</dt><dd>{missingDetails.length ? `Missing ${missingDetails.join(" and ")}` : "Complete"}</dd></div>
+                  <div><dt>Shipment details</dt><dd>{missingDetails.length ? missingDetails.join(" ") : "Complete"}</dd></div>
                   <div><dt>Pick plan</dt><dd>{picksStatus}</dd></div>
                   <div><dt>Physical picks</dt><dd>{physicalPicksConfirmed ? "Confirmed" : "Awaiting confirmation"}</dd></div>
                   <div><dt>Packing readiness</dt><dd>{setsStatus}</dd></div>

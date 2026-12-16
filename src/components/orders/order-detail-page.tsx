@@ -1,3 +1,4 @@
+import { requireErpPermission } from "@/lib/erp-workspace-access";
 import { OrderBreadcrumb } from "@/components/orders/order-navigation";
 import { updateOrderLineAllocationHold } from "@/components/orders/order-allocation-actions";
 import { ReservationReleaseForm } from "@/components/orders/reservation-release-form";
@@ -173,6 +174,7 @@ export async function OrderDetailPage({
 
   async function assignFulfillmentWarehouse(formData: FormData) {
     "use server";
+    await requireErpPermission("orders.sales", "write", "order.edit");
     const lineId = String(formData.get("line_id") ?? "");
     const warehouseId = String(formData.get("warehouse_id") ?? "");
     const returnHref = orderDetailHref(order.id, orderList, "profile", returnCustomerId);

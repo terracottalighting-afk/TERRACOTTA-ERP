@@ -7,7 +7,7 @@ import { StaffSignInCard } from "./sign-in-card";
 const statusMessages: Record<string, string> = {
   credentials: "Sign-in failed. Check your email and password.",
   inactive: "This account does not have active ERP staff access. Contact your administrator.",
-  invite: "This invitation is invalid or has expired. Contact your administrator.",
+  invite: "This invitation may already have been used or expired. If you haven’t set a password, ask your administrator for a new setup link.",
   unavailable: "ERP sign-in is temporarily unavailable.",
 };
 

@@ -27,7 +27,7 @@ export function ConfirmRemoveButton({
   const triggerClassName = variant === "text" ? "text-action text-action--button text-action--danger" : "danger-action danger-action--small";
   return (
     <>
-      <button className={triggerClassName} disabled={disabled} form={form} onClick={(event) => {
+      <button data-erp-write="" className={triggerClassName} disabled={disabled} form={form} onClick={(event) => {
         formRef.current = event.currentTarget.form;
         dialogRef.current?.showModal();
       }} type="button">{label}</button>

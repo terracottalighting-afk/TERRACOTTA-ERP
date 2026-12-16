@@ -12,8 +12,17 @@ export type InspectionProductData = {
 
 export async function readInspectionProducts(inspectionId: string) {
   const db = createSupabaseUntypedAdminClient();
-  const query = (columns: string) => db.from("factory_inspection_product").select(columns)
-    .eq("factory_inspection_id", inspectionId).returns<InspectionProductData[]>();
+  const query = async (columns: string) => {
+    const products: InspectionProductData[] = [];
+    for (;;) {
+      const page = await db.from("factory_inspection_product").select(columns)
+        .eq("factory_inspection_id", inspectionId).order("id")
+        .range(products.length, products.length + 499).returns<InspectionProductData[]>();
+      if (page.error) return page;
+      if (!page.data?.length) return { ...page, data: products };
+      products.push(...page.data);
+    }
+  };
   const base = "vendor_purchase_order_line_id, sampled_quantity";
   const response = await query(`${base}, finalized_at, finalized_by_user_id, finalized_checklist`);
   if (!response.error || !missingInspectionColumn(response.error.code)) return { ...response, finalizationAvailable: !response.error };

@@ -21,13 +21,13 @@ function RelatedRecords({ row, kind }: { row: PurchasedRow; kind: "orders" | "co
     <div className="table-wrap"><table><thead><tr>{kind === "orders" ? <>
       <th scope="col">PO Number</th><th scope="col">PO Date</th><th scope="col">Vendor</th>
       <th scope="col">Pieces Ordered</th><th scope="col">Value</th>
-    </> : <><th scope="col">Container</th><th scope="col">Status</th><th scope="col">Loaded</th><th scope="col">Delivered</th></>}</tr></thead><tbody>
+    </> : <><th scope="col">Container</th><th scope="col">Status</th><th scope="col">Factory Exit Date</th><th scope="col">Delivered</th></>}</tr></thead><tbody>
       {kind === "orders" ? row.orders.map((order) => <tr key={order.id}>
         <td><Link className="table-link" href={`/?module=vendor-purchase-order&purchase_order=${order.id}`}>{order.number}</Link></td>
         <td>{dateLabel(order.date)}</td><td>{order.vendor}</td><td>{numberFormatter.format(order.quantity)}</td>
         <td><Value values={order.values} /></td></tr>) : row.containers.map((container) => <tr key={container.id}>
         <td><Link className="table-link" href={`/?module=container-detail&container=${container.id}`}>{container.number}</Link></td>
-        <td>{container.status.replaceAll("_", " ")}</td><td>{dateLabel(container.loadedDate)}</td>
+        <td>{container.status === "loaded" ? "Loaded / Factory Exited" : container.status.replaceAll("_", " ")}</td><td>{dateLabel(container.loadedDate)}</td>
         <td>{dateLabel(container.deliveredDate)}</td></tr>)}
     </tbody></table></div>
   </div>;

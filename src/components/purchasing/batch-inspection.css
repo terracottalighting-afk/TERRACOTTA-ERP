@@ -1,0 +1,31 @@
+.bqa-queue{margin:12px 0;color:#115851}
+.bqa-queue label{display:inline-flex;gap:6px;align-items:center;margin:6px 16px 6px 0}
+.bqa-queue summary{cursor:pointer;font-weight:600}
+.bqa,.bqa-print{background:#fffdfa;border:1px solid #ded7cc;border-radius:8px;padding:12px;min-width:0;overflow-wrap:anywhere;font-size:14px}
+.bqa-heading,.bqa-actions,.bqa-preview fieldset{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:10px 12px;margin:8px 0;border:0;background:#f7f1e7;color:#115851}
+.bqa-heading strong{font-size:16px}
+.bqa-heading b,.bqa-finding b{padding:3px 7px;border-radius:6px;background:#eee}
+.bqa-heading [data-result=Passed],.bqa-finding [data-result=Pass]{color:#08665e;background:#e1f3ee}
+.bqa-heading [data-result=Failed],.bqa-finding [data-result=Fail],.bqa-actions [role=alert]{color:#992117;background:#fde9e6}
+.bqa-point,.bqa-finding{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,3fr) minmax(0,3fr);gap:12px 16px;align-items:end;border-bottom:1px solid #ded7cc;padding:10px 0}
+.bqa-finding{grid-template-columns:4fr auto 3fr;align-items:center;break-inside:avoid}
+.bqa label{display:grid;gap:5px;min-width:0;font-size:14px;font-weight:600;color:#434d54}
+.bqa small{font-weight:400;color:#53606a}
+.bqa :is(input,select){min-width:0;width:100%;max-width:100%;height:40px;background:white;border:1px solid #d6d0c5;border-radius:6px;font:400 15px system-ui;padding:7px}
+.bqa input[type=date]{max-width:200px}
+.bqa-actions{position:sticky;bottom:0;background:#fffdfa;border-top:1px solid #ded7cc}
+.bqa-actions [role=alert]{width:100%}
+.bqa-point{scroll-margin-bottom:140px}
+.bqa-preview label{display:flex;gap:6px}
+.bqa-preview,.bqa-preview fieldset,.bqa-actions button{min-width:0;max-width:100%}
+.bqa-print h3{break-after:avoid}
+@media(max-width:780px){.bqa-point,.bqa-finding{grid-template-columns:minmax(0,1fr)}}
+@media print{
+ body:has(.bqa-print) *:not(:has(.bqa-print),.bqa-print,.bqa-print *){display:none!important}
+ body *:has(.bqa-print){display:block!important;overflow:visible!important;height:auto!important;padding:0!important;margin:0!important}
+ .bqa-print{border:0;font-size:11px}
+ .bqa-finding{display:flex;justify-content:space-between;padding:4px}
+ .bqa-heading{break-inside:avoid;break-after:avoid}
+}
+
+.bqa .bqa-point input[type=checkbox]{width:16px;height:16px;accent-color:#0f766e;vertical-align:middle}

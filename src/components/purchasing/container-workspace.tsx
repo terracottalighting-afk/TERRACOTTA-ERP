@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { withPurchasingReturn } from "@/lib/purchasing-navigation";
 import { dateLabel, money, numberFormatter } from "@/lib/formatters";
@@ -9,7 +10,7 @@ import type { PurchaseOrderQaStatus } from "@/lib/purchasing";
 
 type Result = { destination?: string; error?: string };
 type FormAction = (formData: FormData) => void | Promise<void>;
-type Container = { id: string; container_number: string; booking_number: string | null; shipping_agency: string | null; shipping_agent_contact_name: string | null; shipping_agent_contact_email: string | null; vessel_name: string | null; expected_loading_date: string | null; actual_loading_date: string | null; etd: string | null; actual_vessel_departure_date: string | null; arrival_port: string | null; eta: string | null; arrival_date: string | null; tariff_broker_agency: string | null; broker_contact_name: string | null; broker_contact_email: string | null; consolidation_loading_vendor_id: string | null; consolidation_loading_site: string | null; consolidation_loading_address: string | null; container_status: string };
+type Container = { id: string; container_number: string; booking_number: string | null; shipping_agency: string | null; shipping_agent_contact_name: string | null; shipping_agent_contact_email: string | null; vessel_name: string | null; expected_loading_date: string | null; actual_loading_date: string | null; etd: string | null; actual_vessel_departure_date: string | null; arrival_port: string | null; eta: string | null; arrival_date: string | null; tariff_broker_agency: string | null; broker_contact_name: string | null; broker_contact_email: string | null; consolidation_loading_vendor_id: string | null; consolidation_loading_site: string | null; consolidation_loading_address: string | null; container_status: string; loaded_date: string | null };
 type PurchaseOrder = { id: string; vendor_po_number: string; vendor_name_snapshot: string; status: string };
 type SelectedLine = { id: string; sku: string; name: string; quantity_available: number; quantity_staged: number; unit_cost: number; qa_status: PurchaseOrderQaStatus; qa_override_quantity: number };
 type Document = { id: string; document_type: string; display_name: string | null; original_file_name: string; uploaded_at: string; signed_url: string | null };
@@ -26,7 +27,7 @@ export function ContainerWorkspace({ activeOrders, addProductAction, agencies, c
   const [brokerContactName, setBrokerContactName] = useState(container?.broker_contact_name ?? "");
   const [brokerContactEmail, setBrokerContactEmail] = useState(container?.broker_contact_email ?? "");
   const [loadingVendorId, setLoadingVendorId] = useState(container?.consolidation_loading_vendor_id ?? "");
-  if (!container) return <section className="dashboard-panel"><div className="form-alert">Container was not found.</div><a className="secondary-action secondary-action--light" href="/?module=purchasing">Back to Purchasing</a></section>;
+  if (!container) return <section className="dashboard-panel"><div className="form-alert">Container was not found.</div><Link prefetch={false} className="secondary-action secondary-action--light" href="/?module=purchasing">Back to Purchasing</Link></section>;
 
   const workspaceHref = withPurchasingReturn(`/?module=container&container=${container.id}`, purchasingOrigin);
   const addLine = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); const formData = new FormData(event.currentTarget); startTransition(async () => { setError(null); const result = await addProductAction(formData); if (result.error) setError(result.error); else if (result.destination) window.location.assign(result.destination); }); };
@@ -36,7 +37,7 @@ export function ContainerWorkspace({ activeOrders, addProductAction, agencies, c
   const loadingVendor = vendors.find((vendor) => vendor.id === loadingVendorId);
   const cbm = (value: number | null) => value === null ? "Not set" : `${value.toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 6 })} m³`;
   const loadedTotals = { boxes: containerLines.reduce((sum, line) => sum + line.quantity_boxes, 0), cbm: containerLines.reduce((sum, line) => sum + (line.line_cbm ?? 0), 0) };
-  const canEditProducts = container.container_status === "draft" || container.container_status === "booked";
+  const canEditProducts = !container.loaded_date && ["draft", "booked"].includes(container.container_status);
 
   if (editingSection) {
     const sectionTitle = editingSection === "shipping" ? "Shipping Details" : editingSection === "schedule" ? "Schedule" : editingSection === "broker" ? "Tariff Broker" : "Consolidation & Loading Site";

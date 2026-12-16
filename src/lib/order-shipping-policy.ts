@@ -20,10 +20,13 @@ export const pickupCarrier = "Customer Pickup";
 export const pickupCarrierSelection = "customer_pickup";
 
 export const shippingTypeByFreightType = { small_parcel_ground: "parcel", ltl: "ltl", sea_freight: "sea_freight" } as const;
+export const truckFreightLabel = "Truck Freight / LTL";
+export const truckReferenceReminder = "Enter a PRO number, tracking number, or bill of lading number to confirm this shipment.";
+
 export const shipmentFreightTypeLabels: Readonly<Record<string, string>> = {
   parcel: "Small Parcel / Ground",
-  ltl: "LTL",
-  truck_freight: "Truck Freight",
+  ltl: truckFreightLabel,
+  truck_freight: truckFreightLabel,
   sea_freight: "Sea Freight",
   will_call: "Customer Pickup",
   drop_ship: "Drop Ship",
@@ -36,18 +39,21 @@ const trackingLabels = {
 } as const;
 type TrackingField = keyof typeof trackingLabels;
 
+// Carrier settings create ltl. Keep both shipment codes readable without rewriting saved records.
+const truckReferences: readonly TrackingField[] = ["pro_number", "master_tracking_number", "bol_number"];
 const trackingByMethod: Readonly<Record<string, readonly TrackingField[]>> = {
   parcel: ["master_tracking_number"],
-  ltl: ["master_tracking_number", "pro_number"],
-  truck_freight: ["master_tracking_number", "pro_number", "bol_number"],
+  ltl: truckReferences,
+  truck_freight: truckReferences,
   sea_freight: ["master_tracking_number", "bol_number"],
   will_call: [],
   drop_ship: ["master_tracking_number"],
 };
 
 export function shipmentTrackingFields(shippingType?: string | null) {
-  return (trackingByMethod[shippingType ?? ""] ?? trackingByMethod.parcel)
-    .map((key) => ({ key, label: trackingLabels[key] }));
+  const fields = shippingType && Object.hasOwn(trackingByMethod, shippingType)
+    ? trackingByMethod[shippingType] : trackingByMethod.parcel;
+  return fields.map((key) => ({ key, label: trackingLabels[key] }));
 }
 
 type ShipmentTrackingDetails = Partial<Record<TrackingField, string | null>> & { shipping_type?: string | null };
@@ -63,7 +69,7 @@ export function shipmentTrackingReference(shipment: ShipmentTrackingDetails) {
 export function missingShipmentConfirmationDetails(shipment: ShipmentTrackingDetails & { carrier: string | null }) {
   const missing = shipment.carrier?.trim() || shipment.shipping_type === "will_call" ? [] : ["Carrier"];
   if (!shipment.shipping_type || !Object.hasOwn(trackingByMethod, shipment.shipping_type)) {
-    if (!missing.length) missing.push("Freight Type");
+    missing.push("Freight Type");
     return missing;
   }
   const trackingFields = shipmentTrackingFields(shipment.shipping_type);
@@ -71,6 +77,15 @@ export function missingShipmentConfirmationDetails(shipment: ShipmentTrackingDet
     missing.push(trackingFields.map((field) => field.label).join(" or "));
   }
   return missing;
+}
+
+export function shipmentConfirmationReminders(shipment: ShipmentTrackingDetails & { carrier: string | null }) {
+  return missingShipmentConfirmationDetails(shipment).map((field) => {
+    if (field === "Carrier") return "Select a carrier.";
+    if (field === "Freight Type") return "Select a recognized freight type.";
+    if (shipment.shipping_type === "ltl" || shipment.shipping_type === "truck_freight") return truckReferenceReminder;
+    return "Enter " + field + " to confirm this shipment.";
+  });
 }
 
 export function configuredCustomerShipmentCarriers(order: {

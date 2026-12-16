@@ -3,7 +3,11 @@ import { generateInspectionReportPdf, InspectionReportRevisionError } from "@/li
 
 export const runtime = "nodejs";
 
+import { denyUnlessStaffMayUse } from "@/lib/erp-workspace-access";
+
 export async function GET(request: Request, { params }: { params: Promise<{ purchaseOrderId: string; lineId: string }> }) {
+  const denied = await denyUnlessStaffMayUse("purchasing.inspection_pdf");
+  if (denied) return denied;
   const { purchaseOrderId, lineId } = await params;
   const report = await getInspectionReport(purchaseOrderId, lineId);
   if (!report) return new Response("Inspection report not found.", { status: 404 });

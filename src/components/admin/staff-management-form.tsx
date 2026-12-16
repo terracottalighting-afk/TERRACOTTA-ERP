@@ -1,26 +1,73 @@
 "use client";
 
-import { useActionState, type ReactNode } from "react";
-import { manageStaff } from "./staff-management-actions";
-import { ConfirmRemoveButton } from "@/components/ui/confirm-remove-button";
+import { useRef, useState, type FormEvent } from "react";
+import { manageStaff, type StaffFormState } from "./staff-management-actions";
+import { notifyPermissionsChanged } from "./permission-refresh";
 
-export function StaffManagementForm({ children, label, operation, target, role, className }: {
-  children?: ReactNode;
-  label: string;
-  operation: "invite" | "assign" | "remove" | "deactivate" | "send-password-reset";
-  target?: string;
-  role?: string;
-  className?: string;
+type Operation = "deactivate" | "send-password-reset" | "resend-invitation" | "resend-password-setup";
+const labels = {
+  deactivate: "Deactivate Account",
+  "send-password-reset": "Send Password Reset Email",
+  "resend-invitation": "Resend Invitation",
+  "resend-password-setup": "Resend Password Setup Link",
+};
+
+export function StaffManagementForm({ operation, target, person, enabled = true }: {
+  operation: Operation; target: string; person: string; enabled?: boolean;
 }) {
-  const [state, action, pending] = useActionState(manageStaff, {});
-  return <form action={action} className={className}>
-    <input type="hidden" name="operation" value={operation} />
-    {target ? <input type="hidden" name="target" value={target} /> : null}
-    {role ? <input type="hidden" name="role" value={role} /> : null}
-    {children}
-    {operation === "deactivate" ? <ConfirmRemoveButton disabled={pending} label={label} confirmLabel="Deactivate account" title="Deactivate staff account?" message="This blocks the staff member from protected ERP pages and preserves their activity history." />
-      : <button type="submit" disabled={pending} className={operation === "remove" || operation === "send-password-reset" ? "secondary-action" : "primary-action"}>{pending ? (operation === "send-password-reset" ? "Sending…" : "Saving…") : label}</button>}
-    {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
-    {state.notice ? <p role="status">{state.notice}</p> : null}
-  </form>;
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [pending, setPending] = useState(false);
+  const [result, setResult] = useState<StaffFormState>({});
+  const deactivate = operation === "deactivate";
+  const label = labels[operation];
+  const button = deactivate ? "danger-action" : "secondary-action";
+
+  function confirm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!enabled || pending) return;
+    setResult({});
+    dialog.current?.showModal();
+  }
+
+  async function perform() {
+    const form = dialog.current?.closest("form");
+    if (!form || !enabled || pending) return;
+    const data = new FormData(form);
+    dialog.current?.close();
+    setPending(true);
+    try {
+      const response = await manageStaff({}, data);
+      setResult(response);
+      if (response.notice && deactivate) notifyPermissionsChanged();
+    } catch {
+      setResult({ error: "The action could not be confirmed. Refresh the account before retrying." });
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return <>
+    {enabled && <form onSubmit={confirm} className="security-operation">
+      <input type="hidden" name="operation" value={operation} />
+      <input type="hidden" name="target" value={target} />
+      {deactivate && <label>Deactivation Reason
+        <input name="reason" maxLength={300} required pattern=".*\S.*" title="Enter a reason for deactivation." disabled={pending} />
+      </label>}
+      <button className={button} disabled={pending}>{pending ? "Processing…" : label}</button>
+      <dialog ref={dialog} className="confirmation-dialog" aria-labelledby={operation + "-title"}>
+        <div className="confirmation-dialog__content">
+          <h2 id={operation + "-title"}>{label}?</h2>
+          <p>{deactivate ? `Block ERP access for ${person}? Business records and account history will be retained.`
+            : operation === "resend-password-setup" ? `Send a password setup link to ${person}?`
+            : operation === "resend-invitation" ? `Send a new invitation to ${person}?` : `Send a password reset link to ${person}?`}</p>
+          <div className="form-actions">
+            <button type="button" className="secondary-action" onClick={() => dialog.current?.close()}>Cancel</button>
+            <button type="button" className={button} onClick={perform}>{label}</button>
+          </div>
+        </div>
+      </dialog>
+    </form>}
+    {result.error && <p className="form-error" role="alert">{result.error}</p>}
+    {result.notice && <p role="status" className="role-save-notice">{result.notice}</p>}
+  </>;
 }

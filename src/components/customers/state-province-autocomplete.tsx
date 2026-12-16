@@ -26,7 +26,7 @@ export function StateProvinceAutocomplete({ defaultValue }: { defaultValue: stri
         onFocus={() => setIsOpen(true)}
         value={value}
       />
-      {isOpen && matches.length ? <div className="state-province-autocomplete__menu" role="listbox">{matches.map(([code, name]) => <button key={code} onMouseDown={(event) => { event.preventDefault(); setValue(code); setIsOpen(false); }} role="option" type="button"><span>{name}</span><small>{code}</small></button>)}</div> : null}
+      {isOpen && matches.length ? <div className="state-province-autocomplete__menu" role="listbox">{matches.map(([code, name]) => <button key={code} onMouseDown={(event) => { event.preventDefault(); setValue(code); setIsOpen(false); }} role="option" aria-selected={value === code} type="button"><span>{name}</span><small>{code}</small></button>)}</div> : null}
     </label>
   );
 }

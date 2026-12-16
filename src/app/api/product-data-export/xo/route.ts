@@ -5,7 +5,11 @@ import { parseProductExportFilters } from "@/lib/product-export-filters";
 
 export const runtime = "nodejs";
 
+import { denyUnlessStaffMayUse } from "@/lib/erp-workspace-access";
+
 export async function GET(request: Request) {
+  const denied = await denyUnlessStaffMayUse("export.workbooks");
+  if (denied) return denied;
   let filters;
   try {
     filters = parseProductExportFilters(new URL(request.url).searchParams);

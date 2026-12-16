@@ -3,7 +3,11 @@ import { createSavedXoMappingWorkbook, parseSavedXoMapping, XO_MAPPING_SETTING_K
 
 export const runtime = "nodejs";
 
+import { denyUnlessStaffMayUse } from "@/lib/erp-workspace-access";
+
 export async function GET() {
+  const denied = await denyUnlessStaffMayUse("export.workbooks");
+  if (denied) return denied;
   const { data, error } = await createSupabaseUntypedAdminClient()
     .from("system_setting").select("setting_value").eq("setting_key", XO_MAPPING_SETTING_KEY).maybeSingle();
   if (error) return new Response(error.message, { status: 500 });

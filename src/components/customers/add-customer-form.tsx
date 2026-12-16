@@ -1,9 +1,9 @@
-import Link from "next/link";
+import { ErpCheckbox, ErpFormPage, ErpFormSection, ErpFormGrid, ErpRequiredKey } from "@/components/ui/erp-form";
+import type { CoverageLoader } from "./account-sales-fields";
+import { AccountContactFields } from "./account-contact-fields";
+import { AccountEntryForm, type AccountSaveResult } from "./account-entry-form";
 
-import {
-  FreightTermsFields,
-  PaymentTermsCreditFields,
-} from "@/components/customers/customer-terms-fields";
+import { FreightTermsFields } from "@/components/customers/customer-terms-fields";
 import { LocationRegionFields } from "@/components/customers/location-region-fields";
 import { LocationRoleFields } from "@/components/customers/location-role-fields";
 
@@ -12,41 +12,36 @@ type SelectOption = {
   name: string;
 };
 
-type RepOption = SelectOption & {
-  agency_id: string;
-  agency_name: string;
-};
 
 export function AddCustomerForm({
+  accountsHref,
   accountTypeOptions,
   businessTypeOptions,
   error,
   freightLevels,
-  salesRepOptions,
+  loadCoverageAction,
   saveAction,
   statusOptions,
   territoryOptions,
 }: {
+  accountsHref: string;
   accountTypeOptions: SelectOption[];
   businessTypeOptions: SelectOption[];
   error?: string;
   freightLevels: { id: string; levelName: string; freeFreightAllowance: number; freightRatePercent: number }[];
-  salesRepOptions: RepOption[];
-  saveAction: (formData: FormData) => void | Promise<void>;
+  loadCoverageAction: CoverageLoader;
+  saveAction: (formData: FormData) => Promise<AccountSaveResult>;
   statusOptions: SelectOption[];
   territoryOptions: SelectOption[];
 }) {
   return (
-    <section className="dashboard-panel">
-      <section className="form-header">
-        <div>
-          <h1>Create Account</h1>
-          <p>The ERP will generate the 10-digit Account No. after save.</p>
-        </div>
-        <Link className="secondary-action secondary-action--light" href="/?module=customers">
-          Back to Accounts
-        </Link>
-      </section>
+    <ErpFormPage
+      className="create-account"
+      title="Create Account"
+      description="Account number is generated automatically."
+      backHref={accountsHref}
+      backLabel="Back to Accounts"
+    >
 
       {error ? (
         <div className="form-alert">
@@ -56,15 +51,16 @@ export function AddCustomerForm({
         </div>
       ) : null}
 
-      <form action={saveAction} className="customer-form">
-        <fieldset>
-          <legend>Account</legend>
-          <div className="form-grid">
-            <label>
+      <AccountEntryForm saveAction={saveAction} accountsHref={accountsHref}
+        territoryOptions={territoryOptions} loadCoverageAction={loadCoverageAction}>
+        <ErpRequiredKey />
+        <ErpFormSection title="Account Information">
+          <ErpFormGrid columns={4} className="account-fields">
+            <label className="account-wide">
               Customer Name
               <input name="name" required />
             </label>
-            <label>
+            <label className="account-wide">
               Legal Name
               <input name="legal_name" />
             </label>
@@ -108,199 +104,50 @@ export function AddCustomerForm({
               Legacy Account No.
               <input name="legacy_account_id" />
             </label>
-            <label>
+            <label className="account-wide">
               State Resale Certificate No.
               <input name="state_resale_certificate_number" />
             </label>
-            <label className="checkbox-label">
-              <input name="is_sales_tax_exempt" type="checkbox" />
-              Sales tax exempt
-            </label>
-          </div>
-        </fieldset>
+            <ErpCheckbox name="is_sales_tax_exempt" label="Sales Tax Exempt" />
+          </ErpFormGrid>
+        </ErpFormSection>
 
-        <fieldset>
-          <legend>Main Location / Address</legend>
-          <p className="fieldset-note">
-            Additional locations can be added from the customer Locations tab
-            later.
-          </p>
-          <div className="form-grid">
-            <label>
-              Location Name
-              <input
-                name="location_name"
-                placeholder="Main showroom, warehouse, billing office..."
-              />
-            </label>
-            <label>
-              Address Line 1
-              <input name="address_line_1" />
-            </label>
-            <label>
-              Address Line 2
-              <input name="address_line_2" />
-            </label>
-            <label>
-              City
-              <input name="city" />
-            </label>
-            <LocationRegionFields />
-            <label>
-              Postal Code
-              <input name="postal_code" />
-            </label>
-            <LocationRoleFields defaultBillingAddress defaultDefaultShipTo />
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend>Contacts</legend>
-          <div className="form-subsection">
-            <h3>Main Location Contact</h3>
-            <p>
-              Additional location-specific contacts can be added from the
-              customer Contacts tab later.
-            </p>
-          </div>
-          <div className="form-grid">
-            <label>
-              Contact Name
-              <input name="main_location_contact_name" required />
-            </label>
-            <label>
-              Title
-              <input name="main_location_contact_title" />
-            </label>
-            <label>
-              Department
-              <input name="main_location_contact_department" />
-            </label>
-            <label>
-              Email
-              <input name="main_location_contact_email" required type="email" />
-            </label>
-            <label>
-              Phone
-              <input name="main_location_contact_phone" required />
-            </label>
-            <label>
-              Mobile
-              <input name="main_location_contact_mobile" />
-            </label>
-            <div className="checkbox-cluster">
-              <label className="checkbox-label">
-                <input name="main_contact_is_purchasing" type="checkbox" />
-                Purchasing Contact
-              </label>
-              <label className="checkbox-label">
+        <ErpFormSection title="Main Location / Address" help="Additional locations can be added later.">
+          <ErpFormGrid className="address-fields">
+            <div className="address-street">
+              <label>
+                Location Name
                 <input
-                  name="main_contact_is_warehouse_receiver"
-                  type="checkbox"
+                  name="location_name"
+                  placeholder="Main showroom, warehouse, billing office..."
                 />
-                Warehouse receiver
               </label>
-              <label className="checkbox-label">
-                <input
-                  name="main_contact_is_showroom_floor_sales"
-                  type="checkbox"
-                />
-                Showroom floor sales
+              <label>
+                Address Line 1
+                <input name="address_line_1" />
               </label>
-              <label className="checkbox-label">
-                <input
-                  name="main_contact_is_showroom_manager"
-                  type="checkbox"
-                />
-                Showroom manager
+              <label>
+                Address Line 2
+                <input name="address_line_2" />
               </label>
             </div>
-          </div>
+            <div className="address-locality">
+              <label>
+                City
+                <input name="city" />
+              </label>
+              <LocationRegionFields defaultPostalCode="" postalLabel="ZIP / Postal Code" />
+            </div>
+            <div className="checkbox-cluster">
+              <LocationRoleFields defaultBillingAddress defaultDefaultShipTo />
+            </div>
+          </ErpFormGrid>
+        </ErpFormSection>
 
-          <div className="form-subsection">
-            <h3>Billing Contact</h3>
-            <p>
-              This is the account-level billing contact used for invoice and AR
-              email defaults.
-            </p>
-          </div>
-          <div className="form-grid">
-            <label>
-              Contact Name
-              <input name="billing_contact_name" required />
-            </label>
-            <label>
-              Title
-              <input name="billing_contact_title" />
-            </label>
-            <label>
-              Department
-              <input
-                defaultValue="Accounting"
-                name="billing_contact_department"
-              />
-            </label>
-            <label>
-              Email
-              <input name="billing_contact_email" required type="email" />
-            </label>
-            <label>
-              Phone
-              <input name="billing_contact_phone" required />
-            </label>
-            <label>
-              Mobile
-              <input name="billing_contact_mobile" />
-            </label>
-          </div>
-        </fieldset>
+        <AccountContactFields showRoles={Boolean(error)} />
 
-        <PaymentTermsCreditFields />
-
-        <FreightTermsFields freightLevels={freightLevels} />
-
-        <fieldset>
-          <legend>Sales Rep / Territory</legend>
-          <p className="fieldset-note">Sales rep assignments apply only when the main location is a shipping address or showroom.</p>
-          <div className="form-grid">
-            <label>
-              Territory
-              <select defaultValue="" name="territory_id">
-                <option value="">Not assigned</option>
-                {territoryOptions.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Sales Rep
-              <select defaultValue="" name="sales_rep_selection">
-                <option value="">Not assigned</option>
-                {salesRepOptions.map((option) => (
-                  <option
-                    data-agency-id={option.agency_id}
-                    key={option.id}
-                    value={`${option.id}|${option.agency_id}`}
-                  >
-                    {option.name} / {option.agency_name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        </fieldset>
-
-        <div className="form-actions">
-          <button className="primary-action" type="submit">
-            Save Customer
-          </button>
-          <Link className="secondary-action secondary-action--light" href="/?module=customers">
-            Cancel
-          </Link>
-        </div>
-      </form>
-    </section>
+        <FreightTermsFields includePaymentTerms freightLevels={freightLevels} />
+      </AccountEntryForm>
+    </ErpFormPage>
   );
 }

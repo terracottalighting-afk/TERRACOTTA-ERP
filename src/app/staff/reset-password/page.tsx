@@ -8,7 +8,7 @@ export const metadata = { title: "Choose a new ERP password", referrer: "strict-
 export default async function ResetStaffPassword() {
   const state = staffRecoveryState((await cookies()).get(staffRecoveryCookie)?.value);
   return (
-    <StaffSignInCard title="Choose a new ERP password">
+    <StaffSignInCard title={state?.setup ? "Set your ERP password" : "Choose a new ERP password"}>
       <StaffResetPasswordForm recovery={state} />
     </StaffSignInCard>
   );

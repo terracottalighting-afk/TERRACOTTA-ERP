@@ -181,13 +181,70 @@ export function configuredContainerStatusOptions(value: unknown): ContainerStatu
   return unique;
 }
 
-export function availableContainerStatusOptions(options: ContainerStatusOption[], currentCode: string): ContainerStatusOption[] {
-  if (["partially_received", "delivered", "delivered_with_exceptions", "cancelled"].includes(currentCode)) return [];
+export function availableContainerStatusOptions(options: ContainerStatusOption[], currentCode: string, loadedDate?: string | null): ContainerStatusOption[] {
+  if (["partially_received", "received", "closed", "delivered", "delivered_with_exceptions", "cancelled"].includes(currentCode)) return [];
   const currentIndex = options.findIndex((option) => option.code === currentCode);
-  return options.filter((option, index) => !["delivered", "delivered_with_exceptions"].includes(option.code) && (option.code === "cancelled" || index > currentIndex));
+  const preparing = !loadedDate && ["draft", "booked"].includes(currentCode);
+  return options.filter((option, index) => {
+    if (["delivered", "delivered_with_exceptions"].includes(option.code)) return false;
+    if (option.code === "cancelled") return preparing;
+    if (!preparing && ["draft", "booked", "loaded"].includes(option.code)) return false;
+    return index > currentIndex;
+  });
+}
+
+// PostgreSQL columns arrive as numbers or decimal strings. Convert their
+// declared scales before multiplication. Only the database posts PO amounts.
+function scaled(value: string | number, places: number) {
+  const [whole, fraction = ""] = String(value).split(".");
+  if (!/^\d+$/.test(whole) || fraction.length > places || !/^\d*$/.test(fraction)) {
+    throw new Error("Invalid purchase order amount.");
+  }
+  return BigInt(whole + fraction.padEnd(places, "0"));
+}
+
+type Decimal = number | string;
+type Header = { subtotal_amount: Decimal; freight_amount: Decimal; total_amount: Decimal };
+type Merchandise = {
+  quantity_ordered: Decimal; unit_cost: Decimal; line_total: Decimal;
+  production_status: string; line_status: string;
+  quantity_exited_factory: Decimal; quantity_received: Decimal;
+};
+
+export const poDiscrepancy = "Purchase order totals do not match the product line amounts. Review the PO with Purchasing before continuing.";
+
+export function poAmountsMatch(order: Header, lines: Merchandise[]) {
+  try {
+    let cents = 0n;
+    for (const line of lines) {
+      const amount = scaled(line.line_total, 2);
+      const extended = scaled(line.quantity_ordered, 3) * scaled(line.unit_cost, 4);
+      if ((extended + 50000n) / 100000n !== amount) return false;
+      if (line.production_status === "cancelled" || line.line_status === "cancelled") {
+        if (Number(line.quantity_received) > 0 || Number(line.quantity_exited_factory) > 0 ||
+          ["received", "partially_received"].includes(line.line_status) || line.production_status === "exit_factory") return false;
+      } else cents += amount;
+    }
+    return cents === scaled(order.subtotal_amount, 2) && cents + scaled(order.freight_amount, 2) === scaled(order.total_amount, 2);
+  } catch {
+    return false;
+  }
 }
 
 export function expectedImportTariff(subtotal: number, tariffRatePercent = DEFAULT_IMPORT_TARIFF_RATE_PERCENT) {
-  return Math.round(subtotal * (tariffRatePercent / 100) * 100) / 100;
+  // Keep the configured precision. Round once to cents, half up.
+  const rate = String(tariffRatePercent);
+  const digits = rate.split(".")[1]?.length ?? 0;
+  const divisor = 100n * 10n ** BigInt(digits);
+  return Number((scaled(subtotal, 2) * scaled(rate, digits) + divisor / 2n) / divisor) / 100;
+}
+
+export function estimatedLandedTotal(total: number, tariff: number) {
+  return Number(scaled(total, 2) + scaled(tariff, 2)) / 100;
 }
 import type { InspectionPlan } from "./inspection-requirements";
+
+export const poStage=(status:string)=>({
+  draft:"Draft",ready_for_review:"Pending Approval",for_vendor_confirmation:"Awaiting Vendor Confirmation",
+  in_production:"Vendor Confirmed",confirmed:"Vendor Confirmed",closed:"Closed",cancelled:"Cancelled"
+}[status]??status.replaceAll("_"," ").replace(/\b\w/g,l=>l.toUpperCase()));

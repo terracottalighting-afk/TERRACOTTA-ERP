@@ -1,0 +1,91 @@
+.production-batches {
+  margin: 14px 0;
+  padding: clamp(12px, 1.6vw, 22px);
+  border: 1px solid #ded7cc;
+  border-radius: 8px;
+  min-width: 0;
+  background: #fffdfa;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.production-batches .pb-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.production-batches .pb-tools > :first-child { margin-right: auto; }
+.production-batches h3 { color: #115851; font-size: 18px; }
+.production-batches .form-grid label { display: grid; }
+.production-batches .form-grid :is(input,select,textarea) {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 8px 10px;
+  background: white;
+  color: #232d32;
+}
+.production-batches .form-grid input[readonly] { background: #f3f2ef; }
+.production-batches .pb-list { border: 1px solid #ded7cc; border-radius: 8px; }
+.production-batches .pb-list p { padding: 12px; }
+.production-batches .pb-row {
+  display: grid;
+  grid-template-columns: 1.35fr 1.1fr 1fr .65fr .78fr 1fr 1fr 1.45fr;
+  padding: 9px 12px;
+  gap: 12px;
+  align-items: center;
+}
+.production-batches .pb-row > * { min-width: 0; }
+.production-batches .pb-row + .pb-row { border-top: 1px solid #ded7cc; }
+.production-batches .pb-head { background: #f7f1e7; color: #115851; font-weight: 600; border-radius: 8px 8px 0 0; }
+.production-batches .pb-row[data-selected=true] { background: #e1f3ee; }
+.production-batches .pb-details { display: grid; gap: 10px; }
+.production-batches .pb-row button { white-space: normal; text-align: left; }
+@media(max-width: 1050px) {
+  .production-batches .pb-head { display: none; }
+  .production-batches .pb-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .production-batches [data-label]::before { content: attr(data-label); display: block; font-size: 13px; color: #526167; }
+}
+@media(max-width: 640px) {
+  .erp-form-page.production-batches .form-grid { grid-template-columns: minmax(0,1fr); }
+  .production-batches .erp-form-actions { flex-wrap: wrap; }
+}
+
+.production-batches > .pb-tools { margin-bottom: 12px; }
+.production-batches > .pb-tools h3 { margin-block: 0; }
+.production-batches > .fieldset-note { margin: 9px 0 12px; }
+.production-batches .pb-details {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid #ded7cc;
+  border-radius: 8px;
+}
+.production-batches .pb-details p { margin: 0; }
+.production-batches .pb-details .pb-tools + .pb-tools,
+.production-batches .pb-details p + .pb-tools { border-top: 1px solid #ded7cc; padding-top: 10px; }
+.production-batches button.text-action {
+  cursor: pointer;
+  padding: 3px 0;
+  background: transparent;
+  color: #08665e;
+  border: 0;
+  font: inherit;
+  font-weight: 600;
+}
+.production-batches button.text-action:focus-visible { outline: 2px solid #0f766e; outline-offset: 2px; }
+.production-batches .pb-row[data-selected=true] strong { color: #115851; }
+.production-batches .pb-tools .text-action { color: #b42318; }
+.production-batches .pb-tools button { font-size: 15px; }
+.production-batches .pb-row button { justify-self: start; }
+
+/* Embedded editors share the PO page scroll. Keep the buttons below every field. */
+.erp-form-page.production-batches .erp-form-actions {
+  position: static;
+  margin: 0;
+  padding: 10px 0 0;
+  box-shadow: none;
+}
+.erp-form-page.production-batches .erp-form-actions button {
+  white-space: normal;
+  height: auto;
+  min-height: 40px;
+}

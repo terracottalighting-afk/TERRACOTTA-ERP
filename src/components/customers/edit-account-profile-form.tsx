@@ -1,9 +1,11 @@
-import Link from "next/link";
-
+import type { ErpEditorAction } from "@/components/ui/erp-form";
 import { ModulePlaceholder } from "@/components/ui";
+import { ErpCheckbox, ErpFormGrid, ErpFormPage, ErpFormSection, ErpRequiredKey } from "@/components/ui/erp-form";
+import { ProfileEntryForm } from "./profile-entry-form";
 import { customerProfileBillingHref } from "./customer-breadcrumb";
 
 type CustomerAccount = {
+  account_number: string | null;
   account_type_id: string;
   business_type_id: string;
   default_discount_percent: number;
@@ -37,7 +39,7 @@ export async function EditAccountProfileForm({
   loadCustomerDashboard: (
     customerId: string,
   ) => Promise<CustomerDashboardForAccountProfile>;
-  saveAction: (formData: FormData) => void | Promise<void>;
+  saveAction: ErpEditorAction;
 }) {
   if (!customerId) {
     return (
@@ -48,28 +50,17 @@ export async function EditAccountProfileForm({
   const dashboard = await loadCustomerDashboard(customerId);
   const customer = dashboard.customer;
 
+  const backHref = customerProfileBillingHref(customerId);
+
   return (
-    <section className="dashboard-panel customer-account-editor">
-      <header className="record-hero customer-account-editor-header">
-        <div>
-          <h1>Edit Account Profile</h1>
-          <p>{customer.name}</p>
-        </div>
-      </header>
-
-      {error ? (
-        <div className="form-alert" role="alert">
-          {error === "missing_required"
-            ? "Customer name, account type, and business type are required."
-            : decodeURIComponent(error)}
-        </div>
-      ) : null}
-
-      <form action={saveAction} className="customer-form customer-account-editor-form">
+    <ErpFormPage className="profile-entry" title="Edit Account Profile"
+      description={[customer.name, customer.account_number].filter(Boolean).join(" · ")}
+      backHref={backHref} backLabel="Back to Customer Account">
+      <ProfileEntryForm key={customerId} backHref={backHref} saveAction={saveAction} error={error}>
         <input name="customer_id" type="hidden" value={customerId} />
-        <fieldset>
-          <legend>Account Profile</legend>
-          <div className="form-grid">
+        <ErpRequiredKey />
+        <ErpFormSection title="Account Information">
+          <ErpFormGrid className="profile-fields">
             <label>
               Customer Name
               <input defaultValue={customer.name} name="name" required />
@@ -81,7 +72,7 @@ export async function EditAccountProfileForm({
                 name="legal_name"
               />
             </label>
-            <label>
+            <label className="profile-type">
               Account Type
               <select
                 defaultValue={customer.account_type_id}
@@ -95,7 +86,7 @@ export async function EditAccountProfileForm({
                 ))}
               </select>
             </label>
-            <label>
+            <label className="profile-type">
               Business Type
               <select
                 defaultValue={customer.business_type_id}
@@ -109,7 +100,7 @@ export async function EditAccountProfileForm({
                 ))}
               </select>
             </label>
-            <label>
+            <label className="profile-discount">
               Default Discount %
               <input
                 defaultValue={customer.default_discount_percent}
@@ -126,28 +117,11 @@ export async function EditAccountProfileForm({
                 name="state_resale_certificate_number"
               />
             </label>
-            <label className="checkbox-label account-profile-tax-exempt">
-              <input
-                defaultChecked={customer.is_sales_tax_exempt}
-                name="is_sales_tax_exempt"
-                type="checkbox"
-              />
-              Sales tax exempt
-            </label>
-          </div>
-        </fieldset>
-        <div className="form-actions">
-          <button className="primary-action" type="submit">
-            Save Account Profile
-          </button>
-          <Link
-            className="secondary-action secondary-action--light"
-            href={customerProfileBillingHref(customerId)}
-          >
-            Cancel
-          </Link>
-        </div>
-      </form>
-    </section>
+            <ErpCheckbox defaultChecked={customer.is_sales_tax_exempt}
+              name="is_sales_tax_exempt" label="Sales Tax Exempt" />
+          </ErpFormGrid>
+        </ErpFormSection>
+      </ProfileEntryForm>
+    </ErpFormPage>
   );
 }

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { loadStaffIdentity } from "@/lib/staff-access";
+import { erpWorkspaceHref, staffMayUse } from "@/lib/erp-workspace-access";
 import { ProductPerformanceReport, type ProductPerformanceReportProps } from "@/components/reports/product-performance-report";
 import { BestSellersReport } from "@/components/reports/best-sellers-report";
 import { WorstSellersReport } from "@/components/reports/worst-sellers-report";
@@ -102,8 +104,15 @@ export async function ReportsDashboard({ categoryId, tabId, productId, productQu
   auditField?: string;
   auditRun?: string;
 }) {
+  const identity = await loadStaffIdentity();
+  if (!await staffMayUse(identity, "reports.dashboard")) return <p role="alert">You do not have access to this report.</p>;
+  const [canDownload, canEmail] = await Promise.all([
+    staffMayUse(identity, "reports.best_sellers_delivery"),
+    staffMayUse(identity, "reports.best_sellers_delivery", "write"),
+  ]);
   const category = categories.find((item) => item.id === categoryId) ?? categories[0];
   const tab = category.tabs.find((item) => item.id === tabId) ?? category.tabs[0];
+  const canOpenLinkedWorkspace = tab.workspace && await erpWorkspaceHref(identity, tab.workspace);
   const { data: definition, error } = tab.reportCode
     ? await createSupabaseUntypedAdminClient().from("report_definition")
       .select("name,description").eq("report_code", tab.reportCode).maybeSingle()
@@ -346,7 +355,7 @@ export async function ReportsDashboard({ categoryId, tabId, productId, productQu
         </div>
         <p>{useTabCopy || isProductPerformance ? tab.description : definition?.description ?? tab.description}</p>
         {isProductPerformance && performanceReport ? <ProductPerformanceReport report={performanceReport} />
-          : isBestSellers ? <BestSellersReport brandId={brandId ?? ""} brands={sellerBrands} data={bestData} emailConfigured={Boolean(process.env.POSTMARK_SERVER_TOKEN && process.env.POSTMARK_FROM_EMAIL)} emailError={emailError} error={sellerFilterError ?? bestError} from={bestRange.from} period={bestRange.period} sent={sent === "1"} sort={bestSort} territoryId={territoryId ?? ""} territories={bestTerritories} to={bestRange.to} />
+          : isBestSellers ? <BestSellersReport brandId={brandId ?? ""} brands={sellerBrands} canDownload={canDownload} canEmail={canEmail} data={bestData} emailConfigured={Boolean(process.env.POSTMARK_SERVER_TOKEN && process.env.POSTMARK_FROM_EMAIL)} emailError={emailError} error={sellerFilterError ?? bestError} from={bestRange.from} period={bestRange.period} sent={sent === "1"} sort={bestSort} territoryId={territoryId ?? ""} territories={bestTerritories} to={bestRange.to} />
           : isWorstSellers ? <WorstSellersReport brandId={brandId ?? ""} brands={sellerBrands} data={worstData} error={sellerFilterError ?? worstError} from={bestRange.from} period={bestRange.period} threshold={worstThreshold} to={bestRange.to} />
           : isClaims ? <ClaimsReport data={claimsData} error={claimsError} from={bestRange.from} period={bestRange.period} sort={claimsSort} to={bestRange.to} />
           : isStock ? <StockReport data={stockData} error={stockError} sort={stockSort} threshold={worstThreshold} />
@@ -361,9 +370,9 @@ export async function ReportsDashboard({ categoryId, tabId, productId, productQu
           : isCustomerSupportOverview ? <CustomerSupportOverviewReport brandId={brandId ?? ""} data={supportData} error={supportError} from={supportRange.from} period={supportRange.period} to={supportRange.to} />
           : isPurchasingExpenses ? <PurchasingExpensesReport data={expenseData} error={expenseError} from={expenseRange.from} period={expenseRange.period} to={expenseRange.to} />
           : isProductsPurchased ? <ProductsPurchasedReport data={purchasedData} error={purchasedError} from={expenseRange.from} period={expenseRange.period} to={expenseRange.to} />
-          : tab.workspace ? (
+          : tab.workspace ? canOpenLinkedWorkspace ? (
             <Link className="primary-action reports-workspace-action" href={reportWorkspaceHref(tab.workspace)}>{tab.label}</Link>
-          )
+          ) : <p>You do not have access to this workspace.</p>
           : <p className="reports-context-note">This report is currently unavailable.</p>}
         {error ? <p className="form-error" role="alert">Report definitions could not be loaded: {error.message}</p> : null}
       </section>

@@ -6,7 +6,11 @@ export const runtime = "nodejs";
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
+import { denyUnlessStaffMayUse } from "@/lib/erp-workspace-access";
+
 export async function GET(request: Request) {
+  const denied = await denyUnlessStaffMayUse("purchasing.packing_pdf");
+  if (denied) return denied;
   const params = new URL(request.url).searchParams;
   const container = params.get("container");
   const vendor = params.get("vendor");

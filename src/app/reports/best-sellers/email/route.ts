@@ -1,10 +1,15 @@
-"use server";
-
-import { redirect } from "next/navigation";
+import type { NextRequest } from "next/server";
+import { denyUnlessStaffMayUse } from "@/lib/erp-workspace-access";
 import { loadBestSellersReport } from "@/lib/best-sellers-report";
 import { generateBestSellersPdf } from "@/lib/best-sellers-pdf";
 
-export async function sendBestSellersReportAction(formData: FormData) {
+export async function POST(request: NextRequest) {
+  const denied = await denyUnlessStaffMayUse("reports.best_sellers_delivery", "write");
+  if (denied) return denied;
+  if (request.headers.get("origin") !== request.nextUrl.origin) {
+    return new Response("Invalid origin.", { status: 403 });
+  }
+  const formData = await request.formData();
   const period = String(formData.get("report_period") ?? "1y");
   const from = String(formData.get("report_from") ?? "");
   const to = String(formData.get("report_to") ?? "");
@@ -46,5 +51,6 @@ export async function sendBestSellersReportAction(formData: FormData) {
   }
   if (errorMessage) params.set("report_email_error", errorMessage);
   else params.set("report_sent", "1");
-  redirect(`/?${params}`);
+  const destination = new URL(`/?${params}`, request.nextUrl.origin);
+  return Response.redirect(destination, 303);
 }

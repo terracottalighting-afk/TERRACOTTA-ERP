@@ -11,7 +11,7 @@ function subscribeToHash(onChange: () => void) {
 const getToken = () => new URLSearchParams(window.location.hash.slice(1)).get("token_hash") ?? "";
 const getServerToken = () => null;
 
-export function StaffResetPasswordForm({ recovery }: { recovery: { requiresMfa: boolean } | null }) {
+export function StaffResetPasswordForm({ recovery }: { recovery: { requiresMfa: boolean; setup?: boolean } | null }) {
   const token = useSyncExternalStore(subscribeToHash, getToken, getServerToken);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -80,7 +80,8 @@ export function StaffResetPasswordForm({ recovery }: { recovery: { requiresMfa: 
           <button className="primary-action" type="submit" disabled={busy}>{busy ? "Saving…" : "Save new password"}</button>
         </form>
       ) : !error ? <p>This reset link is missing or invalid.</p> : null}
-      <div><Link className="text-action" href="/staff/forgot-password">Request a new link</Link></div>
+      {needsNewLink || (!canStart && !canFinish) ? <p>For first-time setup, ask your administrator to resend the password setup link.</p> : null}
+      {!recovery?.setup && <div><Link className="text-action" href="/staff/forgot-password">Request a new link</Link></div>}
     </>
   );
 }

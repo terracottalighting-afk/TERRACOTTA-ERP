@@ -1,5 +1,7 @@
 "use server";
 
+import { requireErpPermission } from "@/lib/erp-workspace-access";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -18,6 +20,7 @@ const rankKeys: PaymentRiskRankKey[] = [
 ];
 
 export async function savePaymentRiskSettingsAction(formData: FormData) {
+  await requireErpPermission("admin.settings");
   const errorUrl = (message: string) =>
     `/?module=admin&admin_tab=customers&error=${encodeURIComponent(message)}#payment-risk-settings`;
   const lookbackMonths = Number(formData.get("lookback_months"));

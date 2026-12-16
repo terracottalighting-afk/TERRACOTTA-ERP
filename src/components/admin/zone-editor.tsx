@@ -1,7 +1,7 @@
+import type { ErpEditorAction } from "@/components/ui/erp-form";
+import { CompactEditor } from "@/components/ui/compact-editor";
 import Link from "next/link";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-
-type FormAction = (formData: FormData) => Promise<void>;
 
 export function ZoneEditor({
   createAction,
@@ -10,9 +10,9 @@ export function ZoneEditor({
   warehouseId,
   zoneId,
 }: {
-  createAction: FormAction;
+  createAction: ErpEditorAction;
   error?: string;
-  saveAction: FormAction;
+  saveAction: ErpEditorAction;
   warehouseId?: string;
   zoneId?: string;
 }) {
@@ -20,10 +20,28 @@ export function ZoneEditor({
   return <ZoneEditorForm createAction={createAction} error={error} saveAction={saveAction} warehouseId={warehouseId} zoneId={zoneId} />;
 }
 
-async function ZoneEditorForm({ createAction, error, saveAction, warehouseId, zoneId }: { createAction: FormAction; error?: string; saveAction: FormAction; warehouseId: string; zoneId?: string }) {
+async function ZoneEditorForm({ createAction, error, saveAction, warehouseId, zoneId }: { createAction: ErpEditorAction; error?: string; saveAction: ErpEditorAction; warehouseId: string; zoneId?: string }) {
   const { data: zone, error: zoneError } = zoneId ? await createSupabaseAdminClient().from("warehouse_zone").select("id, zone_code, name, description").eq("id", zoneId).eq("warehouse_id", warehouseId).maybeSingle() : { data: null, error: null };
   if (zoneError) throw new Error(zoneError.message);
   if (zoneId && !zone) return <section className="dashboard-panel"><p className="empty-state">Zone not found for this warehouse.</p></section>;
   const editing = Boolean(zone);
-  return <section className="dashboard-panel"><section className="account-header"><div><span className="eyebrow">Warehouse Settings</span><h2>{editing ? "Edit Zone" : "Add Zone"}</h2><Link className="text-action" href={`/?module=admin-warehouse&warehouse=${warehouseId}`}>Back to Warehouse</Link></div></section>{error ? <p className="form-error">{error}</p> : null}<form action={editing ? saveAction : createAction} className="form-stack"><input name="warehouse_id" type="hidden" value={warehouseId} />{editing ? <input name="zone_id" type="hidden" value={zone?.id ?? ""} /> : null}<fieldset><legend>Zone Information</legend><div className="form-grid"><label>Zone Code<input defaultValue={zone?.zone_code ?? ""} name="zone_code" required /></label><label>Zone Name<input defaultValue={zone?.name ?? ""} name="name" required /></label><label>Zone Description<textarea defaultValue={zone?.description ?? ""} name="description" /></label></div></fieldset><div className="form-actions"><button className="primary-action" type="submit">{editing ? "Save Zone Changes" : "Create Zone"}</button><Link className="secondary-action" href={`/?module=admin-warehouse&warehouse=${warehouseId}`}>Cancel</Link></div></form></section>;
+  const { data: warehouse, error: warehouseError } = await createSupabaseAdminClient()
+    .from("warehouse").select("warehouse_code, name").eq("id", warehouseId).maybeSingle();
+  if (warehouseError) throw new Error(warehouseError.message);
+  const back = `/?module=admin-warehouse&warehouse=${warehouseId}`;
+  return <section className="warehouse-entry">
+    <div className="warehouse-context">
+      <strong>Warehouse · {warehouse ? warehouse.warehouse_code + " / " + warehouse.name : warehouseId}</strong>
+      <Link className="secondary-action secondary-action--light" href={back}>Back to Warehouse</Link>
+    </div>
+    <CompactEditor layout="code" title="Zone Information"
+      key={warehouseId + ":" + (zoneId ?? "new")} error={error}
+      errorField="zone_code"
+      saveAction={editing ? saveAction : createAction} submitLabel={editing ? "Save Changes" : "Create Zone"} cancel={back}>
+      <input name="warehouse_id" type="hidden" value={warehouseId} />{editing ? <input name="zone_id" type="hidden" value={zone?.id ?? ""} /> : null}
+      <label>Zone Code<input defaultValue={zone?.zone_code ?? ""} name="zone_code" required /></label>
+      <label>Zone Name<input defaultValue={zone?.name ?? ""} name="name" required /></label>
+      <label className="full-width-field">Zone Description<textarea defaultValue={zone?.description ?? ""} name="description" /></label>
+    </CompactEditor>
+  </section>;
 }

@@ -1,7 +1,7 @@
 import type { ContainerScheduleField } from "./container-schedule";
 
 const purchasingListKeys = [
-  "purchasing_tab", "purchasing_po_status", "purchasing_container_status", "purchasing_container_q", "purchasing_invoice_status",
+  "purchasing_tab", "purchasing_po_status", "purchasing_po_q", "purchasing_po_page", "purchasing_po_page_size", "purchasing_container_status", "purchasing_container_q", "purchasing_invoice_status",
   "purchasing_vendor_status", "purchasing_vendor_q", "purchasing_report", "purchasing_report_from", "purchasing_report_to",
   "purchasing_product_from", "purchasing_product_to", "purchasing_product_sort", "purchasing_product_q",
 ] as const;
@@ -24,6 +24,16 @@ export function purchasingReturnState(value?: string) {
   const list = purchasingListState(value);
   if (list || !value || typeof value !== "string" || value.length > 3000) return list;
   const input = new URLSearchParams(value.replace(/^\/\?/, ""));
+  const po=input.get("purchase_order"), section=input.get("po_tab");
+  if(input.get("module")==="vendor-purchase-order" && po && uuid.test(po) && section && ["containers","ex_factory_qa","profile","order_products","batches","history","receiving"].includes(section)){
+    const state=new URLSearchParams({module:"vendor-purchase-order",purchase_order:po,po_tab:section});
+    const prior=input.get("purchasing_return");
+    if(prior && ["vendor","purchasing"].includes(new URLSearchParams(prior).get("module")??"")){
+      const safe=purchasingReturnState(prior);
+      if(safe)state.set("purchasing_return",safe);
+    }
+    return state.toString();
+  }
   const vendor = input.get("vendor");
   const tab = input.get("vendor_tab");
   if (input.get("module") !== "vendor" || !vendor || !uuid.test(vendor) || !tab || !vendorTabs.has(tab)) return undefined;

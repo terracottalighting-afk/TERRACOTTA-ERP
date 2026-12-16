@@ -8,7 +8,7 @@ export const staffRecoveryPath = "/staff/reset-password";
 export const staffRecoveryCookie = "erp-staff-password-recovery";
 export const staffRecoveryMaxAge = 10 * 60;
 
-type RecoverySession = { access_token: string; refresh_token: string; expiresAt: number; factorId: string | null };
+type RecoverySession = { access_token: string; refresh_token: string; expiresAt: number; factorId: string | null; setup?: boolean };
 
 function recoveryCookieKey() {
   const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -37,7 +37,7 @@ function openRecoverySession(cookie: string | undefined): RecoverySession | null
 
 export function staffRecoveryState(cookie: string | undefined) {
   const session = openRecoverySession(cookie);
-  return session ? { requiresMfa: Boolean(session.factorId) } : null;
+  return session ? { requiresMfa: Boolean(session.factorId), ...(session.setup && { setup: true }) } : null;
 }
 
 function recoveryClient() {
@@ -51,9 +51,9 @@ function recoveryClient() {
   });
 }
 
-function recoveryRedirect() {
+function recoveryRedirect(setup = false) {
   const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-  const base = process.env.ERP_BASE_URL || (vercelHost ? `https://${vercelHost}` : "");
+  const base = (setup && process.env.ERP_INVITATION_BASE_URL) || process.env.ERP_BASE_URL || (vercelHost ? `https://${vercelHost}` : "");
   if (!base) return null;
   try {
     const url = new URL(staffRecoveryPath, base);
@@ -68,17 +68,29 @@ function recoveryRedirect() {
 
 type StaffLookup = { email: string } | { id: string } | { auth_user_id: string };
 
-async function findRecoverableStaff(db: ReturnType<typeof createSupabaseAdminClient>, lookup: StaffLookup) {
+async function findRecoverableStaff(db: ReturnType<typeof createSupabaseAdminClient>, lookup: StaffLookup, mode: "reset" | "setup" | "redeem" = "reset") {
   const [key, value] = Object.entries(lookup)[0];
   const { data, error } = await db.from("user_account").select("id, email, auth_user_id, last_login_at")
     .eq("user_type", "internal").eq("is_active", true).eq(key, value).maybeSingle();
   if (error) throw error;
-  return data?.auth_user_id && data.last_login_at ? { ...data, auth_user_id: data.auth_user_id } : null;
+  if (!data?.auth_user_id) return null;
+  const setup = !data.last_login_at;
+  if (mode !== "redeem" && setup !== (mode === "setup")) return null;
+  if (setup) {
+    // Require an accepted invitation on the same linked identity at each step.
+    const result = await db.auth.admin.getUserById(data.auth_user_id);
+    const user = result.data.user;
+    if (result.error || !user?.invited_at || !user.email_confirmed_at || user.id !== data.auth_user_id
+      || user.email?.toLowerCase() !== data.email.toLowerCase()) return null;
+  }
+  return { ...data, auth_user_id: data.auth_user_id, setup };
 }
 
 async function sendResetEmail(db: ReturnType<typeof createSupabaseAdminClient>, staff: NonNullable<Awaited<ReturnType<typeof findRecoverableStaff>>>, redirectTo: string) {
-  const { data, error } = await db.auth.admin.getUserById(staff.auth_user_id);
-  if (error || data.user?.email?.toLowerCase() !== staff.email.toLowerCase()) return false;
+  if (!staff.setup) {
+    const { data, error } = await db.auth.admin.getUserById(staff.auth_user_id);
+    if (error || data.user?.email?.toLowerCase() !== staff.email.toLowerCase()) return false;
+  }
 
   // Supabase Auth enforces the per-address cooldown and project-wide email rate limits.
   const { error: sendError } = await recoveryClient().auth.resetPasswordForEmail(staff.email, { redirectTo });
@@ -102,19 +114,21 @@ export async function requestStaffPasswordReset(form: FormData) {
   return destination;
 }
 
-export async function sendStaffPasswordResetAsAdmin(actorId: string, targetId: string) {
-  const redirect = recoveryRedirect();
+export async function sendStaffPasswordResetAsAdmin(actorId: string, targetId: string, mode: "reset" | "setup" = "reset") {
+  const setup = mode === "setup";
+  const redirect = recoveryRedirect(setup);
   if (!redirect) return { error: "The ERP password reset URL has not been configured." };
 
   try {
     const db = createSupabaseAdminClient();
-    const staff = await findRecoverableStaff(db, { id: targetId });
+    const staff = await findRecoverableStaff(db, { id: targetId }, mode);
+    if (!staff && setup) return { error: "Refresh the account. Setup requires an active employee with an accepted invitation and no previous ERP sign-in." };
     if (!staff) return { error: "Password recovery is available for active staff who have previously signed in." };
 
     const audit = (outcome: "requested" | "sent" | "failed") => db.from("audit_log").insert({
       entity_type: "user_account",
       entity_id: staff.id,
-      action: "staff_password_reset_email",
+      action: setup ? "staff_password_setup_email" : "staff_password_reset_email",
       changed_by_user_id: actorId,
       new_values_json: { outcome },
     });
@@ -124,7 +138,7 @@ export async function sendStaffPasswordResetAsAdmin(actorId: string, targetId: s
     const { error: auditError } = await audit(sent ? "sent" : "failed");
     if (sent && auditError) return { error: "The reset email was sent, but its outcome could not be recorded." };
     if (!sent) return { error: "The reset email could not be sent. Check the staff account and Auth email delivery before retrying." };
-    return { notice: "Password reset email sent." };
+    return { notice: setup ? "Password setup link sent in a password reset email." : "Password reset email sent." };
   } catch {
     return { error: "The reset request could not be completed. Check the staff account before retrying." };
   }
@@ -142,7 +156,7 @@ export async function beginStaffPasswordReset(form: FormData) {
 
   let issued = false;
   try {
-    const staff = await findRecoverableStaff(createSupabaseAdminClient(), { auth_user_id: data.user.id });
+    const staff = await findRecoverableStaff(createSupabaseAdminClient(), { auth_user_id: data.user.id }, "redeem");
     if (!staff || data.user.email?.toLowerCase() !== staff.email.toLowerCase()) return invalidLink;
 
     const { data: enrolled, error: factorError } = await auth.mfa.listFactors();
@@ -151,7 +165,7 @@ export async function beginStaffPasswordReset(form: FormData) {
     const factorId = enrolled.totp[0]?.id ?? null;
     if (factors.length && !factorId) return { error: "Contact your ERP administrator for help with your authenticator.", requestNewLink: true };
     const expiresAt = Math.min(Date.now() + staffRecoveryMaxAge * 1000, (data.session.expires_at ?? Number.POSITIVE_INFINITY) * 1000);
-    const cookie = sealRecoverySession({ access_token: data.session.access_token, refresh_token: data.session.refresh_token, expiresAt, factorId });
+    const cookie = sealRecoverySession({ access_token: data.session.access_token, refresh_token: data.session.refresh_token, expiresAt, factorId, setup: staff.setup });
     if (cookie.length > 3800) throw new Error("Recovery session is too large.");
     issued = true;
     return { cookie };
@@ -177,7 +191,7 @@ export async function completeStaffPasswordReset(form: FormData, cookie: string 
   let changed = false;
   let retryMfa = false;
   try {
-    const staff = await findRecoverableStaff(createSupabaseAdminClient(), { auth_user_id: data.user.id });
+    const staff = await findRecoverableStaff(createSupabaseAdminClient(), { auth_user_id: data.user.id }, session.setup ? "setup" : "reset");
     if (!staff || data.user.email?.toLowerCase() !== staff.email.toLowerCase()) return invalidLink;
 
     if (session.factorId) {

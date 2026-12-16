@@ -121,6 +121,7 @@ function PutawaySubmit({ disabled }: { disabled: boolean }) {
 }
 
 function PutawayForm({ balanceId, destinations, onSubmit, quantity }: { balanceId: string; destinations: WarehouseDashboardData["putawayLocations"]; onSubmit: FormAction; quantity: number }) {
+  const [requestId]=useState(()=>crypto.randomUUID());
   const [zoneId, setZoneId] = useState("");
   const [aisleId, setAisleId] = useState("");
   const [sectionId, setSectionId] = useState("");
@@ -131,6 +132,8 @@ function PutawayForm({ balanceId, destinations, onSubmit, quantity }: { balanceI
 
   return <form action={onSubmit} className="warehouse-putaway-form">
     <input name="balance_id" type="hidden" value={balanceId} />
+    <input name="request_id" type="hidden" value={requestId} suppressHydrationWarning/>
+    <input name="expected_quantity" type="hidden" value={quantity}/>
     <div className="warehouse-putaway-location-fields">
       <label>Zone<select onChange={(event) => { setZoneId(event.target.value); setAisleId(""); setSectionId(""); }} required value={zoneId}><option value="">Select zone</option>{zones.map((zone) => <option key={zone.id} value={zone.id}>{zone.label}</option>)}</select></label>
       <label>Aisle<select disabled={!zoneId} onChange={(event) => { setAisleId(event.target.value); setSectionId(""); }} required value={aisleId}><option value="">{zoneId ? "Select aisle" : "Select zone first"}</option>{aisles.map((aisle) => <option key={aisle.id} value={aisle.id}>{aisle.label}</option>)}</select></label>
@@ -370,6 +373,10 @@ function SpecialStockList({ demolished, rows, searching, warehouseReturn }: { de
   </div>;
 }
 
+function useWarehouseRows<T extends { warehouseId: string }>(rows: T[], warehouseId: string) {
+  return useMemo(() => rows.filter((row) => !warehouseId || row.warehouseId === warehouseId), [rows, warehouseId]);
+}
+
 export function WarehouseDashboard({ closeExceptionAction, dashboard, error, notice, putawayAction }: { closeExceptionAction: FormAction; dashboard: WarehouseDashboardData; error?: string; notice?: string; putawayAction: FormAction }) {
   const routerQuery = useSearchParams().toString();
   // Update controlled filters synchronously while Next.js reconciles the history entry.
@@ -448,8 +455,8 @@ export function WarehouseDashboard({ closeExceptionAction, dashboard, error, not
   const summaryScope = selectedWarehouse
     ? warehouseNameLabel(selectedWarehouse.name, !selectedWarehouse.isActive)
     : warehouseId ? "Warehouse not found" : "Across active and inactive warehouses";
-  const receiving = useMemo(() => dashboard.receiving.filter((row) => !warehouseId || row.warehouseId === warehouseId), [dashboard.receiving, warehouseId]);
-  const inventory = useMemo(() => dashboard.inventory.filter((row) => !warehouseId || row.warehouseId === warehouseId), [dashboard.inventory, warehouseId]);
+  const receiving = useWarehouseRows(dashboard.receiving, warehouseId);
+  const inventory = useWarehouseRows(dashboard.inventory, warehouseId);
   const skuSets = useMemo(() => {
     const groups = stockGroupsByProduct(inventory.filter((row) => !row.isPart));
     return new Map([...groups].flatMap(([id, balances]) => {

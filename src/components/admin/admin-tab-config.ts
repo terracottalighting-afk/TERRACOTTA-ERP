@@ -2,7 +2,8 @@ export const adminAreaGroups = [
   {
     label: "Company & Access",
     areas: [
-      { id: "users", label: "Users and Roles" },
+      { id: "users", label: "Staff & Access" },
+      { id: "roles", label: "Roles & Permissions" },
       { id: "brands", label: "Brands" },
       { id: "sign_in_appearance", label: "Sign-in Appearance" },
       { id: "customers", label: "Customer Settings" },

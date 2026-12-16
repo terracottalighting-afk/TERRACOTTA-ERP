@@ -185,7 +185,7 @@ export function EditDropshipSettingsForm({
               <div className="collect-account-summary">
                 <strong>Account Collect Carrier Details</strong>
                 <span>Ground: {freightPolicy?.default_ground_carrier ?? "Not set"}{freightPolicy?.default_ground_carrier_account_number ? ` | Account ${freightPolicy.default_ground_carrier_account_number}` : ""}</span>
-                <span>LTL: {freightPolicy?.default_ltl_carrier ?? "Not set"}{freightPolicy?.default_ltl_carrier_account_number ? ` | Account ${freightPolicy.default_ltl_carrier_account_number}` : ""}</span>
+                <span>Truck Freight / LTL: {freightPolicy?.default_ltl_carrier ?? "Not set"}{freightPolicy?.default_ltl_carrier_account_number ? ` | Account ${freightPolicy.default_ltl_carrier_account_number}` : ""}</span>
               </div>
             ) : (
               <div className="dropship-override-fields">
@@ -198,11 +198,11 @@ export function EditDropshipSettingsForm({
                   <input defaultValue={freightPolicy?.dropship_default_ground_carrier_account_number ?? ""} name="dropship_ground_collect_account_number" />
                 </label>
                 <label>
-                  LTL Carrier
-                  <input defaultValue={freightPolicy?.dropship_default_ltl_carrier ?? ""} name="dropship_ltl_collect_carrier" placeholder="Customer-provided LTL carrier" />
+                  Truck Freight / LTL Carrier
+                  <input defaultValue={freightPolicy?.dropship_default_ltl_carrier ?? ""} name="dropship_ltl_collect_carrier" placeholder="Customer-provided Truck Freight / LTL carrier" />
                 </label>
                 <label>
-                  LTL Carrier Account No.
+                  Truck Freight / LTL Carrier Account No.
                   <input defaultValue={freightPolicy?.dropship_default_ltl_carrier_account_number ?? ""} name="dropship_ltl_collect_account_number" />
                 </label>
               </div>

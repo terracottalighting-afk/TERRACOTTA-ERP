@@ -92,8 +92,8 @@ export function CustomerListOverview({
     if (filters.advanced) params.set("customer_advanced", "1");
     return `/?${params.toString()}`;
   };
-  const customerListUrl = (showAdvanced: boolean, pageNumber = 1) => {
-    const params = new URLSearchParams({ module: isObsoleteList ? "obsolete-customers" : "customers" });
+  const customerListUrl = (showAdvanced: boolean, pageNumber = 1, module = isObsoleteList ? "obsolete-customers" : "customers") => {
+    const params = new URLSearchParams({ module });
     params.set("customer_page_size", String(pageSize));
     if (pageNumber > 1) params.set("customer_page", String(pageNumber));
     if (query) params.set("q", query);
@@ -120,7 +120,7 @@ export function CustomerListOverview({
               message={`This will move ${selectedCount} ${selectedCount === 1 ? "account" : "accounts"} to Obsolete Accounts.`}
               title="Delete selected accounts?"
             />
-            <Link className="primary-action" href="/?module=add-customer">Create Account</Link>
+            <Link className="primary-action" href={customerListUrl(filters.advanced, page, "add-customer")}>Create Account</Link>
           </div>
         </div>
       ) : null}

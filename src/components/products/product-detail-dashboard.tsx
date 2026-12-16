@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import { StatusBadge } from "@/components/ui";
 import { isMarketingMaterialsCategory } from "@/lib/product-setup-category";
 import type { ProductStatusAction } from "@/lib/product-lifecycle";
@@ -235,11 +235,11 @@ export function ProductDetailDashboard({
   const currentTab = tabSelection.productId === product?.id && tabSelection.serverTab === selectedTab
     ? tabSelection.tab
     : selectedTab;
-  const setCurrentTab = (tab: string) => setTabSelection({
+  const setCurrentTab = useCallback((tab: string) => setTabSelection({
     productId: product?.id,
     serverTab: selectedTab,
     tab,
-  });
+  }), [product?.id, selectedTab]);
   useEffect(() => {
     const syncTabFromUrl = () => {
       const search = new URLSearchParams(window.location.search);
@@ -249,7 +249,7 @@ export function ProductDetailDashboard({
     };
     window.addEventListener("popstate", syncTabFromUrl);
     return () => window.removeEventListener("popstate", syncTabFromUrl);
-  }, [product?.id, selectedTab]);
+  }, [product?.id, setCurrentTab]);
 
   if (!product) {
     return (
@@ -524,7 +524,7 @@ export function ProductDetailDashboard({
               <div className="info-card">
                 <div className="card-heading">
                   <h3>Description</h3>
-                  <Link className="text-action" href={`/?module=edit-product-description&product=${product.id}`}>
+                  <Link className="text-action" href={editHref("edit-product-description")}>
                     Edit
                   </Link>
                 </div>
@@ -962,12 +962,12 @@ export function ProductDetailDashboard({
             {[
               { key: "catalog", title: "Catalog & Search", rows: [["Base Item Number", product.channelData?.base_item_number], ["Short Description", product.channelData?.short_description], ["Keywords", product.channelData?.keywords], ["Compatible Items", product.channelData?.compatible_items]] },
               { key: "media", title: "Media & Documents", rows: [
-                ["Stocking Images", <ChannelFileNames files={channelImages.stock} />],
-                ["Detail Images", <ChannelFileNames files={channelImages.detail} />],
-                ["Lifestyle Images", <ChannelFileNames files={channelImages.lifestyle} />],
+                ["Stocking Images", <ChannelFileNames key="stock" files={channelImages.stock} />],
+                ["Detail Images", <ChannelFileNames key="detail" files={channelImages.detail} />],
+                ["Lifestyle Images", <ChannelFileNames key="lifestyle" files={channelImages.lifestyle} />],
                 ["Spec Sheet", specSheet ? <a className="table-link" href={specSheet.href} rel="noreferrer" target="_blank">{specSheet.name}</a> : null],
-                ["Marketing Video URL", <ChannelMediaLink label="Open marketing video" value={product.channelData?.marketing_video_url} />],
-                ["Customer Service Video URL", <ChannelMediaLink label="Open customer service video" value={product.channelData?.customer_service_video_url} />],
+                ["Marketing Video URL", <ChannelMediaLink key="marketing" label="Open marketing video" value={product.channelData?.marketing_video_url} />],
+                ["Customer Service Video URL", <ChannelMediaLink key="customer" label="Open customer service video" value={product.channelData?.customer_service_video_url} />],
               ] },
               { key: "shipping", title: "Shipping & Compliance", rows: [["Shipping Method", product.channelData?.shipping_method], ["Country of Origin", product.channelData?.country_of_origin], ["Warranty", product.channelData?.warranty], ["Prop 65", product.channelData?.prop_65]] },
               { key: "fixture", title: "Fixture Details", rows: [["Finish", finishSummary.name], ["Finish Category", finishSummary.category], ["Finish Subcategory", finishSummary.subcategory], ["Surface Process", finishSummary.surfaceProcess], ["Finish Description", finishSummary.description], ["Outdoor", product.channelData?.outdoor], ["Downrod Included", product.hangingConfig?.mounting_type === "Rod Hung" ? product.hangingConfig.downrod_included ?? true : null], ["Glass Description", product.channelData?.glass_description], ["Shade Size / Materials", product.channelData?.shade_description], ["Backplate Dimension", product.channelData?.backplate_dimension], ["Min Height (in)", product.channelData?.min_height_in], ["Max Height (in)", product.channelData?.max_height_in]] },

@@ -28,6 +28,11 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
+        {/^https:\/\/jjufdnivwnsiedkdogqe\.supabase\.co\/?$/i.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "") && (
+          <aside className="erp-testing-notice" aria-label="Testing environment">
+            <strong>Employee testing</strong> · Read only · Business changes, downloads and sending are disabled.
+          </aside>
+        )}
         <ErpHeaderProvider account={<Suspense><ErpAccountLink /></Suspense>}>
           <ErpHeaderAccount fallback />
           {children}

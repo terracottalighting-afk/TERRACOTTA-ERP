@@ -19910,8 +19910,8 @@ export async function ErpRouter({
     qaLoadedLines:rights.qa?rawPo.qaLoadedLines:[],qaDecisions:rights.qa?rawPo.qaDecisions:[],qaFirstResultDates:rights.qa?rawPo.qaFirstResultDates:{},
     qa:{...rawPo.qa,canReadReports:rights.reports,canEditQa:rights.qaWrite&&rawPo.qa.canEditQa},
   };
-  if(purchasingPo && (rights.prepare||rights.submit||rights.schedule||rights.confirm||rights.review||rights.revise||rights.qaWrite||rights.batches||rights.production||rights.editInternal||rights.download)) readOnly=false;
-  if(activeModule==="create-vendor-purchase-order"&&rights.create) readOnly=false;
+
+
   const canReviewPo=!!purchasingPo && rights.review && purchasingPo.order.status==="ready_for_review" && !!await getInternalApprovalUser(createSupabaseAdminClient(),"purchasing.vendor_po.review");
   const canEmailPo=rights.email && !!activity?.valid && !!await getInternalPermissionUser(createSupabaseAdminClient(),"purchasing.vendor_po.email",["edit","approve_post","admin"]);
   const poDecision=decidePurchaseOrder.bind(null,purchasingPo?.order.id??"",purchasingPo?.order.updated_at??"",purchasingOrigin,purchasingPo?.purchasingSettings.vendorProductionCommitment??DEFAULT_VENDOR_PRODUCTION_COMMITMENT);

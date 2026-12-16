@@ -2,16 +2,16 @@ const moduleGroups = [
   {
     title: "Sales",
     modules: [
-      { id: "customers", title: "Customers", description: "Manage accounts, contacts, and locations." },
-      { id: "sales-rep-agencies", title: "Sales Agencies", description: "Manage reps, territories, and commissions." },
-      { id: "orders", title: "Orders", description: "Create and track sales orders and quotes.", accessibleName: "Order & Quote Dashboard" },
+      { id: "customers", title: "Customers", description: "Browse customer accounts." },
+      { id: "sales-rep-agencies", title: "Sales Agencies", description: "Browse agencies." },
+      { id: "orders", title: "Orders", description: "Find sales orders and quotes.", accessibleName: "Order & Quote Dashboard" },
       { id: "rga", title: "RGA", description: "Track return authorizations and resolutions." },
     ],
   },
   {
     title: "Products & Fulfillment",
     modules: [
-      { id: "products", title: "Products", description: "Browse products, parts, and specifications." },
+      { id: "products", title: "Products", description: "Browse products." },
       { id: "purchasing", title: "Purchasing", description: "Manage vendors and purchase orders." },
       { id: "warehouse", title: "Warehouse", description: "Receive stock and manage warehouse locations." },
       { id: "shipping", title: "Shipments", description: "Prepare shipments and review backorders." },
@@ -21,7 +21,7 @@ const moduleGroups = [
     title: "Business & Administration",
     modules: [
       { id: "invoices", title: "Financial", description: "Review invoices, payments, and bills." },
-      { id: "reports", title: "Reports", description: "View sales, inventory, and operations reports." },
+      { id: "reports", title: "Reports", description: "Review available reports." },
       { id: "data-export", title: "Data Export", description: "Export ERP data with saved mappings." },
       { id: "admin", title: "Admin", description: "Configure brands and ERP settings." },
     ],
@@ -63,7 +63,7 @@ export function ModuleNav({ links }: { links: Record<string, string | null> }) {
                 </span>
                 <span className="erp-module-copy">
                   <strong>{title}</strong>
-                  <span id={descriptionId}>{href ? description : "You do not have access"}</span>
+                  <span id={descriptionId}>{href ? description : "Unavailable in this test"}</span>
                 </span>
                 {href ? <svg className="erp-module-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
                   <path d="M3 8h9M8 4l4 4-4 4" />

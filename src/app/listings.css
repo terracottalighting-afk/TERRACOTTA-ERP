@@ -1,0 +1,21 @@
+.staff-listing {grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+.staff-listing .erp-home-modules {grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.staff-listing .staff-scope {color:#08665e;background:#e1f3ee;font-size:14px;font-weight:600;padding:6px 12px;border-radius:6px}
+.staff-listing form,.staff-listing nav[aria-label="Listing pages"] {display:flex;align-items:end;gap:14px;flex-wrap:wrap}
+.staff-listing form label {display:grid;gap:5px;font-weight:600;font-size:14px;max-width:100%}
+.staff-listing input[type=search] {min-width:0;width:min(320px,100%);border:1px solid #afa595;border-radius:6px;height:40px;padding:0 10px;background:white;font:400 15px Arial}
+.staff-listing form button {min-height:40px;font-size:15px}
+.staff-listing form a {padding:10px 0}
+.staff-listing a:not(.erp-module-card) {color:#115851;font-weight:600}
+.staff-listing table {min-width:0;width:100%;table-layout:fixed;border-collapse:separate;border:1px solid #ded7cc;border-radius:8px;overflow:hidden;border-spacing:0;background:#fffdfa}
+.staff-listing th,.staff-listing td {white-space:normal;overflow-wrap:anywhere;font-size:15px;padding:12px;text-align:left}
+.staff-listing th {background:#f7f1e7;color:#115851}
+.staff-listing td {border-top:1px solid #ded7cc}
+.staff-listing h2 {font-size:19px}
+@media(max-width:600px){
+.staff-listing thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.staff-listing tbody,.staff-listing tr,.staff-listing table {display:block}
+.staff-listing tr+tr {border-top:1px solid #ded7cc}
+.staff-listing td {display:grid;grid-template-columns:40% minmax(0,1fr);gap:8px;padding:7px 10px;border:none}
+.staff-listing td::before {content:attr(data-label);color:#115851;font-weight:600}
+}

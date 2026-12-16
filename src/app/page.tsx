@@ -1,6 +1,7 @@
 import { getErpMarketLogos } from "@/lib/erp-identity";
-import { canOpenErpRoute, erpWorkspaceHref, isErpDashboard, staffMayUse } from "@/lib/erp-workspace-access";
-import { moduleGrant } from "@/lib/erp-module-permissions";
+import { canOpenErpRoute, erpWorkspaceHref, isErpDashboard } from "@/lib/erp-workspace-access";
+import EmployeeList from "./employee-list";
+import { permittedView, pilotScope, testTarget, modules } from "@/lib/pilot-policy";
 import { loadStaffIdentity, staffSignInDestination } from "@/lib/staff-access";
 import { redirect } from "next/navigation";
 import { ErpRouter, type SearchParams } from "./erp-router";
@@ -22,10 +23,11 @@ export default async function Home({
   const identity = await loadStaffIdentity();
   const destination = staffSignInDestination(identity);
   if (destination !== "/" || identity.state !== "active") redirect(destination);
+  if(!testTarget() || !pilotScope(identity)) return <main role="alert">This testing workspace is restricted to designated staff.</main>;
   if (isErpDashboard(params.module, Object.keys(params))) {
     const [marketLogos, moduleLinks] = await Promise.all([
       getErpMarketLogos(),
-      Promise.all(erpModuleIds.map(async (id) => [id, await erpWorkspaceHref(identity, id)] as const)),
+      Promise.all(erpModuleIds.map(async (id) => [id, (identity.isAdmin ? id!=="data-export" : modules.some(m=>m===id)) ? await erpWorkspaceHref(identity, id) : null] as const)),
     ]);
     return (
       <main className="erp-home">
@@ -53,12 +55,8 @@ export default async function Home({
     if (typeof value === "string") url.searchParams.set(key, value);
     else if (Array.isArray(value)) for (const item of value) url.searchParams.append(key, item);
   }
+  if (!permittedView(identity,url.searchParams)) redirect("/?access=denied");
   if (!await canOpenErpRoute(identity, url, true)) redirect("/?access=denied");
-  const grant = moduleGrant(url.searchParams.get("module") ?? "customers", url.searchParams);
-  const [canWrite, canManageAgencies] = await Promise.all([
-    grant ? staffMayUse(identity, grant.code, "write")
-      : url.searchParams.get("admin_tab") === "data_export" ? staffMayUse(identity, "export.settings", "write") : identity.isAdmin,
-    grant?.code === "agencies.accounts" ? staffMayUse(identity, "agencies.accounts") : identity.isAdmin,
-  ]);
-  return <ErpRouter searchParams={searchParams} readOnly={!canWrite} readOnlyAgencyDirectory={!canManageAgencies} />;
+  if (!identity.isAdmin) return <EmployeeList searchParams={searchParams} />;
+  return <ErpRouter searchParams={searchParams} readOnly readOnlyAgencyDirectory={false} />;
 }

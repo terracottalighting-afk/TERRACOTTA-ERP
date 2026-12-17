@@ -50,7 +50,7 @@ function unpack(b: Buffer) {
     const crc=b.readUInt32LE(pos+16);
     pos+=46+n+b.readUInt16LE(pos+30)+b.readUInt16LE(pos+32);
     if(name.endsWith("/") && !size)continue;
-    check(/^(?:\[Content_Types\]\.xml|_rels\/\.rels|docProps\/\w+\.xml|xl\/(?:_rels\/workbook\.xml\.rels|workbook\.xml|styles\.xml|sharedStrings\.xml|theme\/theme\d+\.xml|worksheets\/sheet\d+\.xml|worksheets\/_rels\/sheet\d+\.xml\.rels|tables\/table\d+\.xml))$/.test(name),
+    check(/^(?:\[Content_Types\]\.xml|_rels\/\.rels|docProps\/\w+\.xml|xl\/(?:_rels\/workbook\.xml\.rels|workbook\.xml|calcChain\.xml|styles\.xml|sharedStrings\.xml|theme\/theme\d+\.xml|worksheets\/sheet\d+\.xml|worksheets\/_rels\/sheet\d+\.xml\.rels|tables\/table\d+\.xml))$/.test(name),
       "Use the standard .xlsx template without macros, embedded files, drawings or external links.");
     const xml=method===0?data:inflateRawSync(data,{maxOutputLength:Math.max(1,size)});
     check(xml.length===size && crc32(xml)===crc);
@@ -61,7 +61,9 @@ function unpack(b: Buffer) {
   return parts;
 }
 export type InputRow={sheet:string;row:number;values:Record<string,string>;numeric:string[];boxGroups?:number;rodGroups?:number;imageTitles?:string[]};
-type Cell={text:string;type:string};
+// An absolute reference keeps a moved formula detectable. Never evaluate workbook formulas.
+export const skuFormula=(row:number)=>'Products!$B$'+row+'&""';
+type Cell={text:string;type:string;formula?:string};
 function columnNumber(ref:string){
   let n=0;
   for(const letter of ref.replace(/\d+$/,""))n=n*26+letter.charCodeAt(0)-64;
@@ -81,12 +83,19 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
     const parser=new SaxesParser(), matrix=new Map<string,Cell>();
     const sheet=file.startsWith("xl/worksheets/sheet");
     if(sheet)matrices.set(file,matrix);
+    let formula:string|undefined, inFormula=false;
     let depth=0, capture=false, value="", address="", type="", inString=false;
     parser.on("doctype",()=>check(false));
     parser.on("opentag",tag=>{
       check(++nodes<700000 && ++depth<48);
       const name=tag.name.split(":").pop(), a=tag.attributes;
-      check(!["f","externalReference","oleObject","hyperlink","DDELink"].includes(name??"") && !/external/i.test(a.TargetMode??"") && !/macroEnabled|vbaProject/i.test(a.ContentType??""),
+      if(name==="f"){
+        check(sheet&&/^B[1-9]\d*$/.test(address)&&Number(address.slice(1))>=7&&Number(address.slice(1))<=1006&&
+          formula===undefined&&(!a.t||a.t==="normal")&&!a.ref&&!a.si,"Remove custom formulas. Only the original automatic SKU links are permitted.");
+        formula="";
+        inFormula=true;
+      }
+      check(!["externalReference","oleObject","hyperlink","DDELink"].includes(name??"") && !/external/i.test(a.TargetMode??"") && !/macroEnabled|vbaProject/i.test(a.ContentType??""),
         "Remove formulas, macros and links. Paste values only into a fresh template.");
       if(file==="xl/workbook.xml"&&name==="sheet"){
         check(!tabs.has(a.name) && !!a["r:id"]);
@@ -100,16 +109,21 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
       if(sheet && name==="c"){value="";address=a.r;type=a.t??"n";check(/^[A-Z]{1,3}[1-9]\d{0,6}$/.test(address)&&!matrix.has(address));}
       if((inString||address)&&(name==="v"||name==="t"))capture=true;
     });
-    const append=(text:string)=>{if(capture){value+=text;check(value.length<=10000,"A cell exceeds 10,000 characters.");}};
+    const append=(text:string)=>{if(inFormula&&formula!==undefined){formula+=text;check(formula.length<100);}else if(capture){value+=text;check(value.length<=10000,"A cell exceeds 10,000 characters.");}};
     parser.on("text",append);parser.on("cdata",append);
     parser.on("closetag",tag=>{
       depth--;
       const name=tag.name.split(":").pop();
+      if(name==="f"){
+        check(formula===skuFormula(Number(address.slice(1))),"Remove custom formulas. Restore the original automatic SKU links.");
+        inFormula=false;
+      }
       if(name==="v"||name==="t")capture=false;
       if(name==="si"&&inString){shared.push(value);inString=false;}
       if(name==="c"&&sheet){
         // Copied blank box groups can include thousands of styled empty cells.
-        if(value){check(matrix.size<65000);matrix.set(address,{text:value,type});}
+        if(value||formula!==undefined){check(matrix.size<65000);matrix.set(address,{text:value,type,formula});}
+        formula=undefined;
         address="";
       }
     });
@@ -119,7 +133,8 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
   const details=kind==="products"&&Object.keys(detailSheets).some(n=>tabs.has(n));
   const content=(cell?:Cell)=>cell?.type==="s"?shared[Number(cell.text)]:cell?.text;
   const version=content(matrices.get(paths.get(tabs.get("Instructions")!)!)?.get("B15"));
-  const images=details&&version==="Template 1.7";
+  const linked=details&&version==="Template 1.8";
+  const images=linked||(details&&version==="Template 1.7");
   const electrical=images||(details&&version==="Template 1.6");
   const rods=electrical||(details&&version==="Template 1.5");
   const combined=rods||(details&&version==="Template 1.4");
@@ -128,13 +143,19 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
   const expected=[...Object.keys(fields),"Instructions","Field Guide","Examples","Lists",...(kind==="products"?["Classification","Styles"]:["Territories"])];
   check(expected.length===tabs.size && expected.every(n=>tabs.has(n)) && new Set([...tabs.values()].map(id=>paths.get(id))).size===tabs.size && matrices.size===tabs.size,
     "The sheets do not match the selected template. Check the file type and keep the original sheet names.");
+  const master=linked?matrices.get(paths.get(tabs.get("Products")!)!):undefined;
   let total=0;
   for(const name of expected){
     const matrix=matrices.get(paths.get(tabs.get(name)!)!);
     check(matrix);
     if(name==="Instructions"){
-      check(version==="Template "+(images?"1.7":electrical?"1.6":rods?"1.5":combined?"1.4":wide?"1.3":details?"1.2":extended?"1.1":contract.version),
+      check(version==="Template "+(linked?"1.8":images?"1.7":electrical?"1.6":rods?"1.5":combined?"1.4":wide?"1.3":details?"1.2":extended?"1.1":contract.version),
         "Template version missing or unsupported. Download the latest template.");
+    }
+    const autoSku=linked&&!!fields[name]&&name!=="Products";
+    if(autoSku){
+      for(let r=7;r<=1006;r++)check(matrix.get("B"+r)?.formula===skuFormula(r),
+        name+" B"+r+": restore the automatic SKU link from a fresh template. Paste details from column C only.");
     }
     const pictures=images&&name==="Images";
     const titles:string[]=[];
@@ -178,6 +199,10 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
     }
     const rows=new Map<number,InputRow>();
     for(const [ref,cell] of matrix){
+      if(cell.formula!==undefined){
+        check(autoSku,"Remove custom formulas. Only detail sheets may contain automatic SKU links.");
+        continue; // Ignore cached formula results and omit otherwise empty detail rows.
+      }
       if(!cell.text)continue;
       if(cell.type==="s")check(/^\d+$/.test(cell.text)&&shared[Number(cell.text)]!==undefined);
       const raw=cell.type==="s"?shared[Number(cell.text)]:cell.text;
@@ -193,7 +218,7 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
       if(grouped&&combined&&ref==="C5"&&text===(hanging?"Hanging":"Packing"))continue;
       if(grouped&&row===5&&col>=prefix.length&&(col-prefix.length)%width===0&&fields[name][col])continue;
       if(row<6){check(["B2","B3","B5"].includes(ref),"Unexpected data above the header. Begin in row 7.");continue;}
-      const end=grouped?1006:lastEntryRow(name);
+      const end=autoSku&&name==="Other Specs"?2006:grouped?1006:lastEntryRow(name);
       check(row<=end && fields[name][col],name+" "+ref+" is outside the template. Use at most "+(end-6)+" rows and keep the original headers.");
       if(row===6)continue;
       check(["s","inlineStr","n"].includes(cell.type),name+" "+ref+" must be plain text or a number.");
@@ -208,6 +233,15 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
       const expectedLabel=grouped||pictures?boxHeader(label):label;
       check(cell && content(cell)===expectedLabel,name+" "+ref+" must be “"+expectedLabel+"”. Use the original header order.");
     });
+    if(autoSku){
+      check(rows.size<=1000,"Use at most 1,000 filled rows on "+name+".");
+      for(const record of rows.values()){
+        if(record.row>1006)continue; // Additional custom attributes use an explicit SKU.
+        const source=master?.get("B"+record.row);
+        record.values.sku=content(source)?.trim()??"";
+        if(source?.type==="n")record.numeric.push("sku");
+      }
+    }
     result.push(...[...rows.values()].sort((a,b)=>a.row-b.row));
   }
   check(result.length,"No data found. Enter records from row 7 on the entry sheets. Examples are ignored.");

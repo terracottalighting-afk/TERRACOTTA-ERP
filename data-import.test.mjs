@@ -20,7 +20,7 @@ function example(kind,withSpecs=false){
  const book=template(kind,ref);
  for(const [sheet,fields] of Object.entries(sheets(kind))){
    if(kind==="products"&&!withSpecs&&sheet!=="Products")continue;
-   fields.forEach((f,i)=>book.getWorksheet(sheet).getCell(7,i+2).value=f.example);
+   fields.forEach((f,i)=>{if(kind!=="products"||sheet==="Products"||i>0)book.getWorksheet(sheet).getCell(7,i+2).value=f.example;});
  }
  return book;
 }
@@ -141,7 +141,7 @@ test("spec sheets match by SKU, retain identifiers and validate ERP section depe
  assert.ok(bad.issues.some(i=>i.message.includes("exactly one Products")));
  assert.equal(validate("products",[...rows,rows[1]],ref).issues.filter(i=>i.message.includes("Duplicate specification")).length,2);
 });
-test("legacy profiles still validate while missing tabs on a 1.7 workbook fail",async()=>{
+test("legacy profiles still validate while missing tabs on a 1.8 workbook fail",async()=>{
  const book=example("products");
  for(const name of Object.keys(sheets("products")).slice(1))book.removeWorksheet(book.getWorksheet(name).id);
  const incomplete=await bytes(book);
@@ -152,8 +152,17 @@ test("legacy profiles still validate while missing tabs on a 1.7 workbook fail",
  assert.deepEqual(validate("products",rows,ref).issues,[]);
 });
 
-function legacyImages(){
+function manualSkus(){
  const book=example("products",true);
+ book.getWorksheet("Instructions").getCell("B15").value="Template 1.7";
+ for(const name of Object.keys(sheets("products")).slice(1)){
+   const sheet=book.getWorksheet(name);
+   for(let i=7;i<=1006;i++)sheet.getCell("B"+i).value=i===7?"000125-A":null;
+ }
+ return book;
+}
+function legacyImages(){
+ const book=manualSkus();
  book.getWorksheet("Instructions").getCell("B15").value="Template 1.6";
  book.removeWorksheet(book.getWorksheet("Images").id);
  const tab=book.addWorksheet("Images");
@@ -405,4 +414,35 @@ test("folder matching covers all rows, case differences, ambiguous, missing and 
    [{name:"one",files:files(["a.PNG","b.jpg"])},{name:"two",files:files(["B.JPG","c.jpg","blank.jpg"])}]);
  assert.deepEqual([results.matched,results.missing,results.ambiguous,results.invalid],[2,1,1,1]);
  assert.equal(results.problems[0].row,1006);
+});
+
+test("1.8 follows Products even with stale or absent cached results and skips empty detail rows",async()=>{
+ const book=example("products"),master=book.getWorksheet("Products");
+ master.getCell("B7").value="000007";
+ master.getCell("B1006").value="000999";
+ for(const name of Object.keys(sheets("products")).slice(1)){
+   const sheet=book.getWorksheet(name);
+   assert.equal(sheet.getCell("B7").formula,'Products!$B$7&""');
+   assert.equal(sheet.getCell("B1006").formula,'Products!$B$1006&""');
+   sheet.getCell("B7").value={formula:sheet.getCell("B7").formula,result:"old"};
+ }
+ const specs=book.getWorksheet("Product Specs");
+ specs.getCell("C7").value=15;
+ specs.getCell("C1006").value=20;
+ const other=book.getWorksheet("Other Specs");
+ other.getCell("B1007").value="000007";
+ other.getCell("C1007").value="Extra";
+ other.getCell("D1007").value="Ivory";
+ const rows=readWorkbook(await bytes(book),"products");
+ assert.deepEqual(rows.map(r=>r.values.sku),["000007","000999","000007","000999","000007"]);
+ master.getCell("B7").value=null;
+ const orphan=readWorkbook(await bytes(book),"products");
+ assert.ok(validate("products",orphan,ref).issues.some(i=>i.sheet==="Product Specs"&&i.row===7&&i.column==="SKU *"));
+ specs.getCell("B7").value={formula:'Products!$B$8&""'};
+ const wrong=await bytes(book);
+ assert.throws(()=>readWorkbook(wrong,"products"),/formulas/);
+ specs.getCell("B7").value="000999";
+ const manual=await bytes(book);
+ assert.throws(()=>readWorkbook(manual,"products"),/automatic SKU link/);
+ assert.deepEqual(validate("products",readWorkbook(await bytes(manualSkus()),"products"),ref).issues,[]);
 });

@@ -1,6 +1,6 @@
 import {imageTitles,imageWidth} from "./image-groups";
 import ExcelJS from "exceljs";
-import {sheets,type Kind} from "./read";
+import {skuFormula,sheets,type Kind} from "./read";
 import type {Reference} from "./reference";
 import type {Preview} from "./validate";
 import {defaultRodGroups,productFields,specOptions,specSheets} from "./specs";
@@ -67,10 +67,11 @@ function line(s:ExcelJS.Worksheet,n:number,values:(string|number|null)[],header=
 }
 export function template(kind:Kind,ref:Reference){
   const book=new ExcelJS.Workbook();
+  if(kind==="products")book.calcProperties.fullCalcOnLoad=true;
   const tabs=Object.entries(sheets(kind));
   const intro=page(book,"Instructions","Lighting ERP   /   "+(kind==="products"?"Product":"Customer")+" import",[26,96],2);
   [
-    ["01   Prepare",kind==="products"?"Enter new SKUs on Products. Start in row 7 and keep all sheets and headers.":"Enter new records on Accounts, Locations and Contacts. Start at row 7. Keep all sheets and headers."],
+    ["01   Prepare",kind==="products"?"Enter SKUs only on Products, starting in B7. All six detail sheets automatically show the same SKU on the same row.":"Enter new records on Accounts, Locations and Contacts. Start at row 7. Keep all sheets and headers."],
     ["02   Enter values","An asterisk marks required fields. Check Field Guide for conditional rules. Paste values only, without formulas or links."],
     ["03   Check IDs",kind==="products"?"Keep SKUs as text, including any leading zeros. Check brand, classification and style together.":"Use the same Customer ID across sheets. Supply one main and one billing contact. One person can serve both roles."],
     ["04   Check options","Lists reflect ERP settings at download. Examples are fictional. Validate against current settings before relying on any selection."],
@@ -78,8 +79,8 @@ export function template(kind:Kind,ref:Reference){
     ["Limits",kind==="products"?"3 MB per workbook. Up to 1,000 rows per entry sheet.":"1,000 rows per entry sheet and 3 MB per workbook. Keep each customer's related rows together."],
   ].forEach((v,i)=>{line(intro,4+i,v);intro.getRow(4+i).height=44;});
   if(kind==="products"){
-    line(intro,11,["Optional specs","Use one row per SKU on Product Specs, including Electrical & LED in columns N–Z. Copy the SKU from Products."]);
-    line(intro,12,["Multiple entries","On Hanging, enter rod sizes in pairs on the same SKU row. Use one row per attribute on Other Specs."]);
+    line(intro,11,["Optional specs","Paste detail values from column C. Leave unused rows alone. Do not reorder or replace SKUs after entering details."]);
+    line(intro,12,["Multiple entries","Other Specs shows one attribute per SKU. For more, go to B1007 and choose the SKU for each additional attribute."]);
     intro.getRow(11).height=intro.getRow(12).height=44;
     line(intro,13,["Packing & Boxes","Enter packing details and all boxes on one row per SKU. Units apply to the entire row and default to inches and pounds."]);
     line(intro,16,["Adding Box 4","On Packing & Boxes, copy U5:Z6 to AA5:AF6. Rename the copied heading Box 4. Repeat to the right for more boxes."]);
@@ -90,7 +91,7 @@ export function template(kind:Kind,ref:Reference){
     line(intro,14,["Images and channels","One row per SKU on Images and Channel Data. Include each filename extension. Choose local folders after validation."]);
     intro.getRow(13).height=intro.getRow(14).height=44;
   }
-  line(intro,15,[kind==="products"?"Template 1.7":"Template 1.0",new Date().toISOString().slice(0,10)]);
+  line(intro,15,[kind==="products"?"Template 1.8":"Template 1.0",new Date().toISOString().slice(0,10)]);
   const entries=tabs.map(([name,fields])=>page(book,name,name+"    /    New records",fields.map(f=>f.width),6));
   const guide=page(book,"Field Guide","Field guide   /   Conditional requirements",[20,36,80]);
   const examples=page(book,"Examples","Fictional examples   /   Ignored during validation",[20,36,70]);
@@ -117,7 +118,7 @@ export function template(kind:Kind,ref:Reference){
     const rods=s.name==="Hanging";
     const grouped=rods||s.name===combinedSheet;
     s.mergeCells(3,2,3,grouped||s.name==="Images"||s.name==="Product Specs"?8:fields.length+1);
-    s.getCell("B3").value=paths&&s.name!=="Products"?"Optional sheet   •   Match the SKU on Products. Start in row 7.":paths
+    s.getCell("B3").value=paths&&s.name!=="Products"?"Optional sheet   •   SKU fills automatically. Enter details from column C.":paths
       ?"Rows 7–1006   •   * Required   •   Choose Category → Subcategory → Product Type. Reselect any red cells after changing a parent."
       :"Rows 7–1006   •   * Required   •   See Field Guide for conditional fields";
     line(s,6,fields.map(f=>grouped||s.name==="Images"?boxHeader(f.label):f.label),true);
@@ -169,10 +170,22 @@ export function template(kind:Kind,ref:Reference){
         cell.fill={type:"pattern",pattern:"solid",fgColor:{argb:title.startsWith("Stock")?"FFDBEFEB":title.startsWith("Detail")?"FFF7EBD6":"FFEAF2FC"}};
       });
     }
-    const end=1006;
+    const linked=kind==="products"&&s.name!=="Products";
+    const extra=linked&&s.name==="Other Specs";
+    if(linked){
+      const note=s.getCell("B5");
+      note.value="SKU from Products";
+      note.font={bold:true,color:{argb:"FF115851"}};
+      s.getRow(5).height=24;
+      if(extra)s.getCell("B3").value="More attributes? Select the SKU in B1007 onward. Use up to 1,000 filled rows.";
+    }
+    // Prevent ordinary sorts of the master list. Expandable sheets must allow header copies.
+    const protect=kind==="products"&&!grouped&&s.name!=="Images";
+    if(protect)void s.protect("",{autoFilter:true,formatColumns:true,sort:false});
+    const end=extra?2006:1006;
     s.autoFilter={from:"B6",to:{row:end,column:fields.length+1}};
     fields.forEach((f,j)=>{
-      line(guide,n,[s.name,f.label,f.rule]);
+      line(guide,n,[s.name,f.label,linked&&f.key==="sku"?"Filled from the same Products row. Leave the formula in place.":f.rule]);
       guide.getRow(n).height=44;
       line(examples,n++,[s.name,f.label,f.example]);
       const col=s.getColumn(j+2);
@@ -200,6 +213,14 @@ export function template(kind:Kind,ref:Reference){
       const whole=["days","count"].includes(f.kind)||(s.name==="Images"&&f.kind==="height");
       for(let k=7;k<=end;k++){
         const c=s.getCell(k,j+2);
+        if(linked&&f.key==="sku"&&k<=1006){
+          c.value={formula:skuFormula(k)};
+          c.numFmt="General";
+          c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFE1F3EE"}};
+          c.font={color:{argb:"FF115851"},bold:true};
+          continue;
+        }
+        if(protect)c.protection={locked:false};
         c.numFmt=numeric?(whole?"0":["measure","height"].includes(f.kind)?"General":"0.00"):"@";
         c.fill={type:"pattern",pattern:"solid",fgColor:{argb:f.label.endsWith("*")?"FFFFF6DF":k%2?"FFF3F9F8":"FFFFFFFF"}};
         if(range&&!dependent)c.dataValidation={type:"list",allowBlank:true,formulae:[range],showErrorMessage:true,error:"Choose an option from the list."};

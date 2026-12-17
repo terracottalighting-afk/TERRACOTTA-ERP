@@ -26,6 +26,7 @@ export const adminAreaGroups = [
     areas: [
       { id: "reports", label: "Report Settings" },
       { id: "data_export", label: "Data Export" },
+      { id: "data_import", label: "Data Import" },
     ],
   },
 ] as const;

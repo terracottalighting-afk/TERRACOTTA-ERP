@@ -32,6 +32,9 @@ importers:
       react-dom:
         specifier: latest
         version: 19.3.1(react@19.3.1)
+      saxes:
+        specifier: 5.0.1
+        version: 5.0.1
       sharp:
         specifier: 0.35.5
         version: 0.35.5(@types/node@26.6.6)

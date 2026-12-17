@@ -5,6 +5,7 @@ import { StaffRoleSettings } from "./staff-role-settings";
 import { loadStaffIdentity } from "@/lib/staff-access";
 import { staffMayUse } from "@/lib/erp-workspace-access";
 import { SignInAppearanceSettings } from "./sign-in-appearance-settings";
+import { DataImport } from "./data-import";
 import { AdminTabs } from "./admin-tabs";
 import { adminAreaGroups } from "./admin-tab-config";
 import { BrandSettingsManager, type BrandProfile } from "./brand-settings-manager";
@@ -45,6 +46,10 @@ export async function AdminDashboard({ addReportAction, addReportTypeAction, ass
   if (!systemAdmin && (activeTab !== "data_export" || !await staffMayUse(identity, "export.settings"))) {
     return <p role="alert">You do not have access to this Admin area.</p>;
   }
+  if (activeTab === "data_import") return <section className="dashboard-panel admin-dashboard">
+    <AdminTabs activeArea={activeArea} />
+    <DataImport />
+  </section>;
   if (activeTab === "users") return <section className="dashboard-panel admin-dashboard">
     <AdminTabs activeArea={activeArea} />
     <StaffDirectory />

@@ -1,0 +1,89 @@
+import {createRequire} from "node:module";
+import fs from "node:fs";
+import assert from "node:assert/strict";
+import test from "node:test";
+import ts from "typescript";
+const require=createRequire(import.meta.url);
+const previous=require.extensions[".ts"];
+require.extensions[".ts"]=(mod,file)=>mod._compile(ts.transpileModule(fs.readFileSync(file,"utf8"),{compilerOptions:{
+  module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true
+}}).outputText,file);
+const {readWorkbook,sheets,maxBytes}=require("./src/lib/data-import/read.ts");
+const {validate}=require("./src/lib/data-import/validate.ts");
+const {report,template}=require("./src/lib/data-import/excel.ts");
+require.extensions[".ts"]=previous;
+const ref={choices:{Choice:["Yes","No"],Brand:["Terracotta Designs"],Terms:["Net 30","Prepaid / No Credit","Other"]},
+  taxonomy:[{category:"Indoor Fixtures",sub:"Chandelier",types:["Cage Chandeliers"]}],designs:[],brands:[{id:"1",name:"Terracotta Designs"}],
+  territories:[],agencies:[],assignments:[],reps:[],repLinks:[],zip:[],pricing:[],existing:[]};
+function example(kind){
+ const book=template(kind,ref);
+ for(const [sheet,fields] of Object.entries(sheets(kind)))fields.forEach((f,i)=>book.getWorksheet(sheet).getCell(7,i+2).value=f.example);
+ return book;
+}
+const bytes=async book=>Buffer.from(await book.xlsx.writeBuffer());
+test("product preview preserves text SKUs, detects duplicate and existing products, rejects unsafe inputs",async()=>{
+ const b=example("products"),p=b.getWorksheet("Products");
+ p.getCell("B7").value="000101";
+ const data=await bytes(b);
+ const rows=readWorkbook(data,"products");
+ assert.equal(rows[0].values.sku,"000101");
+ assert.deepEqual(validate("products",rows,ref).issues,[]);
+ assert.equal(validate("products",[...rows,...rows],{...ref,existing:[{sku:"000101"}]}).summary.errors,4);
+ assert.throws(()=>readWorkbook(data,"customers"),/sheets/);
+ assert.throws(()=>readWorkbook(Buffer.alloc(maxBytes+1),"products"));
+ p.getCell("B7").value={formula:"1+1",result:2};
+ const awaited=await bytes(b);
+ assert.throws(()=>readWorkbook(awaited,"products"),/formulas/);
+ p.getCell("B7").value="safe";
+ p.getCell("B6").value="Changed";
+ const changed=await bytes(b);
+ assert.throws(()=>readWorkbook(changed,"products"),/header/);
+});
+test("customer groups, shared billing contact, credit handling and orphan detection",async()=>{
+ const rows=readWorkbook(await bytes(example("customers")),"customers");
+ const run=()=>validate("customers",rows,ref);
+ assert.deepEqual(run().issues,[]);
+ const v=rows[0].values;
+ delete v.credit_limit;
+ assert.match(run().records[0].detail,/system default/);
+ v.credit_limit="0";
+ assert.match(run().records[0].detail,/Credit 0/);
+ v.payment_terms="Prepaid / No Credit";v.credit_limit="25";
+ rows[2].values["@location"]="orphan";
+ const bad=run();
+ assert.equal(bad.summary.errors,2);
+ assert.equal(report(bad.issues).worksheets[0].getCell("C6").value,7);
+ rows[2].values["@customer"]="other";
+ assert.ok(run().summary.errors>=5);
+});
+
+test("API requires a signed-in System Admin with MFA, rejects cross-origin uploads and returns a read-only preview",async()=>{
+ const source=fs.readFileSync(new URL("./src/app/api/data-import/route.ts",import.meta.url),"utf8");
+ const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ let identity={state:"anonymous"},reads=0;
+ const modules={
+   "@/lib/staff-access":{loadStaffIdentity:async()=>identity},
+   "@/lib/data-import/read":require("./src/lib/data-import/read.ts"),
+   "@/lib/data-import/validate":{validate},
+   "@/lib/data-import/excel":{report,template},
+   "@/lib/data-import/reference":{references:async()=>{reads++;return ref;}}
+ };
+ const handlers={};
+ Function("exports","require",js)(handlers,id=>modules[id]);
+ const url="https://erp.example/api/data-import?kind=products";
+ const upload=async(origin,body)=>handlers.POST(new Request(url,{method:"POST",headers:{origin,"x-erp-preview":"1"},body}));
+ const active={state:"active",isAdmin:true,needsMfa:false,staff:{last_login_at:"test"}};
+ for(identity of [{state:"anonymous"},{...active,isAdmin:false},{...active,needsMfa:true},{...active,staff:{last_login_at:null}}]){
+   assert.equal((await handlers.GET(new Request(url))).status,403);
+   assert.equal((await upload("https://erp.example","test")).status,403);
+ }
+ identity=active;
+ assert.equal((await upload("https://other.example","test")).status,403);
+ assert.equal((await upload("https://erp.example","bad workbook")).status,400);
+ assert.equal(reads,0);
+ const response=await upload("https://erp.example",await bytes(example("products")));
+ assert.equal(response.status,200);
+ assert.equal((await response.json()).summary.valid,1);
+ assert.equal(reads,1);
+ assert.match(response.headers.get("cache-control"),/no-store/);
+});

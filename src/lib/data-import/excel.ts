@@ -1,0 +1,98 @@
+import ExcelJS from "exceljs";
+import {sheets,type Kind} from "./read";
+import type {Reference} from "./reference";
+import type {Preview} from "./validate";
+
+function page(book:ExcelJS.Workbook,name:string,title:string,widths:number[],y=5){
+  const s=book.addWorksheet(name,{views:[{state:"frozen",xSplit:y===6?3:0,ySplit:y,showGridLines:false}]});
+  s.getColumn(1).width=3;
+  widths.forEach((w,i)=>s.getColumn(i+2).width=w);
+  s.mergeCells(2,2,2,widths.length+1);
+  s.getRow(2).height=32;
+  const t=s.getCell("B2");
+  t.value=title;
+  t.font={bold:true,size:16,color:{argb:"FF115851"}};
+  return s;
+}
+function line(s:ExcelJS.Worksheet,n:number,values:(string|number|null)[],header=false){
+  const row=s.getRow(n);
+  row.height=header?36:30;
+  values.forEach((v,i)=>{
+    const c=row.getCell(i+2);
+    c.value=v;
+    c.alignment={vertical:"middle",wrapText:true};
+    c.fill={type:"pattern",pattern:"solid",fgColor:{argb:header?"FF115851":n%2?"FFF8F4ED":"FFEAF5F3"}};
+    c.font={size:11,bold:header,color:{argb:header?"FFFFFFFF":"FF263D42"}};
+  });
+}
+export function template(kind:Kind,ref:Reference){
+  const book=new ExcelJS.Workbook();
+  const tabs=Object.entries(sheets(kind));
+  const intro=page(book,"Instructions","Lighting ERP   /   "+(kind==="products"?"Product":"Customer")+" import",[26,96],2);
+  [
+    ["01   Prepare", "Enter new records on "+tabs.map(([name])=>name).join(", ")+". Start at row 7. Keep all sheets and headers."],
+    ["02   Enter values","An asterisk marks required fields. Check Field Guide for conditional rules. Paste values only, without formulas or links."],
+    ["03   Check IDs",kind==="products"?"Keep SKUs as text, including any leading zeros. Check brand, classification and style together.":"Use the same Customer ID across sheets. Supply one main and one billing contact. One person can serve both roles."],
+    ["04   Check options","Lists reflect ERP settings at download. Examples are fictional. Validate against current settings before relying on any selection."],
+    ["05   Validate","Save as .xlsx. Use Admin Dashboard → Data Import to review errors. Validation does not create or update records."],
+    ["Limits","1,000 rows per entry sheet and 3 MB per workbook. Keep each customer's related rows together."],
+  ].forEach((v,i)=>{line(intro,4+i,v);intro.getRow(4+i).height=44;});
+  line(intro,15,["Template 1.0",new Date().toISOString().slice(0,10)]);
+  const entries=tabs.map(([name,fields])=>page(book,name,name+"    /    New records",fields.map(f=>f.width),6));
+  const guide=page(book,"Field Guide","Field guide   /   Conditional requirements",[20,36,80]);
+  const examples=page(book,"Examples","Fictional examples   /   Ignored during validation",[20,36,70]);
+  line(guide,5,["Sheet","Column","How to fill it in"],true);
+  line(examples,5,["Sheet","Column","Example"],true);
+  const lists=page(book,"Lists","Current ERP options   /   "+new Date().toISOString().slice(0,10),Object.keys(ref.choices).map(()=>32));
+  line(lists,5,Object.keys(ref.choices),true);
+  const ranges=new Map<string,string>();
+  Object.entries(ref.choices).forEach(([key,vals],i)=>{
+    const col=lists.getColumn(i+2);
+    const options=[...new Set(vals)].sort();
+    options.forEach((v,j)=>lists.getCell(j+6,i+2).value=v);
+    if(!options.length)return;
+    const name="ERP_"+key;
+    book.definedNames.add("Lists!$"+col.letter+"$6:$"+col.letter+"$"+(5+options.length),name);
+    ranges.set(key,name);
+  });
+  let n=6;
+  tabs.forEach(([,fields],i)=>{
+    const s=entries[i];
+    s.mergeCells(3,2,3,fields.length+1);
+    s.getCell("B3").value="Rows 7–1006   •   * Required   •   See Field Guide for conditional fields";
+    line(s,6,fields.map(f=>f.label),true);
+    s.autoFilter={from:"B6",to:{row:1006,column:fields.length+1}};
+    fields.forEach((f,j)=>{
+      line(guide,n,[s.name,f.label,f.rule]);
+      guide.getRow(n).height=44;
+      line(examples,n++,[s.name,f.label,f.example]);
+      const col=s.getColumn(j+2);
+      const range=ranges.get(f.kind);
+      const numeric=["money","rate","days"].includes(f.kind);
+      for(let k=7;k<=1006;k++){
+        const c=s.getCell(k,j+2);
+        c.numFmt=numeric?(f.kind==="days"?"0":"0.00"):"@";
+        c.fill={type:"pattern",pattern:"solid",fgColor:{argb:f.label.endsWith("*")?"FFFFF6DF":k%2?"FFF3F9F8":"FFFFFFFF"}};
+        if(range)c.dataValidation={type:"list",allowBlank:true,formulae:[range],showErrorMessage:true,error:"Choose an option from the list."};
+        else if(numeric)c.dataValidation={type:f.kind==="days"?"whole":"decimal",operator:"greaterThanOrEqual",formulae:[0],allowBlank:true,showErrorMessage:true,error:"Enter a nonnegative number."};
+      }
+    });
+  });
+  function directory(name:string,head:string[],rows:string[][]){
+    const s=page(book,name,name+"   /   ERP reference",head.map(()=>42));
+    line(s,5,head,true);
+    rows.forEach((row,i)=>line(s,6+i,row));
+  }
+  if(kind==="products"){
+    directory("Classification",["Category","Subcategory","Type"],ref.taxonomy.flatMap(x=>(x.types.length?x.types:[""]).map(t=>[x.category,x.sub,t])));
+    directory("Styles",["Brand","Suite","Design style"],ref.designs.flatMap(x=>(x.styles.length?x.styles:[""]).map(t=>[x.brand,x.suite,t])));
+  }else directory("Territories",["Code","Territory"],ref.territories.map(x=>[x.territory_code,x.name]));
+  return book;
+}
+export function report(issues:Preview["issues"]){
+  const book=new ExcelJS.Workbook();
+  const s=page(book,"Corrections","Lighting ERP   /   Workbook corrections",[18,10,32,54,68]);
+  line(s,5,["Sheet","Row","Column","Problem","Suggested correction"],true);
+  issues.forEach(({sheet,row,column,message,fix},i)=>{line(s,i+6,[sheet,row,column,message,fix]);s.getRow(i+6).height=54;});
+  return book;
+}

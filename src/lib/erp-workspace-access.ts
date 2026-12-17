@@ -105,6 +105,7 @@ export async function erpWorkspaceHref(identity: StaffIdentity, workspace: strin
 export async function canOpenErpRoute(identity: StaffIdentity, url: URL, readRequest: boolean) {
   if (identity.state !== "active" || !hasStaffSession(identity)) return false;
   const { pathname, searchParams } = url;
+  if (pathname === "/api/data-import") return identity.isAdmin;
   if (pathname === "/staff/account") return readRequest;
   if (pathname === staffReportsHref) return readRequest && staffMayUse(identity, "reports.staff_preview.view");
   if (pathname === "/reports/best-sellers/email") return !readRequest && staffMayUse(identity, "reports.best_sellers_delivery", "write");

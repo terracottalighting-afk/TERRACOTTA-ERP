@@ -11,6 +11,7 @@ export function testingStaff(identity: StaffIdentity) {
 
 export function testingRequest(url: URL, method: string) {
   const {pathname,searchParams} = url;
+  if (pathname === "/api/data-import") return ["GET","POST"].includes(method);
   if (pathname === "/staff/session") return method === "POST";
   if (pathname === "/") {
     if (!["GET","HEAD","POST"].includes(method)) return false;

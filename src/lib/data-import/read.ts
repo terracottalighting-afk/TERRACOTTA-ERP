@@ -1,0 +1,129 @@
+import { crc32, inflateRawSync } from "node:zlib";
+import { SaxesParser } from "saxes";
+import contract from "./contract.json";
+
+export type Kind = "products" | "customers";
+export type Field = typeof contract.products.Products[number];
+export const sheets = (kind: Kind): Record<string, Field[]> => contract[kind];
+export const maxBytes = 3 * 1024 * 1024;
+export class InvalidFile extends Error {}
+function check(ok: unknown, message = "Use an unencrypted ERP .xlsx file with its original sheets and headers."): asserts ok {
+  if (!ok) throw new InvalidFile(message);
+}
+
+// Read only bounded XML parts in memory. Never extract user-supplied paths to disk.
+function unpack(b: Buffer) {
+  const parts = new Map<string,string>();
+  const end = b.length - 22;
+  check(end > 0 && b.length <= maxBytes && b.readUInt32LE(end) === 0x06054b50 && !b.readUInt32LE(end+4));
+  const count = b.readUInt16LE(end+10);
+  let pos = b.readUInt32LE(end+16), budget = 20*1024*1024;
+  const central = pos;
+  check(count <= 120 && pos + b.readUInt32LE(end+12) === end && b.readUInt16LE(end+8)===count);
+  for(let i=0;i<count;i++){
+    check(pos+46<=end && b.readUInt32LE(pos)===0x02014b50);
+    const method=b.readUInt16LE(pos+10), packed=b.readUInt32LE(pos+20), size=b.readUInt32LE(pos+24);
+    const n=b.readUInt16LE(pos+28), offset=b.readUInt32LE(pos+42);
+    const name=b.toString("utf8",pos+46,pos+46+n);
+    check(!(b.readUInt16LE(pos+8)&1) && [0,8].includes(method) && !parts.has(name) && !name.includes("..") && !name.includes("\\"));
+    check(offset+30<=central && b.readUInt32LE(offset)===0x04034b50 && b.readUInt16LE(offset+8)===method);
+    check(b.readUInt16LE(offset+26)===n && b.toString("utf8",offset+30,offset+30+n)===name);
+    const start=offset+30+n+b.readUInt16LE(offset+28);
+    check(start+packed<=central && size<=budget && size<=8*1024*1024,"Workbook expands beyond the preview limit. Split it into smaller files.");
+    const data=b.subarray(start,start+packed);
+    const crc=b.readUInt32LE(pos+16);
+    pos+=46+n+b.readUInt16LE(pos+30)+b.readUInt16LE(pos+32);
+    if(name.endsWith("/") && !size)continue;
+    check(/^(?:\[Content_Types\]\.xml|_rels\/\.rels|docProps\/\w+\.xml|xl\/(?:_rels\/workbook\.xml\.rels|workbook\.xml|styles\.xml|sharedStrings\.xml|theme\/theme\d+\.xml|worksheets\/sheet\d+\.xml|worksheets\/_rels\/sheet\d+\.xml\.rels|tables\/table\d+\.xml))$/.test(name),
+      "Use the standard .xlsx template without macros, embedded files, drawings or external links.");
+    const xml=method===0?data:inflateRawSync(data,{maxOutputLength:Math.max(1,size)});
+    check(xml.length===size && crc32(xml)===crc);
+    budget-=size;
+    parts.set(name,new TextDecoder("utf-8",{fatal:true}).decode(xml));
+  }
+  check(pos===end);
+  return parts;
+}
+export type InputRow={sheet:string;row:number;values:Record<string,string>;numeric:string[]};
+type Cell={text:string;type:string};
+export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
+  const parts=unpack(bytes), shared:string[]=[], paths=new Map<string,string>(), tabs=new Map<string,string>();
+  const matrices=new Map<string,Map<string,Cell>>();
+  check(parts.has("[Content_Types].xml") && parts.has("xl/workbook.xml"));
+  let nodes=0;
+  for(const [file,xml] of parts){
+    const parser=new SaxesParser(), matrix=new Map<string,Cell>();
+    const sheet=file.startsWith("xl/worksheets/sheet");
+    if(sheet)matrices.set(file,matrix);
+    let depth=0, capture=false, value="", address="", type="", inString=false;
+    parser.on("doctype",()=>check(false));
+    parser.on("opentag",tag=>{
+      check(++nodes<700000 && ++depth<48);
+      const name=tag.name.split(":").pop(), a=tag.attributes;
+      check(!["f","externalReference","oleObject","hyperlink","DDELink"].includes(name??"") && !/external/i.test(a.TargetMode??"") && !/macroEnabled|vbaProject/i.test(a.ContentType??""),
+        "Remove formulas, macros and links. Paste values only into a fresh template.");
+      if(file==="xl/workbook.xml"&&name==="sheet"){
+        check(!tabs.has(a.name) && !!a["r:id"]);
+        tabs.set(a.name,a["r:id"]);
+      }
+      if(file==="xl/_rels/workbook.xml.rels"&&name==="Relationship"){
+        check(!paths.has(a.Id));
+        paths.set(a.Id,a.Target.startsWith("/")?a.Target.slice(1):"xl/"+a.Target);
+      }
+      if(file==="xl/sharedStrings.xml"&&name==="si"){value="";inString=true;}
+      if(sheet && name==="c"){value="";address=a.r;type=a.t??"n";check(/^[A-Z]{1,3}[1-9]\d{0,6}$/.test(address)&&!matrix.has(address));}
+      if((inString||address)&&(name==="v"||name==="t"))capture=true;
+    });
+    const append=(text:string)=>{if(capture){value+=text;check(value.length<=10000,"A cell exceeds 10,000 characters.");}};
+    parser.on("text",append);parser.on("cdata",append);
+    parser.on("closetag",tag=>{
+      depth--;
+      const name=tag.name.split(":").pop();
+      if(name==="v"||name==="t")capture=false;
+      if(name==="si"&&inString){shared.push(value);inString=false;}
+      if(name==="c"&&sheet){check(matrix.size<25000);matrix.set(address,{text:value,type});address="";}
+    });
+    parser.write(xml).close();
+  }
+  const fields=sheets(kind), result:InputRow[]=[];
+  const expected=[...Object.keys(fields),"Instructions","Field Guide","Examples","Lists",...(kind==="products"?["Classification","Styles"]:["Territories"])];
+  check(expected.length===tabs.size && expected.every(n=>tabs.has(n)) && new Set([...tabs.values()].map(id=>paths.get(id))).size===tabs.size && matrices.size===tabs.size,
+    "The sheets do not match the selected template. Check the file type and keep the original sheet names.");
+  let total=0;
+  for(const name of expected){
+    const matrix=matrices.get(paths.get(tabs.get(name)!)!);
+    check(matrix);
+    if(name==="Instructions"){
+      const version=matrix.get("B15");
+      check(version && (version.type==="s"?shared[Number(version.text)]:version.text)==="Template "+contract.version,
+        "Template version missing or unsupported. Download the latest template.");
+    }
+    const rows=new Map<number,InputRow>();
+    for(const [ref,cell] of matrix){
+      if(!cell.text)continue;
+      if(cell.type==="s")check(/^\d+$/.test(cell.text)&&shared[Number(cell.text)]!==undefined);
+      const raw=cell.type==="s"?shared[Number(cell.text)]:cell.text;
+      check((total+=raw.length)<=3000000,"Split this workbook into smaller files.");
+      const text=raw.trim();
+      if(!text)continue;
+      if(!fields[name])continue;
+      const row=Number(ref.replace(/^\D+/,"")), col=ref.charCodeAt(0)-66;
+      if(row<6){check(["B2","B3","B5"].includes(ref),"Unexpected data above the header. Begin in row 7.");continue;}
+      check(row<=contract.end && /^[A-Z]\d+$/.test(ref) && fields[name][col],name+" "+ref+" is outside the template. Use at most 1,000 rows.");
+      if(row===6)continue;
+      check(["s","inlineStr","n"].includes(cell.type),name+" "+ref+" must be plain text or a number.");
+      const record=rows.get(row)??{sheet:name,row,values:{} as Record<string,string>,numeric:[] as string[]};
+      const key=fields[name][col].key;
+      record.values[key]=text;
+      if(cell.type==="n")record.numeric.push(key);
+      rows.set(row,record);
+    }
+    if(fields[name])fields[name].forEach(({label},i)=>{
+      const ref=String.fromCharCode(66+i)+"6", cell=matrix.get(ref);
+      check(cell && (cell.type==="s"?shared[Number(cell.text)]:cell.text)===label,name+" "+ref+" must be “"+label+"”. Use the original header order.");
+    });
+    result.push(...[...rows.values()].sort((a,b)=>a.row-b.row));
+  }
+  check(result.length,"No data found. Enter records from row 7 on the entry sheets. Examples are ignored.");
+  return result;
+}

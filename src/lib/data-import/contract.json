@@ -1,0 +1,522 @@
+{
+  "version": "1.0",
+  "header": 6,
+  "first": 7,
+  "end": 1006,
+  "products": {
+    "Products": [
+      {
+        "label": "SKU *",
+        "key": "sku",
+        "rule": "One new SKU per row. Keep leading zeros and check for duplicates.",
+        "example": "000125-A",
+        "kind": "",
+        "width": 24
+      },
+      {
+        "label": "Product Name *",
+        "key": "name",
+        "rule": "Enter the full product name.",
+        "example": "Example Cage Chandelier",
+        "kind": "",
+        "width": 36
+      },
+      {
+        "label": "Brand *",
+        "key": "brand_id",
+        "rule": "Choose the brand that owns this SKU.",
+        "example": "Terracotta Designs",
+        "kind": "Brand",
+        "width": 28
+      },
+      {
+        "label": "Category",
+        "key": "product_category_id",
+        "rule": "Use Classification to check the category path.",
+        "example": "Indoor Fixtures",
+        "kind": "Category",
+        "width": 27
+      },
+      {
+        "label": "Subcategory",
+        "key": "product_subcategory_id",
+        "rule": "Requires its parent category.",
+        "example": "Chandelier",
+        "kind": "Subcategory",
+        "width": 33
+      },
+      {
+        "label": "Product Type",
+        "key": "product_type_id",
+        "rule": "Requires the matching category and subcategory.",
+        "example": "Cage Chandeliers",
+        "kind": "Type",
+        "width": 40
+      },
+      {
+        "label": "Showroom Eligible",
+        "key": "counts_toward_primary_showroom_default",
+        "rule": "Required except for Marketing Materials. Choose Yes or No.",
+        "example": "Yes",
+        "kind": "Choice",
+        "width": 26
+      },
+      {
+        "label": "Exclusion Reason",
+        "key": "primary_showroom_exclusion_reason",
+        "rule": "Explain a No decision. Otherwise leave blank.",
+        "example": null,
+        "kind": "",
+        "width": 34
+      },
+      {
+        "label": "Collection",
+        "key": "collection",
+        "rule": "Enter a collection name if applicable.",
+        "example": "Sample Collection",
+        "kind": "",
+        "width": 28
+      },
+      {
+        "label": "Style / Suite",
+        "key": "signature_suite_id",
+        "rule": "Use Styles to match the suite to the brand.",
+        "example": null,
+        "kind": "Suite",
+        "width": 36
+      },
+      {
+        "label": "Design Style",
+        "key": "design_style_id",
+        "rule": "Requires a matching brand and suite.",
+        "example": null,
+        "kind": "Style",
+        "width": 40
+      },
+      {
+        "label": "DN Base Price",
+        "key": "default_price",
+        "rule": "Enter a nonnegative amount with up to two decimals. ERP calculates other prices.",
+        "example": 350,
+        "kind": "money",
+        "width": 22
+      },
+      {
+        "label": "Status",
+        "key": "status",
+        "rule": "Blank defaults to Pending.",
+        "example": "Pending",
+        "kind": "Status",
+        "width": 22
+      },
+      {
+        "label": "Sellability",
+        "key": "sellability_status",
+        "rule": "Blank defaults to Hidden.",
+        "example": "Hidden",
+        "kind": "Sellability",
+        "width": 26
+      },
+      {
+        "label": "Customer Eligibility",
+        "key": "customer_eligibility_tag",
+        "rule": "Blank defaults to Unrestricted.",
+        "example": "Unrestricted",
+        "kind": "Eligibility",
+        "width": 28
+      },
+      {
+        "label": "Description",
+        "key": "description",
+        "rule": "Enter plain text.",
+        "example": "Example fixture for training.",
+        "kind": "",
+        "width": 48
+      }
+    ]
+  },
+  "customers": {
+    "Accounts": [
+      {
+        "label": "Customer ID *",
+        "key": "@customer",
+        "rule": "Use a unique workbook ID on Accounts. Repeat it on linked rows.",
+        "example": "C0001",
+        "kind": "",
+        "width": 22
+      },
+      {
+        "label": "Customer Name *",
+        "key": "name",
+        "rule": "Enter the display name. The ERP assigns the account number.",
+        "example": "Example Light Studio",
+        "kind": "",
+        "width": 34
+      },
+      {
+        "label": "Account Type *",
+        "key": "account_type_id",
+        "rule": "Choose a regular account type. Set up rep accounts through Sales Agencies.",
+        "example": "Stocking Dealer",
+        "kind": "Account",
+        "width": 28
+      },
+      {
+        "label": "Business Type *",
+        "key": "business_type_id",
+        "rule": "Choose the primary business activity.",
+        "example": "Lighting Showroom",
+        "kind": "Business",
+        "width": 37
+      },
+      {
+        "label": "Legal Name",
+        "key": "legal_name",
+        "rule": "Enter the registered name if different.",
+        "example": "Example Light Studio LLC",
+        "kind": "",
+        "width": 36
+      },
+      {
+        "label": "Legacy Account No.",
+        "key": "legacy_account_id",
+        "rule": "Keep the original identifier as text. Do not reuse an existing account number.",
+        "example": "000087",
+        "kind": "",
+        "width": 28
+      },
+      {
+        "label": "Status",
+        "key": "status",
+        "rule": "Blank defaults to Active. Obsolete is unavailable at creation.",
+        "example": "Active",
+        "kind": "Status",
+        "width": 22
+      },
+      {
+        "label": "Default Discount %",
+        "key": "default_discount_percent",
+        "rule": "Enter 10 for ten percent. Blank defaults to zero.",
+        "example": 10,
+        "kind": "rate",
+        "width": 28
+      },
+      {
+        "label": "Sales Tax Exempt",
+        "key": "is_sales_tax_exempt",
+        "rule": "Choose Yes only for an exempt account. Blank means No.",
+        "example": "No",
+        "kind": "Choice",
+        "width": 22
+      },
+      {
+        "label": "Resale Certificate No.",
+        "key": "state_resale_certificate_number",
+        "rule": "Enter the state resale certificate number as text.",
+        "example": null,
+        "kind": "",
+        "width": 31
+      },
+      {
+        "label": "Payment Terms",
+        "key": "payment_terms",
+        "rule": "Blank defaults to Prepaid / No Credit.",
+        "example": "Net 30",
+        "kind": "Terms",
+        "width": 28
+      },
+      {
+        "label": "Payment Days",
+        "key": "payment_days",
+        "rule": "Only enter days for Other. Use whole days. Blank Other means zero.",
+        "example": null,
+        "kind": "days",
+        "width": 22
+      },
+      {
+        "label": "Credit Limit",
+        "key": "credit_limit",
+        "rule": "Blank uses the credit account default. Zero sets no credit. Prepaid always uses zero.",
+        "example": 10000,
+        "kind": "money",
+        "width": 22
+      },
+      {
+        "label": "Freight Terms",
+        "key": "freight_terms",
+        "rule": "Blank defaults to Prepaid. Pickup uses Level 0.",
+        "example": "Prepaid",
+        "kind": "Freight",
+        "width": 25
+      },
+      {
+        "label": "Freight Level",
+        "key": "freight_level_id",
+        "rule": "Required unless Customer Pickup. Custom requires both freight amounts.",
+        "example": "Level I",
+        "kind": "Level",
+        "width": 22
+      },
+      {
+        "label": "Custom Allowance",
+        "key": "custom_freight_allowance_amount",
+        "rule": "For Custom only, enter the free freight allowance, including zero.",
+        "example": null,
+        "kind": "money",
+        "width": 25
+      },
+      {
+        "label": "Custom Rate %",
+        "key": "custom_freight_rate_percent",
+        "rule": "For Custom only, enter a nonnegative rate. Enter 5 for five percent.",
+        "example": null,
+        "kind": "rate",
+        "width": 22
+      }
+    ],
+    "Locations": [
+      {
+        "label": "Customer ID *",
+        "key": "@customer",
+        "rule": "Use a unique workbook ID on Accounts. Repeat it on linked rows.",
+        "example": "C0001",
+        "kind": "",
+        "width": 22
+      },
+      {
+        "label": "Location ID *",
+        "key": "@location",
+        "rule": "Use a different ID for each location of the same customer.",
+        "example": "L001",
+        "kind": "",
+        "width": 22
+      },
+      {
+        "label": "Location Name *",
+        "key": "location_name",
+        "rule": "Use a recognizable location name.",
+        "example": "Main Showroom",
+        "kind": "",
+        "width": 30
+      },
+      {
+        "label": "Address Line 1",
+        "key": "address_line_1",
+        "rule": "Enter the street address.",
+        "example": "100 Example Lane",
+        "kind": "",
+        "width": 34
+      },
+      {
+        "label": "Address Line 2",
+        "key": "address_line_2",
+        "rule": "Include a suite or unit if needed.",
+        "example": null,
+        "kind": "",
+        "width": 28
+      },
+      {
+        "label": "City",
+        "key": "city",
+        "rule": "Enter the city.",
+        "example": "Dallas",
+        "kind": "",
+        "width": 22
+      },
+      {
+        "label": "State / Province",
+        "key": "state_province",
+        "rule": "Use the ERP region code for the selected country.",
+        "example": "TX",
+        "kind": "",
+        "width": 22
+      },
+      {
+        "label": "ZIP / Postal Code",
+        "key": "postal_code",
+        "rule": "Keep leading zeros and any spaces.",
+        "example": "75201",
+        "kind": "",
+        "width": 26
+      },
+      {
+        "label": "Country",
+        "key": "country_code",
+        "rule": "Blank defaults to USA.",
+        "example": "USA",
+        "kind": "Country",
+        "width": 22
+      },
+      {
+        "label": "Shipping Address",
+        "key": "is_shipping_address",
+        "rule": "Choose Yes for a shipping destination.",
+        "example": "Yes",
+        "kind": "Choice",
+        "width": 22
+      },
+      {
+        "label": "Default Ship-to",
+        "key": "is_default_ship_to",
+        "rule": "At most one per account. It must also be a shipping address.",
+        "example": "Yes",
+        "kind": "Choice",
+        "width": 22
+      },
+      {
+        "label": "Billing Address",
+        "key": "is_billing_address",
+        "rule": "Choose Yes for a billing address.",
+        "example": "Yes",
+        "kind": "Choice",
+        "width": 22
+      },
+      {
+        "label": "Showroom Location",
+        "key": "is_showroom",
+        "rule": "Choose Yes for a showroom.",
+        "example": "Yes",
+        "kind": "Choice",
+        "width": 22
+      },
+      {
+        "label": "Territory Code",
+        "key": "territory_id",
+        "rule": "Shipping or showroom only. Blank requests normal ERP coverage review.",
+        "example": null,
+        "kind": "Territory",
+        "width": 22
+      },
+      {
+        "label": "Sales Agency",
+        "key": "sales_rep_agency_id",
+        "rule": "Use the eligible agency name if needed. Leave blank for automatic selection.",
+        "example": null,
+        "kind": "",
+        "width": 30
+      },
+      {
+        "label": "Sales Rep",
+        "key": "sales_rep_id",
+        "rule": "Enter the eligible rep name if needed. Resolve ambiguous matches in preview.",
+        "example": null,
+        "kind": "",
+        "width": 28
+      }
+    ],
+    "Contacts": [
+      {
+        "label": "Customer ID *",
+        "key": "@customer",
+        "rule": "Use a unique workbook ID on Accounts. Repeat it on linked rows.",
+        "example": "C0001",
+        "kind": "",
+        "width": 22
+      },
+      {
+        "label": "Location ID",
+        "key": "@location",
+        "rule": "Match a location of this account. Leave blank for an account-level contact.",
+        "example": "L001",
+        "kind": "",
+        "width": 22
+      },
+      {
+        "label": "Contact Name *",
+        "key": "name",
+        "rule": "Use one row per person.",
+        "example": "Jordan Example",
+        "kind": "",
+        "width": 30
+      },
+      {
+        "label": "Email *",
+        "key": "email",
+        "rule": "Use a valid address. Billing contacts receive invoice correspondence.",
+        "example": "jordan@example.com",
+        "kind": "",
+        "width": 36
+      },
+      {
+        "label": "Phone *",
+        "key": "phone",
+        "rule": "Enter a phone number as text, including any extension.",
+        "example": "214-555-0100",
+        "kind": "",
+        "width": 22
+      },
+      {
+        "label": "Main Contact *",
+        "key": "is_primary",
+        "rule": "Mark exactly one main contact per customer.",
+        "example": "Yes",
+        "kind": "Choice",
+        "width": 22
+      },
+      {
+        "label": "Billing Contact *",
+        "key": "is_billing_contact",
+        "rule": "Mark exactly one billing contact. It may be the main contact.",
+        "example": "Yes",
+        "kind": "Choice",
+        "width": 22
+      },
+      {
+        "label": "Title",
+        "key": "title",
+        "rule": "Enter the job title.",
+        "example": "Manager",
+        "kind": "",
+        "width": 22
+      },
+      {
+        "label": "Department",
+        "key": "department",
+        "rule": "Enter the department, such as Accounting.",
+        "example": "Sales",
+        "kind": "",
+        "width": 22
+      },
+      {
+        "label": "Mobile",
+        "key": "mobile",
+        "rule": "Enter the mobile number as text.",
+        "example": null,
+        "kind": "",
+        "width": 22
+      },
+      {
+        "label": "Purchasing",
+        "key": "is_purchasing_contact",
+        "rule": "Choose Yes for purchasing contacts.",
+        "example": "No",
+        "kind": "Choice",
+        "width": 22
+      },
+      {
+        "label": "Floor Sales",
+        "key": "is_showroom_floor_sales",
+        "rule": "Choose Yes for showroom sales staff.",
+        "example": "No",
+        "kind": "Choice",
+        "width": 22
+      },
+      {
+        "label": "Showroom Manager",
+        "key": "is_showroom_manager",
+        "rule": "Choose Yes for a showroom manager.",
+        "example": "No",
+        "kind": "Choice",
+        "width": 22
+      },
+      {
+        "label": "Warehouse Receiver",
+        "key": "is_warehouse_receiver",
+        "rule": "Choose Yes for a warehouse receiver.",
+        "example": "No",
+        "kind": "Choice",
+        "width": 22
+      }
+    ]
+  }
+}

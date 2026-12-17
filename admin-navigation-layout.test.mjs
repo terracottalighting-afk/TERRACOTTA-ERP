@@ -7,8 +7,8 @@ const readSource = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
 test("Admin navigation groups every destination exactly once", () => {
   assert.deepEqual(adminAreaGroups.flatMap(({ areas }) => areas.map(({ id }) => id)).sort(), [
-    "brands", "customers", "data_export", "ex_factory_qa", "freight", "orders", "products",
-    "purchasing", "reports", "sign_in_appearance", "territory", "users", "warehouse",
+    "brands", "customers", "data_export", "data_import", "ex_factory_qa", "freight", "orders", "products",
+    "purchasing", "reports", "roles", "sign_in_appearance", "territory", "users", "warehouse",
   ]);
 });
 

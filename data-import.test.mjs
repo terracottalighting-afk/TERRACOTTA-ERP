@@ -9,6 +9,7 @@ require.extensions[".ts"]=(mod,file)=>mod._compile(ts.transpileModule(fs.readFil
   module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true
 }}).outputText,file);
 const {readWorkbook,sheets,maxBytes}=require("./src/lib/data-import/read.ts");
+const {matchImages}=require("./src/lib/data-import/match-images.ts");
 const {validate}=require("./src/lib/data-import/validate.ts");
 const {report,template}=require("./src/lib/data-import/excel.ts");
 require.extensions[".ts"]=previous;
@@ -140,7 +141,7 @@ test("spec sheets match by SKU, retain identifiers and validate ERP section depe
  assert.ok(bad.issues.some(i=>i.message.includes("exactly one Products")));
  assert.equal(validate("products",[...rows,rows[1]],ref).issues.filter(i=>i.message.includes("Duplicate specification")).length,2);
 });
-test("legacy profiles still validate while missing tabs on a 1.6 workbook fail",async()=>{
+test("legacy profiles still validate while missing tabs on a 1.7 workbook fail",async()=>{
  const book=example("products");
  for(const name of Object.keys(sheets("products")).slice(1))book.removeWorksheet(book.getWorksheet(name).id);
  const incomplete=await bytes(book);
@@ -151,8 +152,19 @@ test("legacy profiles still validate while missing tabs on a 1.6 workbook fail",
  assert.deepEqual(validate("products",rows,ref).issues,[]);
 });
 
-function legacyElectrical(){
+function legacyImages(){
  const book=example("products",true);
+ book.getWorksheet("Instructions").getCell("B15").value="Template 1.6";
+ book.removeWorksheet(book.getWorksheet("Images").id);
+ const tab=book.addWorksheet("Images");
+ sheets("products",true,true,true,true,false).Images.forEach((f,i)=>{
+   tab.getCell(6,i+2).value=f.label;
+   tab.getCell(7,i+2).value=f.example;
+ });
+ return book;
+}
+function legacyElectrical(){
+ const book=legacyImages();
  book.getWorksheet("Instructions").getCell("B15").value="Template 1.5";
  book.removeWorksheet(book.getWorksheet("Product Specs").id);
  for(const name of ["Product Specs","Electrical & LED"]){
@@ -256,7 +268,7 @@ test("v1.3 allows one row per SKU and additional six-column groups beyond Z",asy
  await assert.rejects(parse(),/six-column groups/);
 });
 test("multiple image references, stock thumbnail and channel consistency",async()=>{
- const rows=readWorkbook(await bytes(example("products",true)),"products");
+ const rows=readWorkbook(await bytes(legacyImages()),"products");
  const run=()=>validate("products",rows,ref);
  const image=rows.find(r=>r.sheet==="Images");
  const channel=rows.find(r=>r.sheet==="Channel Data").values;
@@ -356,4 +368,41 @@ test("Product Specs merges electrical fields by SKU and keeps the 1.5 layout rea
  for(const column of ["Bulb Base","Number of Bulbs","Bulb Category","Bulbs Included"])assert.ok(run().some(i=>i.column===column),column);
  row.values={sku:row.values.sku,upc_code:"001234567895",dry_rated:"Yes",damp_rated:"No"};
  assert.deepEqual(run(),[]);
+});
+
+test("one Images row per SKU, expandable Stock, Detail and Lifestyle with separate errors",async()=>{
+ const book=example("products",true),tab=book.getWorksheet("Images");
+ assert.deepEqual(Array.from({length:10},(_,i)=>tab.getCell(5,3+4*i).value),
+   ["Stock 1","Stock 2","Stock 3","Detail 1","Detail 2","Detail 3","Detail 4","Lifestyle 1","Lifestyle 2","Lifestyle 3"]);
+ for(const [i,title] of ["Detail 5","Lifestyle 4","Stock 4"].entries()){
+   const c=43+4*i;
+   tab.mergeCells(5,c,5,c+3);
+   tab.getCell(5,c).value=title;
+   ["Image Filename","Display Name","Sort Order","Default Thumbnail"].forEach((v,j)=>tab.getCell(6,c+j).value=v);
+   [title+".jpg",title,i,"No"].forEach((v,j)=>tab.getCell(7,c+j).value=v);
+ }
+ const rows=readWorkbook(await bytes(book),"products");
+ const run=()=>validate("products",rows,ref);
+ assert.deepEqual(run().issues,[]);
+ assert.deepEqual(run().imageFiles,[{row:7,names:["000125-A-main.jpg","Detail 5.jpg","Lifestyle 4.jpg","Stock 4.jpg"]}]);
+ const image=rows.find(r=>r.sheet==="Images");
+ Object.assign(image.values,{"Detail 1.display_name":"Only","Stock 2.source":"bad","Detail 5.is_default_thumbnail":"Yes",
+   "Lifestyle 1.source":"STOCK 4.JPG","Lifestyle 4.sort_order":"1.5","Stock 4.is_default_thumbnail":"Yes"});
+ const errors=run().issues;
+ for(const column of ["Detail 1 · Image Filename","Stock 2 · Image Filename","Detail 5 · Default Thumbnail","Lifestyle 4 · Sort Order","Stock 4 · Default Thumbnail"])
+   assert.ok(errors.some(i=>i.column===column),column);
+ assert.ok(errors.some(i=>i.message.includes("Repeated image")));
+ rows.push({...image,row:8});
+ assert.ok(run().issues.some(i=>i.message.includes("Duplicate specification")));
+ tab.getCell("AQ5").value="Detail 6";
+ const bad=await bytes(book);
+ assert.throws(()=>readWorkbook(bad,"products"),/Images AQ5/);
+});
+
+test("folder matching covers all rows, case differences, ambiguous, missing and unusable files",()=>{
+ const files=names=>names.map(name=>new File(name==="blank.jpg"?[]:["x"],name));
+ const results=matchImages([{row:1006,names:["A.png","b.jpg","c.jpg","missing.webp","blank.jpg"]}],
+   [{name:"one",files:files(["a.PNG","b.jpg"])},{name:"two",files:files(["B.JPG","c.jpg","blank.jpg"])}]);
+ assert.deepEqual([results.matched,results.missing,results.ambiguous,results.invalid],[2,1,1,1]);
+ assert.equal(results.problems[0].row,1006);
 });

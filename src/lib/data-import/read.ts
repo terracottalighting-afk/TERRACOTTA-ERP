@@ -1,3 +1,4 @@
+import {imageDefaults,imageFields,imageTitles,imageWidth} from "./image-groups";
 import { crc32, inflateRawSync } from "node:zlib";
 import { SaxesParser } from "saxes";
 import contract from "./contract.json";
@@ -7,13 +8,13 @@ import {boxColumns,boxHeader,defaultBoxGroups,groupWidth} from "./box-groups";
 
 export type Kind = "products" | "customers";
 export type Field = typeof contract.products.Products[number];
-export const sheets = (kind: Kind,wide=true,combined=wide,rods=combined,electrical=rods): Record<string, Field[]> => kind==="products"?{
+export const sheets = (kind: Kind,wide=true,combined=wide,rods=combined,electrical=rods,images=electrical): Record<string, Field[]> => kind==="products"?{
   ...contract.products,...(rods?Object.fromEntries(Object.entries(specSheets).filter(([name])=>name!=="Rods"&&(!electrical||name!=="Electrical & LED"))):specSheets),
   Hanging:rods?[...specSheets.Hanging,...rodColumns()]:specSheets.Hanging,
   "Product Specs":electrical?[...productFields,...electricalFields]:productFields,
   ...(combined?{
     [combinedSheet]:[...packingFields,...boxColumns()],
-    Images:detailSheets.Images,"Channel Data":detailSheets["Channel Data"]
+    Images:images?[detailSheets.Images[0],...imageFields(imageTitles)]:detailSheets.Images,"Channel Data":detailSheets["Channel Data"]
   }:wide?{
     ...detailSheets,
     Boxes:[detailSheets.Boxes[0],...boxColumns()],
@@ -59,7 +60,7 @@ function unpack(b: Buffer) {
   check(pos===end);
   return parts;
 }
-export type InputRow={sheet:string;row:number;values:Record<string,string>;numeric:string[];boxGroups?:number;rodGroups?:number};
+export type InputRow={sheet:string;row:number;values:Record<string,string>;numeric:string[];boxGroups?:number;rodGroups?:number;imageTitles?:string[]};
 type Cell={text:string;type:string};
 function columnNumber(ref:string){
   let n=0;
@@ -108,7 +109,7 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
       if(name==="si"&&inString){shared.push(value);inString=false;}
       if(name==="c"&&sheet){
         // Copied blank box groups can include thousands of styled empty cells.
-        if(value){check(matrix.size<36000);matrix.set(address,{text:value,type});}
+        if(value){check(matrix.size<65000);matrix.set(address,{text:value,type});}
         address="";
       }
     });
@@ -118,11 +119,12 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
   const details=kind==="products"&&Object.keys(detailSheets).some(n=>tabs.has(n));
   const content=(cell?:Cell)=>cell?.type==="s"?shared[Number(cell.text)]:cell?.text;
   const version=content(matrices.get(paths.get(tabs.get("Instructions")!)!)?.get("B15"));
-  const electrical=details&&version==="Template 1.6";
+  const images=details&&version==="Template 1.7";
+  const electrical=images||(details&&version==="Template 1.6");
   const rods=electrical||(details&&version==="Template 1.5");
   const combined=rods||(details&&version==="Template 1.4");
   const wide=combined||(details&&version==="Template 1.3");
-  const fields:Record<string,Field[]>=details?sheets(kind,wide,combined,rods,electrical):extended?{...contract.products,...specSheets}:contract[kind], result:InputRow[]=[];
+  const fields:Record<string,Field[]>=details?sheets(kind,wide,combined,rods,electrical,images):extended?{...contract.products,...specSheets}:contract[kind], result:InputRow[]=[];
   const expected=[...Object.keys(fields),"Instructions","Field Guide","Examples","Lists",...(kind==="products"?["Classification","Styles"]:["Territories"])];
   check(expected.length===tabs.size && expected.every(n=>tabs.has(n)) && new Set([...tabs.values()].map(id=>paths.get(id))).size===tabs.size && matrices.size===tabs.size,
     "The sheets do not match the selected template. Check the file type and keep the original sheet names.");
@@ -131,8 +133,26 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
     const matrix=matrices.get(paths.get(tabs.get(name)!)!);
     check(matrix);
     if(name==="Instructions"){
-      check(version==="Template "+(electrical?"1.6":rods?"1.5":combined?"1.4":wide?"1.3":details?"1.2":extended?"1.1":contract.version),
+      check(version==="Template "+(images?"1.7":electrical?"1.6":rods?"1.5":combined?"1.4":wide?"1.3":details?"1.2":extended?"1.1":contract.version),
         "Template version missing or unsupported. Download the latest template.");
+    }
+    const pictures=images&&name==="Images";
+    const titles:string[]=[];
+    if(pictures){
+      let last=2;
+      for(const ref of matrix.keys())if(/^[A-Z]+6$/.test(ref))last=Math.max(last,columnNumber(ref));
+      check(last<=16384&&(last-2)%imageWidth===0,"Copy all four columns for each image.");
+      const counts={Stock:0,Detail:0,Lifestyle:0};
+      for(let c=3;c<=last;c+=imageWidth){
+        const ref=columnName(c)+"5";
+        const title=content(matrix.get(ref))?.trim()??"";
+        const category=title.split(" ")[0] as keyof typeof counts;
+        check(Object.hasOwn(counts,category)&&title===category+" "+(++counts[category]),
+          "Images "+ref+": use Stock, Detail or Lifestyle followed by the next number in that category.");
+        titles.push(title);
+      }
+      check(imageTitles.every(title=>titles.includes(title)),"Keep at least 3 Stock, 4 Detail and 3 Lifestyle sets.");
+      fields[name]=[detailSheets.Images[0],...imageFields(titles)];
     }
     const hanging=rods&&name==="Hanging";
     const grouped=hanging||(wide&&name===(combined?combinedSheet:"Boxes"));
@@ -168,7 +188,8 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
       const row=Number(ref.replace(/^\D+/,"")), col=columnNumber(ref)-2;
       if(electrical&&name==="Product Specs"&&row===5&&
         ((col===1&&text==="Product Specs")||(col===productFields.length&&text==="Electrical & LED")))continue;
-      if(grouped&&ref==="B4")continue;
+      if(pictures&&row===5&&col>=1&&(col-1)%imageWidth===0&&fields[name][col])continue;
+      if((pictures||grouped)&&ref==="B4")continue;
       if(grouped&&combined&&ref==="C5"&&text===(hanging?"Hanging":"Packing"))continue;
       if(grouped&&row===5&&col>=prefix.length&&(col-prefix.length)%width===0&&fields[name][col])continue;
       if(row<6){check(["B2","B3","B5"].includes(ref),"Unexpected data above the header. Begin in row 7.");continue;}
@@ -176,7 +197,7 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
       check(row<=end && fields[name][col],name+" "+ref+" is outside the template. Use at most "+(end-6)+" rows and keep the original headers.");
       if(row===6)continue;
       check(["s","inlineStr","n"].includes(cell.type),name+" "+ref+" must be plain text or a number.");
-      const record=rows.get(row)??{sheet:name,row,values:{} as Record<string,string>,numeric:[] as string[],...(hanging?{rodGroups:groupCount}:grouped?{boxGroups:groupCount}:{})};
+      const record=rows.get(row)??{sheet:name,row,values:{} as Record<string,string>,numeric:[] as string[],...(pictures?{imageTitles:titles}:hanging?{rodGroups:groupCount}:grouped?{boxGroups:groupCount}:{})};
       const key=fields[name][col].key;
       record.values[key]=text;
       if(cell.type==="n")record.numeric.push(key);
@@ -184,7 +205,7 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
     }
     if(fields[name])fields[name].forEach(({label},i)=>{
       const ref=columnName(2+i)+"6", cell=matrix.get(ref);
-      const expectedLabel=grouped?boxHeader(label):label;
+      const expectedLabel=grouped||pictures?boxHeader(label):label;
       check(cell && content(cell)===expectedLabel,name+" "+ref+" must be “"+expectedLabel+"”. Use the original header order.");
     });
     result.push(...[...rows.values()].sort((a,b)=>a.row-b.row));

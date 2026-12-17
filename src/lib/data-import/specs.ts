@@ -1,3 +1,4 @@
+import {imageFields} from "./image-groups";
 import { BODY_DIMENSION_UNITS, parseBodyDimensions } from "../product-body-dimensions";
 import { BULB_BASE_OPTIONS } from "../product-bulb-base";
 import { BULB_CATEGORIES } from "../product-bulb-category";
@@ -88,6 +89,7 @@ export function rodColumns(count=defaultRodGroups){
   ]).flat();
 }
 export function specValidator(rows:InputRow[], products:Map<string,InputRow[]>, normalize:(s?:string)=>string){
+  const pictures=imageFields(rows.find(r=>r.imageTitles)?.imageTitles??[]);
   const hangingFields=[...specSheets.Hanging,...rodColumns(rows.find(r=>r.rodGroups)?.rodGroups??0)];
   const bySheet=new Map<string,InputRow[]>();
   const key=(sheet:string,sku:string)=>JSON.stringify([sheet,normalize(sku)]);
@@ -105,9 +107,9 @@ export function specValidator(rows:InputRow[], products:Map<string,InputRow[]>, 
     if(product?.length!==1)issue("sku","SKU must match exactly one Products row.");
     else if(r.sheet!==combinedSheet&&!detailSheets[r.sheet]&&isMarketingMaterialsCategory(product[0].values.product_category_id))issue("sku","Marketing Materials skip product specifications.","Remove this specification row.");
     const siblings=bySheet.get(key(r.sheet,v.sku))!;
-    if(!["Other Specs","Rods","Images","Boxes"].includes(r.sheet)&&siblings.length>1)issue("sku","Duplicate specification row.","Keep one row per SKU on this sheet.");
+    if((r.imageTitles||!["Other Specs","Rods","Images","Boxes"].includes(r.sheet))&&siblings.length>1)issue("sku","Duplicate specification row.","Keep one row per SKU on this sheet.");
     if(Object.keys(v).length===1&&v.sku)issue("sku","No specifications entered.","Add details or clear this row.");
-    const fields=r.sheet==="Product Specs"?allSpecs:r.sheet===combinedSheet?packingFields:r.sheet==="Hanging"?hangingFields:specSheets[r.sheet]??detailSheets[r.sheet];
+    const fields=r.imageTitles?pictures:r.sheet==="Product Specs"?allSpecs:r.sheet===combinedSheet?packingFields:r.sheet==="Hanging"?hangingFields:specSheets[r.sheet]??detailSheets[r.sheet];
     for(const f of fields){
       const raw=v[f.key];
       if(!raw)continue;

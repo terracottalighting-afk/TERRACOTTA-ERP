@@ -1,3 +1,4 @@
+import {imageTitles,imageWidth} from "./image-groups";
 import ExcelJS from "exceljs";
 import {sheets,type Kind} from "./read";
 import type {Reference} from "./reference";
@@ -43,10 +44,10 @@ function classificationLists(book:ExcelJS.Workbook,lists:ExcelJS.Worksheet,ref:R
 }
 
 function page(book:ExcelJS.Workbook,name:string,title:string,widths:number[],y=5){
-  const s=book.addWorksheet(name,{views:[{state:"frozen",xSplit:name===combinedSheet||name==="Hanging"||name==="Product Specs"?2:y===6?3:0,ySplit:y,showGridLines:false}]});
+  const s=book.addWorksheet(name,{views:[{state:"frozen",xSplit:name===combinedSheet||name==="Hanging"||name==="Images"||name==="Product Specs"?2:y===6?3:0,ySplit:y,showGridLines:false}]});
   s.getColumn(1).width=3;
   widths.forEach((w,i)=>s.getColumn(i+2).width=w);
-  s.mergeCells(2,2,2,name===combinedSheet||name==="Hanging"||name==="Product Specs"?8:widths.length+1);
+  s.mergeCells(2,2,2,name===combinedSheet||name==="Hanging"||name==="Images"||name==="Product Specs"?8:widths.length+1);
   s.getRow(2).height=32;
   const t=s.getCell("B2");
   t.value=title;
@@ -83,11 +84,13 @@ export function template(kind:Kind,ref:Reference){
     line(intro,13,["Packing & Boxes","Enter packing details and all boxes on one row per SKU. Units apply to the entire row and default to inches and pounds."]);
     line(intro,16,["Adding Box 4","On Packing & Boxes, copy U5:Z6 to AA5:AF6. Rename the copied heading Box 4. Repeat to the right for more boxes."]);
     line(intro,17,["Adding Rod 4","On Hanging, copy Q5:R6 to S5:T6. Rename the copied heading Rod 4. Repeat to the right for up to 30 sizes."]);
+    line(intro,18,["Adding images","Copy C5:F6 to AQ5:AT6. Rename AQ5 to Stock 4, Detail 5 or Lifestyle 4. Repeat using the next number for each category."]);
+    intro.getRow(18).height=52;
     intro.getRow(16).height=intro.getRow(17).height=44;
-    line(intro,14,["Images and channels","Enter one image filename or HTTPS URL per row as plain text. No files are fetched. Use one Channel Data row per SKU."]);
+    line(intro,14,["Images and channels","One row per SKU on Images and Channel Data. Include each filename extension. Choose local folders after validation."]);
     intro.getRow(13).height=intro.getRow(14).height=44;
   }
-  line(intro,15,[kind==="products"?"Template 1.6":"Template 1.0",new Date().toISOString().slice(0,10)]);
+  line(intro,15,[kind==="products"?"Template 1.7":"Template 1.0",new Date().toISOString().slice(0,10)]);
   const entries=tabs.map(([name,fields])=>page(book,name,name+"    /    New records",fields.map(f=>f.width),6));
   const guide=page(book,"Field Guide","Field guide   /   Conditional requirements",[20,36,80]);
   const examples=page(book,"Examples","Fictional examples   /   Ignored during validation",[20,36,70]);
@@ -113,11 +116,11 @@ export function template(kind:Kind,ref:Reference){
     const s=entries[i];
     const rods=s.name==="Hanging";
     const grouped=rods||s.name===combinedSheet;
-    s.mergeCells(3,2,3,grouped||s.name==="Product Specs"?8:fields.length+1);
+    s.mergeCells(3,2,3,grouped||s.name==="Images"||s.name==="Product Specs"?8:fields.length+1);
     s.getCell("B3").value=paths&&s.name!=="Products"?"Optional sheet   •   Match the SKU on Products. Start in row 7.":paths
       ?"Rows 7–1006   •   * Required   •   Choose Category → Subcategory → Product Type. Reselect any red cells after changing a parent."
       :"Rows 7–1006   •   * Required   •   See Field Guide for conditional fields";
-    line(s,6,fields.map(f=>grouped?boxHeader(f.label):f.label),true);
+    line(s,6,fields.map(f=>grouped||s.name==="Images"?boxHeader(f.label):f.label),true);
     if(s.name==="Product Specs"){
       s.getCell("B3").value="One row per SKU. Enter electrical and LED specifications in columns N–Z.";
       s.getRow(5).height=24;
@@ -151,7 +154,21 @@ export function template(kind:Kind,ref:Reference){
           s.getCell(6,c).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF366D68"}};
       }
     }
-    if(s.name==="Images")s.getCell("B3").value="One row per image   •   Plain text only. Remove hyperlinks. Do not embed pictures.";
+    if(s.name==="Images"){
+      s.getCell("B3").value="One row per SKU. Enter filenames with extensions. Only one Stock image can be the default thumbnail.";
+      s.mergeCells("B4:H4");
+      s.getCell("B4").value="Copy C5:F6 to AQ5:AT6 and rename the heading Stock 4, Detail 5 or Lifestyle 4. Continue numbering by category.";
+      s.getRow(5).height=24;
+      imageTitles.forEach((title,i)=>{
+        const start=3+i*imageWidth;
+        s.mergeCells(5,start,5,start+imageWidth-1);
+        const cell=s.getCell(5,start);
+        cell.value=title;
+        cell.font={bold:true,size:13,color:{argb:"FF115851"}};
+        cell.alignment={horizontal:"center",vertical:"middle"};
+        cell.fill={type:"pattern",pattern:"solid",fgColor:{argb:title.startsWith("Stock")?"FFDBEFEB":title.startsWith("Detail")?"FFF7EBD6":"FFEAF2FC"}};
+      });
+    }
     const end=1006;
     s.autoFilter={from:"B6",to:{row:end,column:fields.length+1}};
     fields.forEach((f,j)=>{
@@ -180,7 +197,7 @@ export function template(kind:Kind,ref:Reference){
         });
       }
       const numeric=["money","rate","days","measure","height","count"].includes(f.kind);
-      const whole=["days","count"].includes(f.kind);
+      const whole=["days","count"].includes(f.kind)||(s.name==="Images"&&f.kind==="height");
       for(let k=7;k<=end;k++){
         const c=s.getCell(k,j+2);
         c.numFmt=numeric?(whole?"0":["measure","height"].includes(f.kind)?"General":"0.00"):"@";

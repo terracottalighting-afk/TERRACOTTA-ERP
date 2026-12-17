@@ -50,7 +50,7 @@ async function handle(req:Request){
       }
       records=records.filter(r=>sample.has(r));
     }
-    return Response.json({summary:result.summary,records:records.slice(0,100),issues:result.issues.slice(0,100)},{headers});
+    return Response.json({summary:result.summary,imageFiles:result.imageFiles,records:records.slice(0,100),issues:result.issues.slice(0,100)},{headers});
   }catch{return fail("ERP checks could not finish. Please retry. No records were changed.",503);}
 }
 export {handle as GET,handle as POST};

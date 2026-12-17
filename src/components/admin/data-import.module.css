@@ -15,3 +15,7 @@
 .panel table{width:100%;border-collapse:collapse;font-size:14px}
 .panel th,.panel td{padding:8px;text-align:left;vertical-align:top;border-bottom:1px solid #ded7cc;white-space:normal;overflow-wrap:anywhere;min-width:90px}
 .panel th{background:#f7f1e7;color:#115851}
+.folders{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:12px;border:1px solid #ded7cc;border-radius:8px;background:#fffdfa;overflow-wrap:anywhere}
+.folders .row{align-items:center}
+.folders input[hidden]{display:none}
+.folders summary{color:#115851;font-weight:600;cursor:pointer}

@@ -1,3 +1,4 @@
+import {checkImages,localNames} from "./image-groups";
 import {parseProductBoxEntry} from "../product-box-entry";
 import {normalizeOptionalWebUrl,parseChannelDataSectionFields} from "../product-channel-data";
 import {productImageAccept} from "../product-image-upload";
@@ -126,6 +127,7 @@ export function checkDetails(row:InputRow,related:(sheet:string)=>InputRow[],cat
       (v.gross_weight?" · "+v.gross_weight+" "+(v.weight_unit||"lb"):"");
   }
   if(row.sheet==="Images"){
+    if(row.imageTitles)return checkImages(row,issue);
     const name=imageName(v.source);
     if(!extensions.some(ext=>name.toLowerCase().endsWith(ext)&&name.length>ext.length))
       issue("source","Use a supported image filename or HTTPS URL without credentials, query strings or fragments.","Use JPG, PNG, WEBP, GIF, BMP or TIFF. Image files are not transferred.");
@@ -155,5 +157,5 @@ export function checkDetails(row:InputRow,related:(sheet:string)=>InputRow[],cat
   const min=v.min_height_in||hanging?.hanging_min_height_in;
   const max=v.max_height_in||hanging?.hanging_max_height_in;
   if(!fixture.error&&min&&max&&+min>+max)issue(v.min_height_in?"min_height_in":"max_height_in","Combined minimum exceeds maximum.",height);
-  return [v.base_item_number,v.short_description,v.shipping_method,v.country_of_origin,related("Images").length+" image references"].filter(Boolean).join(" · ");
+  return [v.base_item_number,v.short_description,v.shipping_method,v.country_of_origin,related("Images").reduce((n,r)=>n+(r.imageTitles?localNames(r).length:1),0)+" image references"].filter(Boolean).join(" · ");
 }

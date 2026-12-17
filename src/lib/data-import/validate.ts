@@ -1,3 +1,4 @@
+import {imageFields,localNames} from "./image-groups";
 import {sheets,type InputRow,type Kind} from "./read";
 import {norm,type Reference} from "./reference";
 import {newAccountBilling,defaultCustomerTerm} from "../customer-payment-terms";
@@ -29,6 +30,8 @@ export function validate(kind:Kind,rows:InputRow[],ref:Reference){
   if(kind==="products"){
     spec.Hanging=[...specSheets.Hanging,...rodColumns(rows.find(r=>r.rodGroups)?.rodGroups??0)];
     spec.Rods=specSheets.Rods;
+    const titles=rows.find(r=>r.imageTitles)?.imageTitles;
+    spec.Images=titles?[detailSheets.Images[0],...imageFields(titles)]:detailSheets.Images;
     spec["Electrical & LED"]=specSheets["Electrical & LED"];
     spec.Boxes=groups?[detailSheets.Boxes[0]]:detailSheets.Boxes;
     spec.Packing=packingFields;
@@ -157,6 +160,7 @@ export function validate(kind:Kind,rows:InputRow[],ref:Reference){
     }
     return {sheet,row,id:(v.sku||v["@customer"]||"").slice(0,100),name:(v.name||v.location_name||"").slice(0,120),detail:detail.slice(0,300),duplicate,errors:issues.length-start};
   });
-  return {summary:{rows:rows.length,valid:records.filter(x=>!x.errors).length,existing:records.filter(x=>x.duplicate).length,errors:issues.length},records,issues};
+  const imageFiles=rows.filter(r=>r.sheet==="Images").map(r=>({row:r.row,names:localNames(r)})).filter(r=>r.names.length);
+  return {imageFiles,summary:{rows:rows.length,valid:records.filter(x=>!x.errors).length,existing:records.filter(x=>x.duplicate).length,errors:issues.length},records,issues};
 }
 export type Preview=ReturnType<typeof validate>;

@@ -12,6 +12,7 @@
     "supabase:types:local": "supabase gen types typescript --local > src/types/supabase.ts"
   },
   "dependencies": {
+    "@sparticuz/chromium": "158.0.1",
     "@supabase/ssr": "latest",
     "@supabase/supabase-js": "latest",
     "exceljs": "^4.4.0",

@@ -3,7 +3,9 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   devIndicators: { position: "bottom-right" },
   allowedDevOrigins: ["127.0.0.1", "localhost"],
+  serverExternalPackages: ["@sparticuz/chromium"],
   outputFileTracingIncludes: {
+    "/**/pdf": ["./node_modules/@sparticuz/chromium/bin/**"],
     "/*": ["./node_modules/playwright-core/browsers.json"]
   },
   experimental: {

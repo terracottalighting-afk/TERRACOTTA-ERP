@@ -1,3 +1,4 @@
+import { launchPdfBrowser } from "@/lib/erp-pdf-browser";
 import { createErpPdfPage } from "@/lib/erp-pdf-page";
 import { inspectionReportRevision, type InspectionReport, type OverallInspectionReport } from "@/lib/inspection-report";
 import { readVendorQaPdf, saveVendorQaPdf, vendorQaHref, type VendorQaSnapshot } from "@/lib/vendor-qa-report-snapshot";
@@ -9,12 +10,7 @@ export class InspectionReportRevisionError extends Error {
 }
 
 async function generatePdf(path: string, selector = ".inspection-report-document", expectedRevision?: string): Promise<Uint8Array> {
-  const { chromium } = await import("playwright-core");
-  const browser = await chromium.launch({
-    channel: process.env.ERP_CHROME_EXECUTABLE ? undefined : "chrome",
-    executablePath: process.env.ERP_CHROME_EXECUTABLE || undefined,
-    headless: true,
-  });
+  const browser = await launchPdfBrowser();
   try {
     const { page, baseUrl } = await createErpPdfPage(browser);
     const url = new URL(path, baseUrl);

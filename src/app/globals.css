@@ -13366,7 +13366,7 @@ body:has(> .erp-sign-in) > .erp-account-nav { display: none; }
 .role-level small { font-size: 11px; color: #08665e; line-height: 1.1; }
 .role-level label:has(small) { align-content:center; gap:3px; }
 
-[data-erp-read-only] form[method="post" i]:not([action="/staff/session"]) :is(button,input[type="submit"]), [data-erp-read-only] a:is([download],[href*="/pdf"],[href*="module=create-"],[href*="module=edit-"],[href*="module=add-"],[href*="admin_tab=data_export"]){display:none}
+[data-erp-read-only] form[method="post" i]:not([action="/staff/session"]) :is(button,input[type="submit"]), [data-erp-read-only] a:is([href*="module=create-"],[href*="module=edit-"],[href*="module=add-"],[href*="admin_tab=data_export"]){display:none}
 
 .erp-testing-notice ~ * a[href^="mailto:" i], .erp-testing-notice ~ * a[href*="po_delivery=email"],
 .erp-testing-notice ~ * .inspection-report-email-form, .erp-testing-notice ~ * .product-delete-toolbar,

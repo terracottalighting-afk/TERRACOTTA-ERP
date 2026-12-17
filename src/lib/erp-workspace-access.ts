@@ -66,7 +66,7 @@ function hasStaffSession(identity: StaffIdentity) {
 
 export async function staffMayUse(identity: StaffIdentity, code: PermissionCode, level: "view" | "write" = "view") {
   if (identity.state !== "active" || !hasStaffSession(identity)) return false;
-  if (level==="write" && ["purchasing.vendor_po.email","purchasing.factory_qa.report.send","reports.best_sellers_delivery","ar.payment.post"].includes(code)) return false;
+  if (level==="write" && ["purchasing.vendor_po.email","purchasing.factory_qa.report.send","reports.best_sellers_delivery"].includes(code)) return false;
   if (identity.isAdmin) return true;
   try {
     return permits(await resolveRoleGrants(identity.staff.id, identity.roles.map(({ id }) => id)), code, level);
@@ -131,6 +131,12 @@ export async function canOpenErpRoute(identity: StaffIdentity, url: URL, readReq
   if (moduleName === "admin" && !identity.isAdmin) return false;
   if (moduleName === "admin" && searchParams.getAll("admin_tab").length === 1 && searchParams.get("admin_tab") === "data_export") {
     return staffMayUse(identity, "export.settings", readRequest ? "view" : "write");
+  }
+  if (moduleName === "sales-rep-agency-order") {
+    return searchParams.getAll("agency").length === 1 &&
+      await staffMayUse(identity, "agencies.accounts") &&
+      await staffMayUse(identity, "customers.accounts") &&
+      await staffMayUse(identity, "orders.sales", "write");
   }
   const grant = moduleGrant(moduleName ?? "customers", searchParams);
   if (grant && (moduleName || searchParams.has("customer"))) {

@@ -4353,6 +4353,7 @@ async function createSalesOrderAction(formData: FormData) {
 
   const customerId = textValue(formData, "customer_id");
   const salesRepAgencyId = textValue(formData, "sales_rep_agency_id") || null;
+  if (salesRepAgencyId) await requireErpPermission("agencies.accounts", "view", "customers.accounts");
   const customerPoNumber = textValue(formData, "customer_po_number");
   const orderDate = textValue(formData, "order_date");
   const orderSource = textValue(formData, "order_source") || "manual";
@@ -6564,7 +6565,6 @@ async function backfillOrderCoverageFromPackingList(packingListId: string) {
 async function createInvoicesFromPackingListAction(formData: FormData) {
   "use server";
   await requireErpPermission("finance.invoices");
-  if (testTarget()) redirect("/?access=testing");
 
   const packingListId = textValue(formData, "packing_list_id");
   if (!packingListId) redirect("/?module=invoices&error=The%20packing%20list%20could%20not%20be%20identified.");
@@ -6756,7 +6756,6 @@ async function voidCommissionStatementAction(_previousError: string, formData: F
 async function postCommissionStatementPaymentAction(formData: FormData) {
   "use server";
   await requireErpPermission("finance.invoices");
-  if (testTarget()) redirect("/?access=testing");
 
   const paymentId = textValue(formData, "commission_payment_id");
   const paymentDate = textValue(formData, "payment_date") || new Date().toISOString().slice(0, 10);
@@ -6794,7 +6793,6 @@ async function postCommissionStatementPaymentAction(formData: FormData) {
 async function postInvoiceReceipt(financialFilters: FinancialInvoiceFilters, invoiceId: string, requestId: string, formData: FormData) {
   "use server";
   await requireErpPermission("finance.invoices", "write", "ar.payment.post");
-  if (testTarget()) redirect("/?access=testing");
 
   const date = textValue(formData, "payment_date");
   const amount = textValue(formData, "amount");
@@ -6834,7 +6832,6 @@ async function postInvoiceReceipt(financialFilters: FinancialInvoiceFilters, inv
 async function reverseInvoiceReceipt(financialFilters: FinancialInvoiceFilters, invoiceId: string, paymentId: string, _previousError: string, formData: FormData) {
   "use server";
   await requireErpPermission("finance.invoices", "write", "ar.payment.post");
-  if (testTarget()) redirect("/?access=testing");
 
   const reason = textValue(formData, "reason");
   if (!reason || reason.length > 1000) return "Enter a reason for reversing the payment.";
@@ -6852,7 +6849,6 @@ async function reverseInvoiceReceipt(financialFilters: FinancialInvoiceFilters, 
 async function recordInvoicePaymentAction(formData: FormData) {
   "use server";
   await requireErpPermission("finance.invoices", "write", "ar.payment.post");
-  if (testTarget()) redirect("/?access=testing");
 
   const invoiceId = textValue(formData, "invoice_id");
   const fallbackUrl = `/?module=invoices&financial_section=invoices&financial_tab=outstanding&invoice=${encodeURIComponent(invoiceId)}&payment_mode=settlement`;
@@ -7196,7 +7192,6 @@ async function reviewRgaAction(formData: FormData) {
 async function issueRgaCreditMemoAction(formData: FormData) {
   "use server";
   await requireErpPermission("rga.returns");
-  if (testTarget()) redirect("/?access=testing");
 
   const rgaId = textValue(formData, "rga_id");
   if (!rgaId) {
@@ -7211,7 +7206,6 @@ async function issueRgaCreditMemoAction(formData: FormData) {
 async function createRgaCreditMemoAction(formData: FormData) {
   "use server";
   await requireErpPermission("rga.returns");
-  if (testTarget()) redirect("/?access=testing");
 
   const rgaId = textValue(formData, "rga_id");
   const context = rgaWorkflowFormContext(formData);
@@ -14765,8 +14759,11 @@ async function getOrderEntryData(customerId: string) {
   };
 }
 
-async function ensureSalesRepAgencyOrderAccount(agencyId: string) {
-  if (testTarget()) redirect("/?access=testing");
+async function prepareAgencyCustomer(agencyId: string) {
+  "use server";
+  await requireErpPermission("orders.sales", "write", "agencies.accounts", "customers.accounts");
+  if (!testTarget()) redirect("/?access=testing");
+  const destination = "/?module=sales-rep-agency-order&agency=" + encodeURIComponent(agencyId);
   const supabase = createSupabaseUntypedAdminClient();
   const { data: agency, error: agencyError } = await supabase
     .from("sales_rep_agency")
@@ -14778,6 +14775,7 @@ async function ensureSalesRepAgencyOrderAccount(agencyId: string) {
   }
 
   let customerAccountId = agency.customer_account_id as string | null;
+  if (customerAccountId) redirect(destination);
   if (!customerAccountId) {
     const [{ data: repAccountType, error: accountTypeError }, { data: businessType, error: businessTypeError }] = await Promise.all([
       supabase.from("customer_account_type").select("id").eq("type_code", "rep").eq("is_active", true).maybeSingle(),
@@ -14810,7 +14808,7 @@ async function ensureSalesRepAgencyOrderAccount(agencyId: string) {
     const { error: agencyUpdateError } = await supabase
       .from("sales_rep_agency")
       .update({ customer_account_id: customerAccountId })
-      .eq("id", agency.id);
+      .eq("id", agency.id).is("customer_account_id", null).select("id").single();
     if (agencyUpdateError) throw new Error(agencyUpdateError.message);
   }
 
@@ -14879,7 +14877,7 @@ async function ensureSalesRepAgencyOrderAccount(agencyId: string) {
     if (result.error) throw new Error(result.error.message);
   }
 
-  return { customerAccountId: customerAccountId!, name: agency.name };
+  redirect(destination);
 }
 
 async function getSalesOrderDetail(
@@ -16767,7 +16765,6 @@ async function saveContainerVendorInvoiceAction(formData: FormData) {
 async function issueVendorCreditDemandAction(formData: FormData) {
   "use server";
   await requireErpPermission("finance.invoices");
-  if (testTarget()) redirect("/?access=testing");
   await requireErpPermission("purchasing.vendor_po.cost","view");
   const containerId = textValue(formData, "container_id");
   const vendorId = textValue(formData, "vendor_id");
@@ -16783,7 +16780,6 @@ async function issueVendorCreditDemandAction(formData: FormData) {
 async function updateVendorCreditDemandStatusAction(formData: FormData) {
   "use server";
   await requireErpPermission("finance.invoices");
-  if (testTarget()) redirect("/?access=testing");
   await requireErpPermission("purchasing.vendor_po.cost","view");
   const demandId = textValue(formData, "credit_demand_id");
   const containerId = textValue(formData, "container_id");
@@ -16848,7 +16844,6 @@ async function uploadContainerVendorInvoiceDocumentAction(formData: FormData) {
 async function updateContainerVendorInvoiceStatusAction(formData: FormData) {
   "use server";
   await requireErpPermission("finance.invoices");
-  if (testTarget()) redirect("/?access=testing");
   await requireErpPermission("purchasing.vendor_po.cost","view");
   const containerId = textValue(formData, "container_id");
   const invoiceId = textValue(formData, "container_vendor_invoice_id");
@@ -17107,7 +17102,6 @@ async function saveContainerServiceInvoiceAction(formData: FormData) {
 async function recordContainerServiceInvoicePaymentAction(formData: FormData) {
   "use server";
   await requireErpPermission("finance.invoices");
-  if (testTarget()) redirect("/?access=testing");
   await requireErpPermission("purchasing.vendor_po.cost","view");
   const invoiceId = textValue(formData, "service_invoice_id");
   const paidDate = textValue(formData, "paid_date");
@@ -20359,7 +20353,23 @@ export async function ErpRouter({
           <SalesRepSubTerritoryEditor error={params.error} salesRepId={params.rep} saveAction={addSalesRepSubTerritoriesAction} />
         ) : activeModule === "sales-rep-agency-order" && params.agency ? (
           await (async (agencyId: string) => {
-            const { customerAccountId, name } = await ensureSalesRepAgencyOrderAccount(agencyId);
+            const { data: agency, error } = await createSupabaseUntypedAdminClient()
+              .from("sales_rep_agency").select("name, customer_account_id").eq("id", agencyId).maybeSingle();
+            if (error || !agency) return <p role="alert">Agency unavailable. Return to Sales Agencies and try again.</p>;
+            const { customer_account_id: customerAccountId, name } = agency;
+            if (!customerAccountId) {
+              const identity = await loadStaffIdentity();
+              const canPrepare = await staffMayUse(identity, "customers.accounts", "write") &&
+                await staffMayUse(identity, "agencies.accounts", "write");
+              return <section className="erp-card">
+                <h2>Prepare agency orders for {name}</h2>
+                <p>This agency needs a linked customer account and shipping addresses before its first order.</p>
+                {canPrepare ? <form action={prepareAgencyCustomer.bind(null, agencyId)}>
+                  <button className="primary-action" type="submit">Create linked account and addresses</button>
+                </form> : <p>Ask someone with customer, agency and order write access to set up this agency.</p>}
+                <a className="text-action" href={"/?module=sales-rep-agency&agency=" + encodeURIComponent(agencyId)}>Back to agency</a>
+              </section>;
+            }
             return <NewOrderPage
               agencyId={agencyId}
               agencyName={name}

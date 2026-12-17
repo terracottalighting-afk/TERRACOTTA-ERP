@@ -1,3 +1,4 @@
+import { launchPdfBrowser } from "@/lib/erp-pdf-browser";
 import "server-only";
 
 import type { loadCommissionStatement } from "@/lib/commission-statement";
@@ -62,12 +63,7 @@ export async function generateCommissionStatementPdf(data: NonNullable<Awaited<R
     <h2>Included Invoices</h2>${invoiceSection}
   </body></html>`;
 
-  const { chromium } = await import("playwright-core");
-  const browser = await chromium.launch({
-    channel: process.env.ERP_CHROME_EXECUTABLE ? undefined : "chrome",
-    executablePath: process.env.ERP_CHROME_EXECUTABLE || undefined,
-    headless: true,
-  });
+  const browser = await launchPdfBrowser();
   try {
     const page = await browser.newPage();
     await page.setContent(html);

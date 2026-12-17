@@ -1,4 +1,4 @@
-import { chromium } from "playwright-core";
+import { launchPdfBrowser } from "@/lib/erp-pdf-browser";
 import { createErpPdfPage } from "@/lib/erp-pdf-page";
 import { shippingPreparationPdfFilename } from "@/lib/shipping-preparation-pdf-filename";
 
@@ -15,10 +15,7 @@ export async function GET(request: Request) {
   if (!packingList || !uuid.test(packingList)) return new Response("Shipping preparation list not found.", { status: 404 });
 
   try {
-    const browser = await chromium.launch({
-      channel: process.env.ERP_CHROME_EXECUTABLE ? undefined : "chrome",
-      executablePath: process.env.ERP_CHROME_EXECUTABLE || undefined,
-    });
+    const browser = await launchPdfBrowser();
     try {
       const { page, baseUrl } = await createErpPdfPage(browser);
       const previewUrl = new URL("/", baseUrl);

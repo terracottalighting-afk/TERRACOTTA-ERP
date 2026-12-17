@@ -59,7 +59,7 @@ export default async function Home({
   if (!await canOpenErpRoute(identity, url, true)) redirect("/?access=denied");
   const grant = moduleGrant(url.searchParams.get("module") ?? "customers", url.searchParams);
   const [canWrite, canManageAgencies] = await Promise.all([
-    grant ? staffMayUse(identity, grant.code, "write")
+    params.module === "sales-rep-agency-order" ? staffMayUse(identity, "orders.sales", "write") : grant ? staffMayUse(identity, grant.code, "write")
       : url.searchParams.get("admin_tab") === "data_export" ? staffMayUse(identity, "export.settings", "write") : identity.isAdmin,
     grant?.code === "agencies.accounts" ? staffMayUse(identity, "agencies.accounts") : identity.isAdmin,
   ]);

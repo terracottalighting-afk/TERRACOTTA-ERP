@@ -1,4 +1,4 @@
-import { chromium } from "playwright-core";
+import { launchPdfBrowser } from "@/lib/erp-pdf-browser";
 import { createErpPdfPage } from "@/lib/erp-pdf-page";
 import { containerExportFilename } from "@/lib/container-export-download";
 
@@ -22,10 +22,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const browser = await chromium.launch({
-      channel: process.env.ERP_CHROME_EXECUTABLE ? undefined : "chrome",
-      executablePath: process.env.ERP_CHROME_EXECUTABLE || undefined,
-    });
+    const browser = await launchPdfBrowser();
     try {
       const { page, baseUrl } = await createErpPdfPage(browser);
       const url = new URL("/", baseUrl);

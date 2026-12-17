@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import {sheets,type Kind} from "./read";
 import type {Reference} from "./reference";
 import type {Preview} from "./validate";
+import {specOptions} from "./specs";
 
 // Excel sees only generated range names. ERP labels can contain spaces or punctuation.
 function classificationLists(book:ExcelJS.Workbook,lists:ExcelJS.Worksheet,ref:Reference){
@@ -73,16 +74,22 @@ export function template(kind:Kind,ref:Reference){
     ["05   Validate","Save as .xlsx. Use Admin Dashboard → Data Import to review errors. Validation does not create or update records."],
     ["Limits","1,000 rows per entry sheet and 3 MB per workbook. Keep each customer's related rows together."],
   ].forEach((v,i)=>{line(intro,4+i,v);intro.getRow(4+i).height=44;});
-  line(intro,15,["Template 1.0",new Date().toISOString().slice(0,10)]);
+  if(kind==="products"){
+    line(intro,11,["Optional specs","Copy the SKU from Products to each relevant sheet. Use one row per SKU on Product Specs, Electrical & LED and Hanging."]);
+    line(intro,12,["Multiple entries","Use one row per size on Rods and one row per attribute on Other Specs. Leave unused sheets empty."]);
+    intro.getRow(11).height=intro.getRow(12).height=44;
+  }
+  line(intro,15,[kind==="products"?"Template 1.1":"Template 1.0",new Date().toISOString().slice(0,10)]);
   const entries=tabs.map(([name,fields])=>page(book,name,name+"    /    New records",fields.map(f=>f.width),6));
   const guide=page(book,"Field Guide","Field guide   /   Conditional requirements",[20,36,80]);
   const examples=page(book,"Examples","Fictional examples   /   Ignored during validation",[20,36,70]);
   line(guide,5,["Sheet","Column","How to fill it in"],true);
   line(examples,5,["Sheet","Column","Example"],true);
-  const lists=page(book,"Lists","Current ERP options   /   "+new Date().toISOString().slice(0,10),Object.keys(ref.choices).map(()=>32));
-  line(lists,5,Object.keys(ref.choices),true);
+  const choices=kind==="products"?{...ref.choices,...specOptions}:ref.choices;
+  const lists=page(book,"Lists","Current ERP options   /   "+new Date().toISOString().slice(0,10),Object.keys(choices).map(()=>32));
+  line(lists,5,Object.keys(choices),true);
   const ranges=new Map<string,string>();
-  Object.entries(ref.choices).forEach(([key,vals],i)=>{
+  Object.entries(choices).forEach(([key,vals],i)=>{
     const col=lists.getColumn(i+2);
     const options=[...new Set(vals)].sort();
     options.forEach((v,j)=>lists.getCell(j+6,i+2).value=v);
@@ -92,11 +99,12 @@ export function template(kind:Kind,ref:Reference){
     ranges.set(key,name);
   });
   const paths=kind==="products"?classificationLists(book,lists,ref):null;
+  if(paths)book.definedNames.add("Products!$B$7:$B$1006","ERP_Product_SKUs");
   let n=6;
   tabs.forEach(([,fields],i)=>{
     const s=entries[i];
     s.mergeCells(3,2,3,fields.length+1);
-    s.getCell("B3").value=paths
+    s.getCell("B3").value=paths&&s.name!=="Products"?"Optional sheet   •   Match the SKU on Products. Start in row 7.":paths
       ?"Rows 7–1006   •   * Required   •   Choose Category → Subcategory → Product Type. Reselect any red cells after changing a parent."
       :"Rows 7–1006   •   * Required   •   See Field Guide for conditional fields";
     line(s,6,fields.map(f=>f.label),true);
@@ -107,7 +115,7 @@ export function template(kind:Kind,ref:Reference){
       line(examples,n++,[s.name,f.label,f.example]);
       const col=s.getColumn(j+2);
       const dependent=paths&&(f.kind==="Subcategory"||f.kind==="Type")?paths[f.kind]:undefined;
-      const range=dependent??ranges.get(f.kind);
+      const range=paths&&s.name!=="Products"&&f.key==="sku"?"ERP_Product_SKUs":dependent??ranges.get(f.kind);
       if(dependent){
         const cell=col.letter+"7";
         // Per-cell validation can serialize overlapping ranges starting at rows 10 and 7.
@@ -126,13 +134,14 @@ export function template(kind:Kind,ref:Reference){
           }]
         });
       }
-      const numeric=["money","rate","days"].includes(f.kind);
+      const numeric=["money","rate","days","measure","height","count"].includes(f.kind);
+      const whole=["days","count"].includes(f.kind);
       for(let k=7;k<=1006;k++){
         const c=s.getCell(k,j+2);
-        c.numFmt=numeric?(f.kind==="days"?"0":"0.00"):"@";
+        c.numFmt=numeric?(whole?"0":["measure","height"].includes(f.kind)?"General":"0.00"):"@";
         c.fill={type:"pattern",pattern:"solid",fgColor:{argb:f.label.endsWith("*")?"FFFFF6DF":k%2?"FFF3F9F8":"FFFFFFFF"}};
         if(range&&!dependent)c.dataValidation={type:"list",allowBlank:true,formulae:[range],showErrorMessage:true,error:"Choose an option from the list."};
-        else if(numeric)c.dataValidation={type:f.kind==="days"?"whole":"decimal",operator:"greaterThanOrEqual",formulae:[0],allowBlank:true,showErrorMessage:true,error:"Enter a nonnegative number."};
+        else if(numeric)c.dataValidation={type:whole?"whole":"decimal",operator:["measure","count"].includes(f.kind)?"greaterThan":"greaterThanOrEqual",formulae:[0],allowBlank:true,showErrorMessage:true,error:"Check the number and unit in Field Guide."};
       }
     });
   });

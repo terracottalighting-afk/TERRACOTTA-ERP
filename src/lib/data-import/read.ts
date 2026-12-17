@@ -1,10 +1,11 @@
 import { crc32, inflateRawSync } from "node:zlib";
 import { SaxesParser } from "saxes";
 import contract from "./contract.json";
+import {specSheets} from "./specs";
 
 export type Kind = "products" | "customers";
 export type Field = typeof contract.products.Products[number];
-export const sheets = (kind: Kind): Record<string, Field[]> => contract[kind];
+export const sheets = (kind: Kind): Record<string, Field[]> => kind==="products"?{...contract.products,...specSheets}:contract.customers;
 export const maxBytes = 3 * 1024 * 1024;
 export class InvalidFile extends Error {}
 function check(ok: unknown, message = "Use an unencrypted ERP .xlsx file with its original sheets and headers."): asserts ok {
@@ -85,7 +86,8 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
     });
     parser.write(xml).close();
   }
-  const fields=sheets(kind), result:InputRow[]=[];
+  const extended=kind==="products"&&Object.keys(specSheets).some(n=>tabs.has(n));
+  const fields:Record<string,Field[]>=extended?sheets(kind):contract[kind], result:InputRow[]=[];
   const expected=[...Object.keys(fields),"Instructions","Field Guide","Examples","Lists",...(kind==="products"?["Classification","Styles"]:["Territories"])];
   check(expected.length===tabs.size && expected.every(n=>tabs.has(n)) && new Set([...tabs.values()].map(id=>paths.get(id))).size===tabs.size && matrices.size===tabs.size,
     "The sheets do not match the selected template. Check the file type and keep the original sheet names.");
@@ -95,7 +97,7 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
     check(matrix);
     if(name==="Instructions"){
       const version=matrix.get("B15");
-      check(version && (version.type==="s"?shared[Number(version.text)]:version.text)==="Template "+contract.version,
+      check(version && (version.type==="s"?shared[Number(version.text)]:version.text)==="Template "+(extended?"1.1":contract.version),
         "Template version missing or unsupported. Download the latest template.");
     }
     const rows=new Map<number,InputRow>();

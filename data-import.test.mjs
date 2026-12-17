@@ -15,9 +15,12 @@ require.extensions[".ts"]=previous;
 const ref={choices:{Choice:["Yes","No"],Brand:["Terracotta Designs"],Terms:["Net 30","Prepaid / No Credit","Other"]},
   taxonomy:[{category:"Indoor Fixtures",sub:"Chandelier",types:["Cage Chandeliers"]}],designs:[],brands:[{id:"1",name:"Terracotta Designs"}],
   territories:[],agencies:[],assignments:[],reps:[],repLinks:[],zip:[],pricing:[],existing:[]};
-function example(kind){
+function example(kind,withSpecs=false){
  const book=template(kind,ref);
- for(const [sheet,fields] of Object.entries(sheets(kind)))fields.forEach((f,i)=>book.getWorksheet(sheet).getCell(7,i+2).value=f.example);
+ for(const [sheet,fields] of Object.entries(sheets(kind))){
+   if(kind==="products"&&!withSpecs&&sheet!=="Products")continue;
+   fields.forEach((f,i)=>book.getWorksheet(sheet).getCell(7,i+2).value=f.example);
+ }
  return book;
 }
 const bytes=async book=>Buffer.from(await book.xlsx.writeBuffer());
@@ -114,4 +117,35 @@ test("product dropdowns use row-relative category paths and reject stale choices
  assert.deepEqual((await run()).issues,[]);
  product.getCell("F7").value="Hardware";
  assert.equal((await run()).issues[0].column,"Product Type");
+});
+
+test("spec sheets match by SKU, retain identifiers and validate ERP section dependencies",async()=>{
+ const book=example("products",true);
+ const rows=readWorkbook(await bytes(book),"products");
+ const find=sheet=>rows.find(r=>r.sheet===sheet).values;
+ const run=()=>validate("products",rows,ref);
+ assert.equal(rows.length,6);
+ assert.equal(find("Product Specs").upc_code,"001234567895");
+ assert.deepEqual(run().issues,[]);
+ find("Product Specs").body_width="0";
+ find("Electrical & LED").integrated_led="Yes";
+ find("Hanging").hanging_mounting_type="Chain Hung";
+ find("Hanging").hanging_min_height_in="60";
+ find("Rods").quantity="1.2";
+ find("Other Specs").sku="missing";
+ const bad=run();
+ for(const sheet of Object.keys(sheets("products")).slice(1))assert.ok(bad.issues.some(i=>i.sheet===sheet&&i.row===7),sheet);
+ assert.ok(bad.issues.some(i=>i.message.includes("Rod Hung")));
+ assert.ok(bad.issues.some(i=>i.message.includes("exactly one Products")));
+ assert.equal(validate("products",[...rows,rows[1]],ref).issues.filter(i=>i.message.includes("Duplicate specification")).length,2);
+});
+test("legacy profiles still validate while missing tabs on a 1.1 workbook fail",async()=>{
+ const book=example("products");
+ for(const name of Object.keys(sheets("products")).slice(1))book.removeWorksheet(book.getWorksheet(name).id);
+ const incomplete=await bytes(book);
+ assert.throws(()=>readWorkbook(incomplete,"products"),/version/);
+ book.getWorksheet("Instructions").getCell("B15").value="Template 1.0";
+ const rows=readWorkbook(await bytes(book),"products");
+ assert.equal(rows.length,1);
+ assert.deepEqual(validate("products",rows,ref).issues,[]);
 });

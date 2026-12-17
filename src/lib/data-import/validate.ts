@@ -5,6 +5,7 @@ import {validateNewProductFields} from "../add-product-validation";
 import {calculateProductPrices,DEFAULT_PRICING_MULTIPLIERS,parsePrice} from "../product-pricing";
 import {isMarketingMaterialsCategory} from "../product-setup-category";
 import {regionOptionsByCountry} from "../location-regions";
+import {specValidator} from "./specs";
 
 const yes=(s:string)=>norm(s)==="yes";
 const digits=(s:string)=>(s||"").replace(/\D/g,"");
@@ -25,6 +26,7 @@ export function validate(kind:Kind,rows:InputRow[],ref:Reference){
   const accounts=group(sheet("Accounts"),key),contacts=group(sheet("Contacts"),key);
   const locations=group(sheet("Locations"),loc),defaults=group(sheet("Locations").filter(r=>yes(r.values.is_default_ship_to)),key);
   const skus=group(sheet("Products"),r=>norm(r.values.sku));
+  const checkSpec=kind==="products"?specValidator(rows,skus,norm):null;
   const legacy=group(sheet("Accounts"),r=>norm(r.values.legacy_account_id));
   const existing=new Set(ref.existing.map(x=>norm(kind==="products"?x.sku:x.legacy_account_id)));
   const names=new Map<string,typeof ref.existing>();
@@ -47,8 +49,8 @@ export function validate(kind:Kind,rows:InputRow[],ref:Reference){
       const value=v[f.key];
       if(!value){if(f.label.endsWith("*"))issue(f.key,"Required value is missing.");continue;}
       if(value.length>1000&&f.key!=="description")issue(f.key,"Value is too long.","Use at most 1,000 characters.");
-      if(r.numeric.includes(f.key)&&!["rate","money","days"].includes(f.kind))issue(f.key,"Expected text.","Format as Text and re-enter the original value including leading zeros.");
-      const options=ref.choices[f.kind];
+      if(r.numeric.includes(f.key)&&!["rate","money","days","measure","count","height","value"].includes(f.kind))issue(f.key,"Expected text.","Format as Text and re-enter the original value including leading zeros.");
+      const options=checkSpec&&sheet!=="Products"?undefined:ref.choices[f.kind];
       const found=options?.filter(x=>norm(x)===norm(value));
       if(found&&(!found.length||(!["Subcategory","Type","Suite","Style"].includes(f.kind)&&found.length>1)))
         issue(f.key,"Unknown or ambiguous option.","Check the latest template and active ERP settings.");
@@ -56,7 +58,10 @@ export function validate(kind:Kind,rows:InputRow[],ref:Reference){
       if((f.kind==="money"||f.kind==="rate")&&(parsePrice(value)===null||(f.key==="default_discount_percent"&&Number(value)>100)))issue(f.key,"Invalid amount or percentage.");
       if(f.kind==="days"&&!/^\d+$/.test(value))issue(f.key,"Invalid days.");
     }
-    if(sheet==="Products"){
+    if(checkSpec&&sheet!=="Products"){
+      const result=checkSpec(r,issue);
+      return {sheet,row,id:(v.sku||"").slice(0,100),name:result.name.slice(0,120),detail:result.detail.slice(0,500),duplicate,errors:issues.length-start};
+    }else if(sheet==="Products"){
       if(v.sku&&existing.has(norm(v.sku))){duplicate=true;issue("sku","SKU already exists.");}
       if((skus.get(norm(v.sku))?.length??0)>1)issue("sku","Repeated SKU in this workbook.");
       const marketing=isMarketingMaterialsCategory(v.product_category_id);

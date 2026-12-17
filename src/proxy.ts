@@ -1,4 +1,4 @@
-import { permittedView, requestAllowed, testTarget } from "@/lib/pilot-policy";
+import { pilotScope, permittedView, requestAllowed, testTarget } from "@/lib/pilot-policy";
 import { createServerClient } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
 import { loadStaffIdentity, staffSignInDestination } from "@/lib/staff-access";
@@ -15,7 +15,7 @@ export async function proxy(request: NextRequest) {
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   const pathname = request.nextUrl.pathname;
   if (!testTarget()) return new NextResponse("Testing database unavailable.", {status:503, headers:privateHeaders});
-  if (!requestAllowed(pathname,request.method) || request.headers.has("next-action")) return new NextResponse("Unavailable during read-only employee testing.",{status:403,headers:privateHeaders});
+  if (!requestAllowed(pathname,request.method) || request.headers.has("next-action")) return new NextResponse("This action is unavailable during employee testing.",{status:403,headers:privateHeaders});
   const readRequest = request.method === "GET" || request.method === "HEAD";
   if (publicAuthPaths.has(pathname) && !readRequest) return new NextResponse(null, { status: 405, headers: privateHeaders });
   const hasSessionCookie = url && request.cookies.getAll().some(({ name }) => isSupabaseSessionCookie(name, url));
@@ -67,6 +67,7 @@ export async function proxy(request: NextRequest) {
     return serverRequest ? deny("Complete ERP sign-in first.", 403) : forward(destination);
   }
   if (pathname === "/" && !permittedView(identity, request.nextUrl.searchParams)) return deny("This view is unavailable during employee testing. Return to the ERP Dashboard.",403);
+  if (pathname === "/staff/test-products") return pilotScope(identity) ? withSessionCookies(response) : deny("Access denied.",403);
   if (!await canOpenErpRoute(identity, new URL(request.url), readRequest)) {
     return serverRequest ? deny("Access denied.", 403) : forward("/?access=denied");
   }

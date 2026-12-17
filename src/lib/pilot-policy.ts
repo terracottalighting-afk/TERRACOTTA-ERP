@@ -28,14 +28,14 @@ export function permittedView(identity:StaffIdentity, query:URLSearchParams){
   const name=query.get("module");
   if(query.getAll("module").length>1) return false;
   if(name==="home" || (name===null && [...query.keys()].every(k=>k==="access"||k==="_rsc")))return true;
-  if(!identity.isAdmin)return pilotRoute("/","GET",query);
+  if(!identity.isAdmin && name==="admin")return false;
   if(!adminViews.has(name??"") || query.has("po_edit") || query.has("qa_add") || query.has("po_pick") || query.has("po_line"))return false;
   if(name==="admin" && query.getAll("admin_tab").some(x=>x==="data_export"))return false;
   return ![...query.keys()].some(k=>/export|download|email_send|publish/.test(k));
 }
 
 export function requestAllowed(path:string,method:string) {
-  if(path==="/staff/session")return method==="POST";
+  if(path==="/staff/session" || path==="/staff/test-products")return method==="POST";
   return (method==="GET" || method==="HEAD") && ["/","/staff/account","/sign-in","/staff/accept","/staff/security","/staff/password","/staff/forgot-password","/staff/reset-password"].includes(path);
 }
 export const modules = ["customers","sales-rep-agencies","orders","products","reports"] as const;

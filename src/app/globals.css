@@ -56,6 +56,8 @@ input {
   outline-color: var(--accent);
 }
 
+.test-product-link { display:flex; justify-content:flex-end; padding:10px clamp(12px,2vw,24px) 0; }
+.test-product-link a.primary-action {font-size:15px; min-height:40px;}
 .erp-testing-notice {
   padding: 5px 12px;
   background: #f8eedc;

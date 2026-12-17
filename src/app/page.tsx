@@ -1,7 +1,11 @@
 import { getErpMarketLogos } from "@/lib/erp-identity";
-import { canOpenErpRoute, erpWorkspaceHref, isErpDashboard } from "@/lib/erp-workspace-access";
-import EmployeeList from "./employee-list";
-import { permittedView, pilotScope, testTarget, modules } from "@/lib/pilot-policy";
+import { canOpenErpRoute, erpWorkspaceHref, isErpDashboard, staffMayUse } from "@/lib/erp-workspace-access";
+import { ProductTests } from "./test-editor";
+import { myCatalog } from "@/lib/test-products";
+import { ErpFormPage } from "@/components/ui/erp-form";
+import Link from "next/link";
+import "./listings.css";
+import { permittedView, pilotScope, testTarget } from "@/lib/pilot-policy";
 import { loadStaffIdentity, staffSignInDestination } from "@/lib/staff-access";
 import { redirect } from "next/navigation";
 import { ErpRouter, type SearchParams } from "./erp-router";
@@ -27,7 +31,7 @@ export default async function Home({
   if (isErpDashboard(params.module, Object.keys(params))) {
     const [marketLogos, moduleLinks] = await Promise.all([
       getErpMarketLogos(),
-      Promise.all(erpModuleIds.map(async (id) => [id, (identity.isAdmin ? id!=="data-export" : modules.some(m=>m===id)) ? await erpWorkspaceHref(identity, id) : null] as const)),
+      Promise.all(erpModuleIds.map(async (id) => [id, id!=="data-export" ? await erpWorkspaceHref(identity, id) : null] as const)),
     ]);
     return (
       <main className="erp-home">
@@ -57,6 +61,24 @@ export default async function Home({
   }
   if (!permittedView(identity,url.searchParams)) redirect("/?access=denied");
   if (!await canOpenErpRoute(identity, url, true)) redirect("/?access=denied");
-  if (!identity.isAdmin) return <EmployeeList searchParams={searchParams} />;
-  return <ErpRouter searchParams={searchParams} readOnly readOnlyAgencyDirectory={false} />;
+  const products=params.module==="products" && await staffMayUse(identity,"products.catalog","write");
+  if(url.searchParams.has("test_catalog")){
+    if(!products)redirect("/?access=denied");
+    const data=await myCatalog().catch(()=>undefined);
+    if(!data)return <main className="erp-home"><Link href="/?module=products">Back to Products</Link><p role="alert">Your test products could not be loaded.</p></main>;
+    const saved=data.products.find(row=>row.id===url.searchParams.get("saved"));
+    return <main className="erp-home">
+      <ErpBreadcrumb><li><Link href="/">ERP Dashboard</Link></li><li><Link href="/?module=products">Products</Link></li><li aria-current="page">Test products</li></ErpBreadcrumb>
+      <ErpFormPage title="Test products" backHref="/?module=products" backLabel="Back to Products"
+        description="Use fictitious data only. Products stay pending, blocked from sale and excluded from showroom counts.">
+        {saved&&<p role="status">Saved {saved.name} · {saved.sku}</p>}
+        <ProductTests {...data}/>
+      </ErpFormPage>
+    </main>;
+  }
+  const directoryOnly=params.module==="sales-rep-agencies" && !await staffMayUse(identity,"agencies.accounts");
+  return <>
+    {products && !params.product && <div className="test-product-link"><Link className="primary-action" href="/?module=products&test_catalog=1">Create or edit test products</Link></div>}
+    <ErpRouter searchParams={searchParams} readOnly readOnlyAgencyDirectory={directoryOnly} />
+  </>;
 }

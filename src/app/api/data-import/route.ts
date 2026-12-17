@@ -41,7 +41,7 @@ async function handle(req:Request){
     if(url.searchParams.get("report")==="1")return await download(report(result.issues),"ERP_"+kind+"_corrections");
     // Keep related specifications visible even when Products alone fills the preview.
     let records=result.records;
-    if(kind==="products"&&records.length>100){
+    if(records.length>100){
       const tabs=[...new Set(records.map(r=>r.sheet))];
       const groups=tabs.map(tab=>records.filter(r=>r.sheet===tab));
       const sample=new Set<typeof records[number]>();
@@ -50,7 +50,7 @@ async function handle(req:Request){
       }
       records=records.filter(r=>sample.has(r));
     }
-    return Response.json({summary:result.summary,imageFiles:result.imageFiles,records:records.slice(0,100),issues:result.issues.slice(0,100)},{headers});
+    return Response.json({summary:result.summary,customers:result.customers,imageFiles:result.imageFiles,records:records.slice(0,100),issues:result.issues.slice(0,100)},{headers});
   }catch{return fail("ERP checks could not finish. Please retry. No records were changed.",503);}
 }
 export {handle as GET,handle as POST};

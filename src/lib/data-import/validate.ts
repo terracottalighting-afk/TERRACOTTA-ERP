@@ -42,6 +42,16 @@ export function validate(kind:Kind,rows:InputRow[],ref:Reference){
   const locations=group(sheet("Locations"),loc),defaults=group(sheet("Locations").filter(r=>yes(r.values.is_default_ship_to)),key);
   const skus=group(sheet("Products"),r=>norm(r.values.sku));
   const checkSpec=kind==="products"?specValidator(rows,skus,norm):null;
+  const contactKeys=(r:InputRow)=>[norm(r.values.email),digits(r.values.phone)].flatMap((v,i)=>v?[i+":"+v]:[]);
+  const matches=new Map<string,Set<string>>();
+  const accountKeys=(r:InputRow)=>(contacts.get(key(r))??[]).flatMap(contactKeys).map(c=>JSON.stringify([norm(r.values.name),c]));
+  for(const account of sheet("Accounts")){
+    if(!norm(account.values.name))continue;
+    for(const k of accountKeys(account)){
+      if(!matches.has(k))matches.set(k,new Set());
+      matches.get(k)!.add(key(account));
+    }
+  }
   const legacy=group(sheet("Accounts"),r=>norm(r.values.legacy_account_id));
   const existing=new Set(ref.existing.map(x=>norm(kind==="products"?x.sku:x.legacy_account_id)));
   const names=new Map<string,typeof ref.existing>();
@@ -108,11 +118,16 @@ export function validate(kind:Kind,rows:InputRow[],ref:Reference){
         detail+=" · IMAP "+p.imapPrice+" · MSRP "+p.msrpPrice+" · Non-stocking "+p.nonStockingPrice;
       }
     }else{
-      if(accounts.get(key(r))?.length!==1)issue("@customer","Expected exactly one matching Accounts row.");
+      if(accounts.get(key(r))?.length!==1)issue("@customer",sheet==="Accounts"?"Repeated Customer ID.":"Expected exactly one matching Accounts row.",
+        sheet==="Accounts"?"Use a unique Customer ID on each account.":"Choose the matching Customer ID from Accounts.");
       if(sheet==="Accounts"){
         const people=contacts.get(key(r))??[];
         for(const [flag,title] of [["is_primary","main"],["is_billing_contact","billing"]]){
           if(people.filter(c=>yes(c.values[flag])).length!==1)issue("@customer","Expected one "+title+" contact.","Mark exactly one matching Contacts row Yes for "+title+".");
+        }
+        if(accountKeys(r).some(k=>(matches.get(k)?.size??0)>1)){
+          duplicate=true;
+          issue("name","Another customer in this workbook has the same name and contact email or phone.","Review the matching customers and their IDs.");
         }
         if(v.legacy_account_id&&existing.has(norm(v.legacy_account_id))){duplicate=true;issue("legacy_account_id","Legacy number already exists.");}
         if(v.legacy_account_id&&legacy.get(norm(v.legacy_account_id))!.length>1)issue("legacy_account_id","Repeated legacy number.");
@@ -158,9 +173,16 @@ export function validate(kind:Kind,rows:InputRow[],ref:Reference){
         }
       }
     }
+    if(sheet==="Locations")detail=[v["@location"],v.city,v.state_province,detail].filter(Boolean).join(" · ");
     return {sheet,row,id:(v.sku||v["@customer"]||"").slice(0,100),name:(v.name||v.location_name||"").slice(0,120),detail:detail.slice(0,300),duplicate,errors:issues.length-start};
   });
   const imageFiles=rows.filter(r=>r.sheet==="Images").map(r=>({row:r.row,names:localNames(r)})).filter(r=>r.names.length);
-  return {imageFiles,summary:{rows:rows.length,valid:records.filter(x=>!x.errors).length,existing:records.filter(x=>x.duplicate).length,errors:issues.length},records,issues};
+  const affected=new Set<string>();
+  if(kind==="customers")records.forEach((record,i)=>{if(record.errors)affected.add(key(rows[i]));});
+  const customers=kind==="customers"?{
+    accounts:sheet("Accounts").length,locations:sheet("Locations").length,contacts:sheet("Contacts").length,
+    affected:affected.size
+  }:undefined;
+  return {customers,imageFiles,summary:{rows:rows.length,valid:records.filter(x=>!x.errors).length,existing:records.filter(x=>x.duplicate).length,errors:issues.length},records,issues};
 }
 export type Preview=ReturnType<typeof validate>;

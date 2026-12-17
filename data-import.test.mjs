@@ -90,6 +90,20 @@ test("API requires a signed-in System Admin with MFA, rejects cross-origin uploa
  assert.equal((await response.json()).summary.valid,1);
  assert.equal(reads,1);
  assert.match(response.headers.get("cache-control"),/no-store/);
+ const book=example("customers");
+ const locations=book.getWorksheet("Locations");
+ for(let r=8;r<=108;r++){
+   locations.getCell("B"+r).value="C0001";
+   locations.getCell("C"+r).value="L"+r;
+   locations.getCell("D"+r).value="Location "+r;
+ }
+ const customerResponse=await handlers.POST(new Request(url.replace("products","customers"),{
+   method:"POST",headers:{origin:"https://erp.example","x-erp-preview":"1"},body:await bytes(book)
+ }));
+ const preview=await customerResponse.json();
+ assert.deepEqual(preview.customers,{accounts:1,locations:102,contacts:1,affected:0});
+ assert.equal(preview.records.length,100);
+ assert.ok(preview.records.some(r=>r.sheet==="Contacts"));
 });
 
 test("product dropdowns use row-relative category paths and reject stale choices on upload",async()=>{
@@ -445,4 +459,29 @@ test("1.8 follows Products even with stale or absent cached results and skips em
  const manual=await bytes(book);
  assert.throws(()=>readWorkbook(manual,"products"),/automatic SKU link/);
  assert.deepEqual(validate("products",readWorkbook(await bytes(manualSkus()),"products"),ref).issues,[]);
+});
+
+test("customer workbook links account IDs, checks duplicate customers and counts affected groups",async()=>{
+ const book=example("customers");
+ const reopened=new book.constructor();
+ await reopened.xlsx.load(await bytes(book));
+ for(const name of ["Locations","Contacts"]){
+   const rule=reopened.getWorksheet(name).getCell("B1006").dataValidation;
+   assert.equal(rule.formulae[0],"ERP_Customer_IDs");
+   assert.ok(!rule.allowBlank);
+ }
+ const group=readWorkbook(await bytes(book),"customers");
+ const second=group.map(r=>({...r,row:8,values:{...r.values,"@customer":"C0002"}}));
+ second[0].values.legacy_account_id="00999";
+ const run=()=>validate("customers",[...group,...second],ref);
+ assert.equal(run().customers.affected,2);
+ assert.equal(run().issues.filter(i=>i.message.includes("same name and contact")).length,2);
+ second[0].values.name="Another showroom";
+ assert.deepEqual(run().issues,[]);
+ assert.deepEqual(run().customers,{accounts:2,locations:2,contacts:2,affected:0});
+ second[1].values["@location"]="L002";
+ second[2].values.email="bad";
+ assert.equal(run().customers.affected,1);
+ assert.ok(run().issues.some(i=>i.column==="Location ID"));
+ assert.ok(run().issues.some(i=>i.column==="Email *"));
 });

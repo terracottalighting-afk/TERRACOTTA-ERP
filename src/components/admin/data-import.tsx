@@ -36,27 +36,65 @@ export function DataImport(){
     }catch{setError("Could not complete the request. Please retry.");}
     finally{setBusy(false);}
   }
+  const products=kind==="products";
+  const subject=products?"product":"customer";
   return <section className={styles.panel}>
     <header><h2>Data Import</h2><strong>Validation only</strong></header>
+    <div className={styles.tabs} role="group" aria-label="Import type">
+      {(["products","customers"] as const).map(type=>
+        <button key={type} type="button" aria-pressed={kind===type} disabled={busy} onClick={()=>{
+          if(kind!==type){change();setKind(type);}
+        }}>{type==="products"?"Products":"Customers"}</button>
+      )}
+    </div>
     <div className={styles.body}>
-      <p>Check new records against current ERP settings. No records are created or updated.</p>
-      <div className={styles.row}>
-        <label>Import type<select disabled={busy} value={kind} onChange={e=>{change();setKind(e.target.value as Kind);}}>
-          <option value="products">Products</option><option value="customers">Customers</option>
-        </select></label>
-        <a className="secondary-action" href={url}>Download {kind==="products"?"product":"customer"} template</a>
+      <div className={styles.steps}>
+        <section className={styles.step}>
+          <h3><span aria-hidden="true">1</span>Prepare {subject} data</h3>
+          <p>{products?"Enter SKUs on Products. All six detail sheets fill in the SKU automatically.":"Start with Accounts. Use the same Customer ID for each related location and contact."}</p>
+          <a className="secondary-action" href={url}>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+            Download {subject} template
+          </a>
+        </section>
+        <section className={styles.step}>
+          <h3><span aria-hidden="true">2</span>Check workbook</h3>
+          <p>Excel (.xlsx) · Up to 3 MB · 1,000 rows per sheet</p>
+          <div className={styles.upload}>
+            <input key={kind} type="file" aria-label={"Choose "+subject+" workbook"} accept=".xlsx" disabled={busy} onChange={e=>change(e.target.files?.[0])}/>
+            <button type="button" className="primary-action" disabled={!file||busy} onClick={()=>check()}>Validate workbook</button>
+          </div>
+        </section>
       </div>
-      <p>{kind==="products"?"Enter SKUs once on Products. Detail sheets fill column B automatically. Paste details starting in C and keep the original row order. Enter Electrical & LED on Product Specs in columns N–Z. On Hanging, enter all rod sizes on one row per SKU. Copy Q5:R6 to S5:T6 and rename the heading Rod 4 for another pair. On Packing & Boxes, enter packing details, units and all boxes on one row per SKU. Copy a six-column group and number it Box 4, Box 5 and so on for more boxes. Use one Images row per SKU with filenames including extensions. Validate to select local folders.":"Link Accounts, Locations and Contacts with the same Customer ID."} Paste values only, starting in row 7. Use up to 1,000 rows per sheet.</p>
-      <div className={styles.row}>
-        <label>Excel workbook (.xlsx, up to 3 MB)<input key={kind} type="file" accept=".xlsx" disabled={busy} onChange={e=>change(e.target.files?.[0])}/></label>
-        <button type="button" className="primary-action" disabled={!file||busy} onClick={()=>check()}>Validate workbook</button>
+      <div className={styles.info}>
+        <details key={kind}>
+          <summary>{products?"Product":"Customer"} workbook instructions</summary>
+          <ul>
+            <li>Start in row 7. Paste values only and keep IDs as text, including leading zeros.</li>
+            {products?<>
+              <li>Paste details from column C. Keep the same row order. Electrical &amp; LED is in Product Specs, columns N–Z.</li>
+              <li>For another rod, copy Q5:R6 to S5:T6 on Hanging and rename the heading Rod 4.</li>
+              <li>On Packing &amp; Boxes, copy U5:Z6 to AA5:AF6 and rename the heading Box 4.</li>
+              <li>On Images, include filename extensions. Choose local folders after validation to check matches.</li>
+            </>:<>
+              <li><b>Accounts</b> — Give each customer a unique workbook ID such as C0001. This is separate from the ERP account number.</li>
+              <li><b>Locations</b> — Choose the Customer ID in column B. Give each address a Location ID unique to that customer.</li>
+              <li><b>Contacts</b> — Choose the Customer ID and enter a matching Location ID if applicable. Include name, email and phone.</li>
+              <li>Mark exactly one main contact and one billing contact per account. One person can serve both roles.</li>
+            </>}
+          </ul>
+        </details>
+        <small>Validation does not save records or upload images.</small>
       </div>
       {busy&&<p role="status">Checking workbook…</p>}
       {error&&<p role="alert">{error}</p>}
       {preview&&<>
         <div className={styles.row} role="status">
-          <strong>{preview.summary.rows} rows checked</strong><span>{preview.summary.valid} without row errors</span>
-          <span>{preview.summary.existing} possible existing matches</span><span>{preview.summary.errors} issues</span>
+          <strong>{preview.summary.rows} rows checked</strong>
+          {preview.customers?<><span>Accounts {preview.customers.accounts}</span><span>Locations {preview.customers.locations}</span>
+            <span>Contacts {preview.customers.contacts}</span><span>Customer groups with issues {preview.customers.affected}</span></>
+            :<span>{preview.summary.valid} without row errors</span>}
+          <span>{preview.summary.existing} possible duplicates</span><span>{preview.summary.errors} issues</span>
         </div>
         {!!preview.imageFiles?.length&&<ImageFolders images={preview.imageFiles}/>}
         {!!preview.issues.length&&<>
@@ -66,7 +104,7 @@ export function DataImport(){
         </>}
         <h3>Preview</h3>
         <small>Showing up to 100 rows and 100 issues. Resolve all issues across related sheets before using these results.</small>
-        <div className={styles.scroll}><table><thead><tr><th>Sheet · row</th><th>SKU / ID</th><th>Name</th><th>Details</th><th>Issues</th></tr></thead>
+        <div className={styles.scroll}><table><thead><tr><th>Sheet · row</th><th>{products?"SKU":"Customer ID"}</th><th>Name</th><th>Details</th><th>Issues</th></tr></thead>
         <tbody>{preview.records.map(x=><tr key={x.sheet+x.row}><td>{x.sheet} · {x.row}</td><td>{x.id}</td><td>{x.name}</td><td>{x.detail}</td><td>{x.errors}</td></tr>)}</tbody></table></div>
       </>}
     </div>

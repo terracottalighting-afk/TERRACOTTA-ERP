@@ -112,6 +112,7 @@ export function template(kind:Kind,ref:Reference){
   });
   const paths=kind==="products"?classificationLists(book,lists,ref):null;
   if(paths)book.definedNames.add("Products!$B$7:$B$1006","ERP_Product_SKUs");
+  if(kind==="customers")book.definedNames.add("Accounts!$B$7:$B$1006","ERP_Customer_IDs");
   let n=6;
   tabs.forEach(([,fields],i)=>{
     const s=entries[i];
@@ -121,6 +122,11 @@ export function template(kind:Kind,ref:Reference){
     s.getCell("B3").value=paths&&s.name!=="Products"?"Optional sheet   •   SKU fills automatically. Enter details from column C.":paths
       ?"Rows 7–1006   •   * Required   •   Choose Category → Subcategory → Product Type. Reselect any red cells after changing a parent."
       :"Rows 7–1006   •   * Required   •   See Field Guide for conditional fields";
+    if(kind==="customers"){
+      s.getCell("B3").value=s.name==="Accounts"?"Give each customer a unique text ID, such as C0001. This is a workbook reference, not the ERP account number."
+        :s.name==="Locations"?"Select a Customer ID from Accounts. Use a different Location ID for each address of that customer."
+        :"Select a Customer ID from Accounts. Use one main and one billing contact. The same person can be both.";
+    }
     line(s,6,fields.map(f=>grouped||s.name==="Images"?boxHeader(f.label):f.label),true);
     if(s.name==="Product Specs"){
       s.getCell("B3").value="One row per SKU. Enter electrical and LED specifications in columns N–Z.";
@@ -190,7 +196,7 @@ export function template(kind:Kind,ref:Reference){
       line(examples,n++,[s.name,f.label,f.example]);
       const col=s.getColumn(j+2);
       const dependent=paths&&(f.kind==="Subcategory"||f.kind==="Type")?paths[f.kind]:undefined;
-      const range=paths&&s.name!=="Products"&&f.key==="sku"?"ERP_Product_SKUs":dependent??ranges.get(f.kind);
+      const range=kind==="customers"&&s.name!=="Accounts"&&f.key==="@customer"?"ERP_Customer_IDs":paths&&s.name!=="Products"&&f.key==="sku"?"ERP_Product_SKUs":dependent??ranges.get(f.kind);
       if(dependent){
         const cell=col.letter+"7";
         // Per-cell validation can serialize overlapping ranges starting at rows 10 and 7.
@@ -223,7 +229,7 @@ export function template(kind:Kind,ref:Reference){
         if(protect)c.protection={locked:false};
         c.numFmt=numeric?(whole?"0":["measure","height"].includes(f.kind)?"General":"0.00"):"@";
         c.fill={type:"pattern",pattern:"solid",fgColor:{argb:f.label.endsWith("*")?"FFFFF6DF":k%2?"FFF3F9F8":"FFFFFFFF"}};
-        if(range&&!dependent)c.dataValidation={type:"list",allowBlank:true,formulae:[range],showErrorMessage:true,error:"Choose an option from the list."};
+        if(range&&!dependent)c.dataValidation={type:"list",allowBlank:range!=="ERP_Customer_IDs",formulae:[range],showErrorMessage:true,error:"Choose an option from the list."};
         else if(numeric)c.dataValidation={type:whole?"whole":"decimal",operator:["measure","count"].includes(f.kind)?"greaterThan":"greaterThanOrEqual",formulae:[0],allowBlank:true,showErrorMessage:true,error:"Check the number and unit in Field Guide."};
       }
     });

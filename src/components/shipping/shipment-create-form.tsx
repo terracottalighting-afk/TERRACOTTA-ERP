@@ -1,4 +1,5 @@
 "use client";
+import { submitTest } from "@/lib/test-submit";
 
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -95,7 +96,7 @@ export function ShipmentCreateForm({ action, allowPartialShipping, children }: {
     setPending(true);
     let result: ShipmentCreationResult;
     try {
-      result = await action(data);
+      result = data.has("order_id") && !data.has("shipment_id") ? await submitTest("shipment",data) : await action(data);
     } catch {
       result = { error: "The shipment response could not be received. Check the order for a pending shipment before retrying." };
     }

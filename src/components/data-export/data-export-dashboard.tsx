@@ -58,7 +58,6 @@ export async function DataExportDashboard({ brands, dataset, mappingId }: {
     ?? visible.find((item) => item.dataset === "product" && xoProfileIds.has(item.id) && xoReady)
     ?? visible[0];
   const isXo = Boolean(selected && selected.dataset === "product" && xoProfileIds.has(selected.id));
-  const settingsUrl = selected ? `/?module=admin&admin_tab=data_export&data_export_profile=${encodeURIComponent(selected.id)}` : "/?module=admin&admin_tab=data_export";
 
   return <div className="data-export-dashboard">
     <div className="module-dashboard-toolbar data-export-toolbar">
@@ -66,7 +65,7 @@ export async function DataExportDashboard({ brands, dataset, mappingId }: {
         <Link prefetch={false} aria-current={!selectedDataset ? "page" : undefined} href="/?module=data-export">All <span>{mappings.length}</span></Link>
         {datasets.map((item) => <a aria-current={selectedDataset === item ? "page" : undefined} href={`/?module=data-export&export_data=${item}`} key={item}>{item[0].toUpperCase() + item.slice(1)} <span>{mappings.filter((mapping) => mapping.dataset === item).length}</span></a>)}
       </nav>
-      <Link prefetch={false} className="secondary-action secondary-action--light" href="/?module=admin&admin_tab=data_export">Manage mappings</Link>
+      <span>Mapping preview only · Downloads disabled during testing</span>
     </div>
     {visible.length ? <div className="data-export-layout">
       <section aria-label="Saved export mappings" className="data-export-list">
@@ -81,14 +80,14 @@ export async function DataExportDashboard({ brands, dataset, mappingId }: {
         })}
       </section>
       {selected ? <section className="data-export-detail">
-        <div className="data-export-detail-head"><div><span className="eyebrow">{selected.dataset} export</span><h3>{selected.platform || "General"}</h3></div><a className="text-action" href={settingsUrl}>Edit mapping</a></div>
+        <div className="data-export-detail-head"><div><span className="eyebrow">{selected.dataset} export</span><h3>{selected.platform || "General"}</h3></div></div>
         <dl className="data-export-facts"><div><dt>Output file</dt><dd>{selected.fileName}</dd></div><div><dt>Mapped fields</dt><dd>{selected.columns.length}</dd></div><div><dt>Version</dt><dd>{selected.version || "Draft"}</dd></div></dl>
-        {selected.dataset === "product" ? <ProductExportOptions brands={brands} enabled={isXo && xoReady} /> : null}
+        {selected.dataset === "product" ? <ProductExportOptions brands={brands} enabled={false} /> : null}
         {isXo && xoReady ? null : <div className="data-export-unavailable">
           <strong>{isXo ? "XO workbook needs review" : selected.columns.length ? "Mapping saved" : "Mapping has no fields"}</strong>
           <p>{isXo ? "Resolve review fields in the XO workbook before exporting." : "Data-sheet generation for this mapping is not connected yet. You can continue configuring it in Admin."}</p>
         </div>}
       </section> : null}
-    </div> : <div className="data-export-empty-state"><strong>{selectedDataset ? `No ${selectedDataset} mappings yet` : "No data mappings yet"}</strong><p>Create a mapping in Admin to make it appear here.</p><Link prefetch={false} className="primary-action" href="/?module=admin&admin_tab=data_export">Add data mapping</Link></div>}
+    </div> : <div className="data-export-empty-state"><strong>{selectedDataset ? `No ${selectedDataset} mappings yet` : "No data mappings yet"}</strong></div>}
   </div>;
 }

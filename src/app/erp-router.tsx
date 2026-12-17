@@ -254,6 +254,7 @@ import { createSupabaseAdminClient, createSupabaseUntypedAdminClient } from "@/l
 import { agencyAddressValues, agencyEditHref, agencyProfileValues, type AgencyEditSection } from "@/lib/agency-editor";
 import type { Database, Json } from "@/types/supabase";
 
+import { run as testRun } from "@/lib/test-scope";
 export type SearchParams = Promise<{
   access?: string;
   code?: string;
@@ -14583,6 +14584,7 @@ async function getOrderEntryData(customerId: string) {
   let productRequest = supabase
     .from("product")
     .select("id, sku, name, default_price, brand(name)")
+    .eq("id",testRun.product)
     .eq("status", "active")
     .eq("sellability_status", "sellable")
     .order("sku", { ascending: true })
@@ -14740,7 +14742,7 @@ async function getOrderEntryData(customerId: string) {
           }
         : null,
     },
-    partOptions,
+    partOptions: partOptions.slice(0,0),
     products: productOptions,
     reasons: (orderStatusReasonsResult.data ?? []).map((reason): OrderStatusReasonOption => ({
       id: reason.id,
@@ -14748,9 +14750,9 @@ async function getOrderEntryData(customerId: string) {
       name: reason.name,
       orderStatus: reason.order_status,
     })),
-    salesReps,
-    shipToOptions,
-    territories,
+    salesReps: salesReps.slice(0,0),
+    shipToOptions: shipToOptions.filter(item=>item.id===testRun.location),
+    territories: territories.slice(0,0),
   };
 }
 
@@ -20855,7 +20857,7 @@ export async function ErpRouter({
             error={params.error}
             saveAction={createVendorPurchaseOrderAction.bind(null, purchasingOrigin)}
             selectedVendorId={params.vendor}
-            vendors={await getActivePurchaseOrderVendors()}
+            vendors={await getActivePurchaseOrderVendors(testRun.vendor)}
           />
         ) : activeModule === "vendor-purchase-order" ? await (async () => {
           const workspace = purchasingPo;
@@ -22492,3 +22494,5 @@ export async function ErpRouter({
     </main>
   );
 }
+
+export const testOperations = { finish:completeContainerReceivingAction, sales:createSalesOrderAction, purchase:createVendorPurchaseOrderAction, shipment:createPendingShipmentAction, rga:createRgaFromOrderAction };

@@ -16,11 +16,11 @@ export function testTarget(){
 }
 
 const adminViews=new Set([
-  "customers","obsolete-customers","view-contact","view-location","primary-showroom",
-  "sales-rep-agencies","sales-rep-agency","sales-rep","sales-rep-agency-order",
-  "orders","quotes","products","discontinued-products","product-parts","rga","rga-detail",
+  "customers","obsolete-customers","view-contact","view-location","primary-showroom","primary-showroom-snapshot","primary-showroom-registration","primary-showroom-performance-report",
+  "sales-rep-agencies","sales-rep-agency","sales-rep","new-order","create-vendor-purchase-order","shipment-create","create-rga",
+  "orders","quotes","products","discontinued-products","product-parts","rga","rga-detail","rga-solution",
   "purchasing","container","container-detail","vendor","vendor-product","vendor-purchase-order",
-  "warehouse","inventory","shipping","shipment-detail","invoices","ar","payment-detail","reports","admin"
+  "warehouse","inventory","warehouse-receive","shipping","shipment-detail","invoices","ar","payment-detail","commission-statement","reports","admin"
 ]);
 
 export function permittedView(identity:StaffIdentity, query:URLSearchParams){
@@ -29,14 +29,18 @@ export function permittedView(identity:StaffIdentity, query:URLSearchParams){
   if(query.getAll("module").length>1) return false;
   if(name==="home" || (name===null && [...query.keys()].every(k=>k==="access"||k==="_rsc")))return true;
   if(!identity.isAdmin && name==="admin")return false;
+  if (name === null && query.has("customer") && query.getAll("customer").length === 1)
+    return ![...query.keys()].some(k=>/export|download|email_send|publish/.test(k));
+  if (name === "data-export") return [...query.keys()].every(k=>
+    ["module","export_data","export_mapping","_rsc"].includes(k) && query.getAll(k).length===1);
   if(!adminViews.has(name??"") || query.has("po_edit") || query.has("qa_add") || query.has("po_pick") || query.has("po_line"))return false;
   if(name==="admin" && query.getAll("admin_tab").some(x=>x==="data_export"))return false;
   return ![...query.keys()].some(k=>/export|download|email_send|publish/.test(k));
 }
 
 export function requestAllowed(path:string,method:string) {
-  if(path==="/staff/session" || path==="/staff/test-products")return method==="POST";
-  return (method==="GET" || method==="HEAD") && ["/","/staff/account","/sign-in","/staff/accept","/staff/security","/staff/password","/staff/forgot-password","/staff/reset-password"].includes(path);
+  if(path==="/staff/session" || path==="/staff/test-products" || path==="/staff/test-operations")return method==="POST";
+  return (method==="GET" || method==="HEAD") && ["/","/staff/reports","/staff/account","/sign-in","/staff/accept","/staff/security","/staff/password","/staff/forgot-password","/staff/reset-password"].includes(path);
 }
 export const modules = ["customers","sales-rep-agencies","orders","products","reports"] as const;
 export type Workspace = typeof modules[number];

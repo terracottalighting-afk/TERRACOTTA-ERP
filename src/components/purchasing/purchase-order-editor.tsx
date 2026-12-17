@@ -1,4 +1,5 @@
 "use client";
+import { submitTest } from "@/lib/test-submit";
 
 import { useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { unstable_rethrow } from "next/navigation";
@@ -97,7 +98,7 @@ export function PurchaseOrderEditor({ internal=true,returnHref, error, saveActio
     const current = ++revision.current;
     setLoading(true);
     try {
-      const fresh = await loadDefaults(id);
+      const fresh = saved ? await loadDefaults(id) : vendors.find(v=>v.id===id);
       if (current !== revision.current) return;
       if (!fresh) return setFailure("Vendor settings unavailable. Your dates have been kept.");
       const keep = {...manual};
@@ -133,6 +134,12 @@ export function PurchaseOrderEditor({ internal=true,returnHref, error, saveActio
     locked.current=true;
     start(async()=>{
       try {
+        if(!saved){
+          const response=await submitTest("purchase",data);
+          if(response.redirectTo)window.location.assign(response.redirectTo);
+          else setFailure(response.error);
+          return;
+        }
         const result=await saveAction(data);
         if (result?.error) setFailure(result.error);
       } catch (err) {
@@ -154,7 +161,7 @@ export function PurchaseOrderEditor({ internal=true,returnHref, error, saveActio
             <div className="po-number">
               <label>PO Number{custom ? <input key="manual" name="vendor_po_number" required pattern=".*\S.*" /> :
                 <input key="automatic" readOnly value="Generated on save" />}</label>
-              <button type="button" className="text-action" onClick={()=>setCustom(!custom)}>{custom?"Use automatic number":"Enter manually"}</button>
+              <button type="button" hidden disabled className="text-action" onClick={()=>setCustom(!custom)}>{custom?"Use automatic number":"Enter manually"}</button>
             </div>
             <label>PO Currency<input readOnly name="currency" value={selected?.currency ?? ""} /></label>
           </ErpFormGrid>

@@ -22,7 +22,7 @@ const moduleGroups = [
     modules: [
       { id: "invoices", title: "Financial", description: "Review invoices, payments, and bills." },
       { id: "reports", title: "Reports", description: "Review available reports." },
-      { id: "data-export", title: "Data Export", description: "Export ERP data with saved mappings." },
+      { id: "data-export", title: "Data Export", description: "Review saved export mappings." },
       { id: "admin", title: "Admin", description: "Configure brands and ERP settings." },
     ],
   },
@@ -63,7 +63,7 @@ export function ModuleNav({ links }: { links: Record<string, string | null> }) {
                 </span>
                 <span className="erp-module-copy">
                   <strong>{title}</strong>
-                  <span id={descriptionId}>{href ? description : "Unavailable in this test"}</span>
+                  <span id={descriptionId}>{href ? description : "You do not have access"}</span>
                 </span>
                 {href ? <svg className="erp-module-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
                   <path d="M3 8h9M8 4l4 4-4 4" />

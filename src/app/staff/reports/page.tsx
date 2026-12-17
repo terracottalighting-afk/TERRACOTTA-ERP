@@ -5,6 +5,7 @@ import { staffMayUse } from "@/lib/erp-workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { numberFormatter } from "@/lib/formatters";
 
+export const dynamic="force-dynamic";
 export default async function StaffReportsPreview() {
   const identity = await loadStaffIdentity();
   if (identity.state !== "active" || !identity.staff.last_login_at || identity.needsMfa) redirect(staffSignInDestination(identity));

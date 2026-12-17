@@ -66,8 +66,9 @@ export async function proxy(request: NextRequest) {
   if (destination !== "/") {
     return serverRequest ? deny("Complete ERP sign-in first.", 403) : forward(destination);
   }
+  if (pathname === "/staff/reports" && !pilotScope(identity)) return deny("Access denied.",403);
   if (pathname === "/" && !permittedView(identity, request.nextUrl.searchParams)) return deny("This view is unavailable during employee testing. Return to the ERP Dashboard.",403);
-  if (pathname === "/staff/test-products") return pilotScope(identity) ? withSessionCookies(response) : deny("Access denied.",403);
+  if (pathname === "/staff/test-products" || pathname === "/staff/test-operations") return pilotScope(identity) ? withSessionCookies(response) : deny("Access denied.",403);
   if (!await canOpenErpRoute(identity, new URL(request.url), readRequest)) {
     return serverRequest ? deny("Access denied.", 403) : forward("/?access=denied");
   }

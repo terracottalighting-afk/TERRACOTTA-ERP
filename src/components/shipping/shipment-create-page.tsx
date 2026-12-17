@@ -1118,7 +1118,7 @@ export async function ShipmentCreatePage({
                 <input
                   accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.jpg,.jpeg,.png"
                   multiple
-                  disabled name="shipping_document_files"
+                  name="shipping_document_files"
                   type="file"
                 />
               </label>

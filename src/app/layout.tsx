@@ -30,7 +30,7 @@ export default function RootLayout({
       <body>
         {/^https:\/\/jjufdnivwnsiedkdogqe\.supabase\.co\/?$/i.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "") && (
           <aside className="erp-testing-notice" aria-label="Testing environment">
-            <strong>Employee testing</strong> · Use designated test products and test transactions only. Historical records are read-only. Sending, posting and downloads are disabled.
+            <strong>Employee testing</strong> · Shared test database · Changes are saved for everyone. External sends, financial posting and exports are disabled.
           </aside>
         )}
         <ErpHeaderProvider account={<Suspense><ErpAccountLink /></Suspense>}>

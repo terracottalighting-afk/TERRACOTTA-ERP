@@ -2,16 +2,16 @@ const moduleGroups = [
   {
     title: "Sales",
     modules: [
-      { id: "customers", title: "Customers", description: "Browse customer accounts." },
-      { id: "sales-rep-agencies", title: "Sales Agencies", description: "Browse agencies." },
-      { id: "orders", title: "Orders", description: "Find sales orders and quotes.", accessibleName: "Order & Quote Dashboard" },
+      { id: "customers", title: "Customers", description: "Manage accounts, contacts, and locations." },
+      { id: "sales-rep-agencies", title: "Sales Agencies", description: "Manage reps, territories, and commissions." },
+      { id: "orders", title: "Orders", description: "Create and track sales orders and quotes.", accessibleName: "Order & Quote Dashboard" },
       { id: "rga", title: "RGA", description: "Track return authorizations and resolutions." },
     ],
   },
   {
     title: "Products & Fulfillment",
     modules: [
-      { id: "products", title: "Products", description: "Browse products." },
+      { id: "products", title: "Products", description: "Browse products, parts, and specifications." },
       { id: "purchasing", title: "Purchasing", description: "Manage vendors and purchase orders." },
       { id: "warehouse", title: "Warehouse", description: "Receive stock and manage warehouse locations." },
       { id: "shipping", title: "Shipments", description: "Prepare shipments and review backorders." },
@@ -21,7 +21,7 @@ const moduleGroups = [
     title: "Business & Administration",
     modules: [
       { id: "invoices", title: "Financial", description: "Review invoices, payments, and bills." },
-      { id: "reports", title: "Reports", description: "Review available reports." },
+      { id: "reports", title: "Reports", description: "View sales, inventory, and operations reports." },
       { id: "data-export", title: "Data Export", description: "Review saved export mappings." },
       { id: "admin", title: "Admin", description: "Configure brands and ERP settings." },
     ],

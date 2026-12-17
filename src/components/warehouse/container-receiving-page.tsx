@@ -1,5 +1,4 @@
 "use client";
-import {submitTest} from "@/lib/test-submit";
 
 import Link from "next/link";
 import {ShipmentLines,type Flow} from "../purchasing/freight-panel";
@@ -79,12 +78,7 @@ export function ContainerReceivingPage({ flow,completeAction, error, notice, pos
     if(retry.current?.body!==body)retry.current={body,key:crypto.randomUUID()};
     locked.current=true;pending(true);report("");
     try{
-      const data=new FormData();
-      data.set("container_id",container.id);
-      data.set("token",retry.current.key);
-      data.set("revision",String(flow.data.version));
-      data.set("payload",body);
-      const message=(await submitTest("receipt",data)).error;
+      const message=await flow.post(payload,retry.current.key);
       if(!message){window.location.reload();return}
       report(message);
     }catch{report("Receipt could not be confirmed. Retry unchanged or reload to check posted receipts.")}
@@ -121,11 +115,7 @@ export function ContainerReceivingPage({ flow,completeAction, error, notice, pos
       <div className="section-title"><h3>Complete Receiving</h3></div>
       <p className="warehouse-receipt-total" role="status">Receiving complete. {numberFormatter.format(receivedTotal)} sets saved · 0 outstanding.</p>
     </section>}
-    {eligible && flow!==null && <form action={flow ? async data=>{
-      const result=await submitTest("finish",data);
-      if(result.redirectTo)window.location.assign(result.redirectTo);
-      else report(result.error??"Check receiving.");
-    } : completeAction} className="data-section warehouse-complete-receiving" onSubmit={event=>{
+    {eligible && flow!==null && <form action={completeAction} className="data-section warehouse-complete-receiving" onSubmit={event=>{
       if(blocked || locked.current || !window.confirm(outstanding>0
         ? "Complete with "+numberFormatter.format(outstanding)+" outstanding sets? This will record the saved shortage as an exception."
         : "Complete receiving for this container?")){event.preventDefault();return}

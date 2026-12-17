@@ -252,9 +252,9 @@ import {
 } from "@/components/ui";
 import { createSupabaseAdminClient, createSupabaseUntypedAdminClient } from "@/lib/supabase/admin";
 import { agencyAddressValues, agencyEditHref, agencyProfileValues, type AgencyEditSection } from "@/lib/agency-editor";
+import { testTarget } from "@/lib/employee-testing";
 import type { Database, Json } from "@/types/supabase";
 
-import { run as testRun } from "@/lib/test-scope";
 export type SearchParams = Promise<{
   access?: string;
   code?: string;
@@ -6564,6 +6564,7 @@ async function backfillOrderCoverageFromPackingList(packingListId: string) {
 async function createInvoicesFromPackingListAction(formData: FormData) {
   "use server";
   await requireErpPermission("finance.invoices");
+  if (testTarget()) redirect("/?access=testing");
 
   const packingListId = textValue(formData, "packing_list_id");
   if (!packingListId) redirect("/?module=invoices&error=The%20packing%20list%20could%20not%20be%20identified.");
@@ -6755,6 +6756,7 @@ async function voidCommissionStatementAction(_previousError: string, formData: F
 async function postCommissionStatementPaymentAction(formData: FormData) {
   "use server";
   await requireErpPermission("finance.invoices");
+  if (testTarget()) redirect("/?access=testing");
 
   const paymentId = textValue(formData, "commission_payment_id");
   const paymentDate = textValue(formData, "payment_date") || new Date().toISOString().slice(0, 10);
@@ -6792,6 +6794,7 @@ async function postCommissionStatementPaymentAction(formData: FormData) {
 async function postInvoiceReceipt(financialFilters: FinancialInvoiceFilters, invoiceId: string, requestId: string, formData: FormData) {
   "use server";
   await requireErpPermission("finance.invoices", "write", "ar.payment.post");
+  if (testTarget()) redirect("/?access=testing");
 
   const date = textValue(formData, "payment_date");
   const amount = textValue(formData, "amount");
@@ -6831,6 +6834,7 @@ async function postInvoiceReceipt(financialFilters: FinancialInvoiceFilters, inv
 async function reverseInvoiceReceipt(financialFilters: FinancialInvoiceFilters, invoiceId: string, paymentId: string, _previousError: string, formData: FormData) {
   "use server";
   await requireErpPermission("finance.invoices", "write", "ar.payment.post");
+  if (testTarget()) redirect("/?access=testing");
 
   const reason = textValue(formData, "reason");
   if (!reason || reason.length > 1000) return "Enter a reason for reversing the payment.";
@@ -6848,6 +6852,7 @@ async function reverseInvoiceReceipt(financialFilters: FinancialInvoiceFilters, 
 async function recordInvoicePaymentAction(formData: FormData) {
   "use server";
   await requireErpPermission("finance.invoices", "write", "ar.payment.post");
+  if (testTarget()) redirect("/?access=testing");
 
   const invoiceId = textValue(formData, "invoice_id");
   const fallbackUrl = `/?module=invoices&financial_section=invoices&financial_tab=outstanding&invoice=${encodeURIComponent(invoiceId)}&payment_mode=settlement`;
@@ -7191,6 +7196,7 @@ async function reviewRgaAction(formData: FormData) {
 async function issueRgaCreditMemoAction(formData: FormData) {
   "use server";
   await requireErpPermission("rga.returns");
+  if (testTarget()) redirect("/?access=testing");
 
   const rgaId = textValue(formData, "rga_id");
   if (!rgaId) {
@@ -7205,6 +7211,7 @@ async function issueRgaCreditMemoAction(formData: FormData) {
 async function createRgaCreditMemoAction(formData: FormData) {
   "use server";
   await requireErpPermission("rga.returns");
+  if (testTarget()) redirect("/?access=testing");
 
   const rgaId = textValue(formData, "rga_id");
   const context = rgaWorkflowFormContext(formData);
@@ -8051,6 +8058,7 @@ async function uploadShipmentDocumentAction(formData: FormData): Promise<Shipmen
 async function deleteCustomersAction(formData: FormData) {
   "use server";
   await requireErpPermission("customers.accounts");
+  if (testTarget()) redirect("/?access=testing");
 
   const supabase = createSupabaseAdminClient();
   const customerIds = formData
@@ -8089,6 +8097,7 @@ async function deleteCustomersAction(formData: FormData) {
 async function deleteProductsAction(formData: FormData) {
   "use server";
   await requireErpPermission("products.catalog");
+  if (testTarget()) redirect("/?access=testing");
 
   const supabase = createSupabaseAdminClient();
   const productIds = formData
@@ -10935,6 +10944,7 @@ async function removePartParentLinkAction(formData: FormData) {
 
 async function updateProductVendorsAction(formData: FormData) {
   "use server";
+  await requireErpPermission("purchasing.vendor_po.cost","view");
   await requireErpPermission("products.catalog");
 
   const supabase = createSupabaseAdminClient();
@@ -14584,7 +14594,6 @@ async function getOrderEntryData(customerId: string) {
   let productRequest = supabase
     .from("product")
     .select("id, sku, name, default_price, brand(name)")
-    .eq("id",testRun.product)
     .eq("status", "active")
     .eq("sellability_status", "sellable")
     .order("sku", { ascending: true })
@@ -14742,7 +14751,7 @@ async function getOrderEntryData(customerId: string) {
           }
         : null,
     },
-    partOptions: partOptions.slice(0,0),
+    partOptions,
     products: productOptions,
     reasons: (orderStatusReasonsResult.data ?? []).map((reason): OrderStatusReasonOption => ({
       id: reason.id,
@@ -14750,13 +14759,14 @@ async function getOrderEntryData(customerId: string) {
       name: reason.name,
       orderStatus: reason.order_status,
     })),
-    salesReps: salesReps.slice(0,0),
-    shipToOptions: shipToOptions.filter(item=>item.id===testRun.location),
-    territories: territories.slice(0,0),
+    salesReps,
+    shipToOptions,
+    territories,
   };
 }
 
 async function ensureSalesRepAgencyOrderAccount(agencyId: string) {
+  if (testTarget()) redirect("/?access=testing");
   const supabase = createSupabaseUntypedAdminClient();
   const { data: agency, error: agencyError } = await supabase
     .from("sales_rep_agency")
@@ -16757,6 +16767,7 @@ async function saveContainerVendorInvoiceAction(formData: FormData) {
 async function issueVendorCreditDemandAction(formData: FormData) {
   "use server";
   await requireErpPermission("finance.invoices");
+  if (testTarget()) redirect("/?access=testing");
   await requireErpPermission("purchasing.vendor_po.cost","view");
   const containerId = textValue(formData, "container_id");
   const vendorId = textValue(formData, "vendor_id");
@@ -16772,6 +16783,7 @@ async function issueVendorCreditDemandAction(formData: FormData) {
 async function updateVendorCreditDemandStatusAction(formData: FormData) {
   "use server";
   await requireErpPermission("finance.invoices");
+  if (testTarget()) redirect("/?access=testing");
   await requireErpPermission("purchasing.vendor_po.cost","view");
   const demandId = textValue(formData, "credit_demand_id");
   const containerId = textValue(formData, "container_id");
@@ -16836,6 +16848,7 @@ async function uploadContainerVendorInvoiceDocumentAction(formData: FormData) {
 async function updateContainerVendorInvoiceStatusAction(formData: FormData) {
   "use server";
   await requireErpPermission("finance.invoices");
+  if (testTarget()) redirect("/?access=testing");
   await requireErpPermission("purchasing.vendor_po.cost","view");
   const containerId = textValue(formData, "container_id");
   const invoiceId = textValue(formData, "container_vendor_invoice_id");
@@ -17094,6 +17107,7 @@ async function saveContainerServiceInvoiceAction(formData: FormData) {
 async function recordContainerServiceInvoicePaymentAction(formData: FormData) {
   "use server";
   await requireErpPermission("finance.invoices");
+  if (testTarget()) redirect("/?access=testing");
   await requireErpPermission("purchasing.vendor_po.cost","view");
   const invoiceId = textValue(formData, "service_invoice_id");
   const paidDate = textValue(formData, "paid_date");
@@ -17859,6 +17873,7 @@ async function applyDecision(id:string,version:string,action:string,fields:Recor
 
 async function verifyVendorDocument(id:string,version:string,revision:number,email:boolean) {
   "use server";
+  if (email && testTarget()) return false;
   return !await applyDecision(id,version,email?"email":"download",{revision:String(revision)},crypto.randomUUID());
 }
 
@@ -19912,8 +19927,8 @@ export async function ErpRouter({
     qaLoadedLines:rights.qa?rawPo.qaLoadedLines:[],qaDecisions:rights.qa?rawPo.qaDecisions:[],qaFirstResultDates:rights.qa?rawPo.qaFirstResultDates:{},
     qa:{...rawPo.qa,canReadReports:rights.reports,canEditQa:rights.qaWrite&&rawPo.qa.canEditQa},
   };
-
-
+  if(purchasingPo && (rights.prepare||rights.submit||rights.schedule||rights.confirm||rights.review||rights.revise||rights.qaWrite||rights.batches||rights.production||rights.editInternal||rights.download)) readOnly=false;
+  if(activeModule==="create-vendor-purchase-order"&&rights.create) readOnly=false;
   const canReviewPo=!!purchasingPo && rights.review && purchasingPo.order.status==="ready_for_review" && !!await getInternalApprovalUser(createSupabaseAdminClient(),"purchasing.vendor_po.review");
   const canEmailPo=rights.email && !!activity?.valid && !!await getInternalPermissionUser(createSupabaseAdminClient(),"purchasing.vendor_po.email",["edit","approve_post","admin"]);
   const poDecision=decidePurchaseOrder.bind(null,purchasingPo?.order.id??"",purchasingPo?.order.updated_at??"",purchasingOrigin,purchasingPo?.purchasingSettings.vendorProductionCommitment??DEFAULT_VENDOR_PRODUCTION_COMMITMENT);
@@ -20857,7 +20872,7 @@ export async function ErpRouter({
             error={params.error}
             saveAction={createVendorPurchaseOrderAction.bind(null, purchasingOrigin)}
             selectedVendorId={params.vendor}
-            vendors={await getActivePurchaseOrderVendors(testRun.vendor)}
+            vendors={await getActivePurchaseOrderVendors()}
           />
         ) : activeModule === "vendor-purchase-order" ? await (async () => {
           const workspace = purchasingPo;
@@ -22494,5 +22509,3 @@ export async function ErpRouter({
     </main>
   );
 }
-
-export const testOperations = { finish:completeContainerReceivingAction, sales:createSalesOrderAction, purchase:createVendorPurchaseOrderAction, shipment:createPendingShipmentAction, rga:createRgaFromOrderAction };

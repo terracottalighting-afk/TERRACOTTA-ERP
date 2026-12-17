@@ -1,5 +1,4 @@
 "use client";
-import { submitTest } from "@/lib/test-submit";
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
@@ -173,7 +172,7 @@ export function OrderEntryForm({ accountName, agencyId, customerId, defaultDisco
     salesRepId: "",
     territoryId: "",
   });
-  const [payCommission, setPayCommission] = useState(false);
+  const [payCommission, setPayCommission] = useState(true);
   const [commissionRate, setCommissionRate] = useState("");
   const [isEditingCommission, setIsEditingCommission] = useState(false);
   const [hasCommissionOverride, setHasCommissionOverride] = useState(false);
@@ -380,10 +379,7 @@ export function OrderEntryForm({ accountName, agencyId, customerId, defaultDisco
     if (!formRef.current) return;
 
     startSaving(async () => {
-      if (isAgencyOrder) return saveAction(new FormData(formRef.current!));
-      const result=await submitTest("sales",new FormData(formRef.current!));
-      if(result.redirectTo)window.location.assign(result.redirectTo);
-      else window.alert(result.error);
+      await saveAction(new FormData(formRef.current!));
     });
   }
 

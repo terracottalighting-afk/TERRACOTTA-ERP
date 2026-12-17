@@ -1,4 +1,3 @@
-import { TestReturn } from "./test-return";
 import { OrderReturnLink } from "@/components/orders/order-navigation";
 import { orderDetailHref, withOrderNavigation } from "@/lib/order-navigation";
 import Link from "next/link";
@@ -15,6 +14,7 @@ type CreateRgaOrder = {
 };
 
 export async function CreateRgaPage({
+  createAction,
   error,
   loadOrder,
   orderId,
@@ -95,7 +95,7 @@ export async function CreateRgaPage({
           </article>
         </section>
       ) : (
-        <TestReturn>
+        <form action={createAction} className="customer-form">
           <input name="order_id" type="hidden" value={order.id} />
           {dashboardState ? <input name="rga_return" type="hidden" value={dashboardState} /> : null}
           {selectorQuery ? <input name="rga_order_q" type="hidden" value={selectorQuery} /> : null}
@@ -160,7 +160,7 @@ export async function CreateRgaPage({
               <input
                 accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"
                 multiple
-                disabled name="rga_supporting_documents"
+                name="rga_supporting_documents"
                 type="file"
               />
             </label>
@@ -241,7 +241,7 @@ export async function CreateRgaPage({
               Cancel
             </Link>
           </div>
-        </TestReturn>
+        </form>
       )}
     </section>
   );

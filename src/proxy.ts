@@ -1,4 +1,4 @@
-import { pilotScope, permittedView, requestAllowed, testTarget } from "@/lib/pilot-policy";
+import { testingRequest, testingStaff, testTarget } from "@/lib/employee-testing";
 import { createServerClient } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
 import { loadStaffIdentity, staffSignInDestination } from "@/lib/staff-access";
@@ -14,8 +14,11 @@ export async function proxy(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   const pathname = request.nextUrl.pathname;
-  if (!testTarget()) return new NextResponse("Testing database unavailable.", {status:503, headers:privateHeaders});
-  if (!requestAllowed(pathname,request.method) || request.headers.has("next-action")) return new NextResponse("This action is unavailable during employee testing.",{status:403,headers:privateHeaders});
+  if (!testTarget()) return new NextResponse("Testing database unavailable.", {status:503,headers:privateHeaders});
+  if (!testingRequest(request.nextUrl, request.method) ||
+      (request.headers.has("next-action") && (pathname!=="/" || request.method!=="POST")) ||
+      (request.method==="POST" && pathname==="/" && request.headers.get("origin")!==request.nextUrl.origin))
+    return new NextResponse("Unavailable during employee testing.", {status:403,headers:privateHeaders});
   const readRequest = request.method === "GET" || request.method === "HEAD";
   if (publicAuthPaths.has(pathname) && !readRequest) return new NextResponse(null, { status: 405, headers: privateHeaders });
   const hasSessionCookie = url && request.cookies.getAll().some(({ name }) => isSupabaseSessionCookie(name, url));
@@ -66,9 +69,7 @@ export async function proxy(request: NextRequest) {
   if (destination !== "/") {
     return serverRequest ? deny("Complete ERP sign-in first.", 403) : forward(destination);
   }
-  if (pathname === "/staff/reports" && !pilotScope(identity)) return deny("Access denied.",403);
-  if (pathname === "/" && !permittedView(identity, request.nextUrl.searchParams)) return deny("This view is unavailable during employee testing. Return to the ERP Dashboard.",403);
-  if (pathname === "/staff/test-products" || pathname === "/staff/test-operations") return pilotScope(identity) ? withSessionCookies(response) : deny("Access denied.",403);
+  if (!testingStaff(identity)) return deny("Active staff membership, MFA and an assigned role are required.",403);
   if (!await canOpenErpRoute(identity, new URL(request.url), readRequest)) {
     return serverRequest ? deny("Access denied.", 403) : forward("/?access=denied");
   }

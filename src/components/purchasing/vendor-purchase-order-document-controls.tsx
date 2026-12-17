@@ -8,6 +8,7 @@ export function VendorPurchaseOrderDocumentControls({ canEmail,delivery, orderNu
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   async function distribute(email: boolean) {
+    if (email) return setError("External email is disabled during employee testing.");
     if (pending) return;
     setPending(true);
     setError("");
@@ -29,7 +30,7 @@ export function VendorPurchaseOrderDocumentControls({ canEmail,delivery, orderNu
   }
   return <div className="record-hero-actions print-hidden">{delivery==="email" && <small>Save the PO PDF and attach it to the email draft.</small>}
     <button disabled={pending} className="primary-action" onClick={() => distribute(false)} type="button">Download PO</button>
-    {canEmail && <button disabled={pending} className="secondary-action" onClick={() => distribute(true)} type="button">Email PO</button>}
+    {canEmail && <button disabled className="secondary-action" onClick={() => distribute(true)} type="button">Email PO</button>}
     {error && <span role="alert">{error}</span>}
   </div>;
 }

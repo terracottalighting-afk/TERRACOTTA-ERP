@@ -1,5 +1,6 @@
 import "server-only";
 
+import { testingStaff, testTarget } from "@/lib/employee-testing";
 import { redirect } from "next/navigation";
 import { permits, type PermissionCode } from "@/lib/erp-permission-catalog";
 import { moduleGrant, relatedModulePermission } from "@/lib/erp-module-permissions";
@@ -60,11 +61,12 @@ export function isErpDashboard(module: unknown, keys: Iterable<string>) {
 }
 
 function hasStaffSession(identity: StaffIdentity) {
-  return identity.state === "active" && Boolean(identity.staff.last_login_at) && !identity.needsMfa;
+  return testTarget() && testingStaff(identity);
 }
 
 export async function staffMayUse(identity: StaffIdentity, code: PermissionCode, level: "view" | "write" = "view") {
   if (identity.state !== "active" || !hasStaffSession(identity)) return false;
+  if (level==="write" && ["purchasing.vendor_po.email","purchasing.factory_qa.report.send","reports.best_sellers_delivery","ar.payment.post"].includes(code)) return false;
   if (identity.isAdmin) return true;
   try {
     return permits(await resolveRoleGrants(identity.staff.id, identity.roles.map(({ id }) => id)), code, level);
@@ -118,10 +120,15 @@ export async function canOpenErpRoute(identity: StaffIdentity, url: URL, readReq
   }
   if (pathname !== "/") return false;
 
+  // Reject ambiguous parameters rather than letting the page and the gate resolve different values.
+  for (const key of ["admin_tab","po_tab","po_delivery","tab","overview_section","order_action","qa_add"]) {
+    if (searchParams.getAll(key).length>1) return false;
+  }
   const modules = searchParams.getAll("module");
   if (modules.length > 1) return false;
   const moduleName = modules[0];
   if (isErpDashboard(moduleName, searchParams.keys())) return readRequest || identity.isAdmin;
+  if (moduleName === "admin" && !identity.isAdmin) return false;
   if (moduleName === "admin" && searchParams.getAll("admin_tab").length === 1 && searchParams.get("admin_tab") === "data_export") {
     return staffMayUse(identity, "export.settings", readRequest ? "view" : "write");
   }

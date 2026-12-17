@@ -124,22 +124,22 @@ test("spec sheets match by SKU, retain identifiers and validate ERP section depe
  const rows=readWorkbook(await bytes(book),"products");
  const find=sheet=>rows.find(r=>r.sheet===sheet).values;
  const run=()=>validate("products",rows,ref);
- assert.equal(rows.length,9);
+ assert.equal(rows.length,8);
  assert.equal(find("Product Specs").upc_code,"001234567895");
  assert.deepEqual(run().issues,[]);
  find("Product Specs").body_width="0";
  find("Electrical & LED").integrated_led="Yes";
  find("Hanging").hanging_mounting_type="Chain Hung";
  find("Hanging").hanging_min_height_in="60";
- find("Rods").quantity="1.2";
+ find("Hanging").rod1_quantity="1.2";
  find("Other Specs").sku="missing";
  const bad=run();
- for(const sheet of Object.keys(sheets("products")).slice(1,6))assert.ok(bad.issues.some(i=>i.sheet===sheet&&i.row===7),sheet);
+ for(const sheet of ["Product Specs","Electrical & LED","Hanging","Other Specs"])assert.ok(bad.issues.some(i=>i.sheet===sheet&&i.row===7),sheet);
  assert.ok(bad.issues.some(i=>i.message.includes("Rod Hung")));
  assert.ok(bad.issues.some(i=>i.message.includes("exactly one Products")));
  assert.equal(validate("products",[...rows,rows[1]],ref).issues.filter(i=>i.message.includes("Duplicate specification")).length,2);
 });
-test("legacy profiles still validate while missing tabs on a 1.4 workbook fail",async()=>{
+test("legacy profiles still validate while missing tabs on a 1.5 workbook fail",async()=>{
  const book=example("products");
  for(const name of Object.keys(sheets("products")).slice(1))book.removeWorksheet(book.getWorksheet(name).id);
  const incomplete=await bytes(book);
@@ -150,8 +150,22 @@ test("legacy profiles still validate while missing tabs on a 1.4 workbook fail",
  assert.deepEqual(validate("products",rows,ref).issues,[]);
 });
 
-function separateSheets(wide){
+function legacyRods(){
  const book=example("products",true);
+ book.getWorksheet("Instructions").getCell("B15").value="Template 1.4";
+ book.removeWorksheet(book.getWorksheet("Hanging").id);
+ for(const name of ["Hanging","Rods"]){
+   const tab=book.addWorksheet(name);
+   sheets("products",true,true,false)[name].forEach((f,i)=>{
+     tab.getCell(6,i+2).value=f.label;
+     tab.getCell(7,i+2).value=f.example;
+   });
+ }
+ return book;
+}
+
+function separateSheets(wide){
+ const book=legacyRods();
  book.getWorksheet("Instructions").getCell("B15").value=wide?"Template 1.3":"Template 1.2";
  book.removeWorksheet(book.getWorksheet("Packing & Boxes").id);
  for(const name of ["Boxes","Packing"]){
@@ -272,4 +286,38 @@ test("v1.4 combines packing and box groups on one row, including added boxes",as
  assert.deepEqual(run().issues,[]);
  rows.push({...row,row:8});
  assert.ok(run().issues.some(x=>x.sheet===s.name&&x.row===8));
+});
+
+test("Hanging accepts three rod pairs and copied pairs, preserving legacy Rods",async()=>{
+ const legacy=readWorkbook(await bytes(legacyRods()),"products");
+ assert.ok(legacy.some(r=>r.sheet==="Rods"));
+ assert.deepEqual(validate("products",legacy,ref).issues,[]);
+ const book=example("products",true),tab=book.getWorksheet("Hanging");
+ assert.equal(book.getWorksheet("Rods"),undefined);
+ assert.deepEqual(["M5","O5","Q5"].map(c=>tab.getCell(c).value),["Rod 1","Rod 2","Rod 3"]);
+ tab.mergeCells("S5:T5");
+ tab.getCell("S5").value="Rod 4";
+ tab.getCell("S6").value="Rod Length (in)";
+ tab.getCell("T6").value="Quantity";
+ [6,2,3,1,18.5,2].forEach((v,i)=>tab.getCell(7,15+i).value=v);
+ const rows=readWorkbook(await bytes(book),"products");
+ const hanging=rows.find(r=>r.sheet==="Hanging"),v=hanging.values;
+ const run=()=>validate("products",rows,ref).issues;
+ assert.equal(v.rod4_length_in,"18.5");
+ assert.equal(v.rod4_quantity,"2");
+ assert.deepEqual(run(),[]);
+ v.rod4_quantity="";
+ assert.ok(run().some(i=>i.column==="Rod 4 · Quantity"));
+ v.rod4_quantity="1.5";
+ assert.ok(run().some(i=>i.column==="Rod 4 · Quantity"));
+ v.rod4_length_in="";
+ v.rod4_quantity="1";
+ assert.ok(run().some(i=>i.column==="Rod 4 · Rod Length (in)"));
+ v.rod4_quantity="";
+ assert.deepEqual(run(),[]);
+ rows.push(hanging);
+ assert.ok(run().some(i=>i.message.includes("Duplicate specification")));
+ tab.getCell("S5").value="Rod 5";
+ const malformed=await bytes(book);
+ assert.throws(()=>readWorkbook(malformed,"products"),/Rod/);
 });

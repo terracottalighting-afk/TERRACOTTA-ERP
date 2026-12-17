@@ -52,7 +52,7 @@ export const specSheets:Record<string,Field[]>={
     field("lumen","Lumen (lm)",null,"measure",led)
   ],
   Hanging:[sku,
-    field("hanging_mounting_type","Mounting Type","Rod Hung","Mount","Use Rod Hung for entries on Rods."),
+    field("hanging_mounting_type","Mounting Type","Rod Hung","Mount","Choose Rod Hung when supplying rod lengths and quantities."),
     field("canopy_dimensions","Canopy Dimensions (in)","5 x 1"),
     field("hanging_canopy_detail","Canopy Detail","Round"),
     field("hanging_downrod_included","Downrod Included","Yes","Choice"),
@@ -75,7 +75,16 @@ export const specSheets:Record<string,Field[]>={
   ]
 };
 
+export const defaultRodGroups=3;
+export const maxRodGroups=30;
+export function rodColumns(count=defaultRodGroups){
+  return Array.from({length:count},(_,i)=>[
+    field("rod"+(i+1)+"_length_in","Rod "+(i+1)+" · Rod Length (in)",i===0?"12":null,"measure","Enter a positive length in inches with its quantity, or leave both blank."),
+    field("rod"+(i+1)+"_quantity","Rod "+(i+1)+" · Quantity",i===0?"3":null,"count","Enter a positive whole quantity for this rod length.")
+  ]).flat();
+}
 export function specValidator(rows:InputRow[], products:Map<string,InputRow[]>, normalize:(s?:string)=>string){
+  const hangingFields=[...specSheets.Hanging,...rodColumns(rows.find(r=>r.rodGroups)?.rodGroups??0)];
   const bySheet=new Map<string,InputRow[]>();
   const key=(sheet:string,sku:string)=>JSON.stringify([sheet,normalize(sku)]);
   const custom=new Map<string,number>();
@@ -94,7 +103,7 @@ export function specValidator(rows:InputRow[], products:Map<string,InputRow[]>, 
     const siblings=bySheet.get(key(r.sheet,v.sku))!;
     if(!["Other Specs","Rods","Images","Boxes"].includes(r.sheet)&&siblings.length>1)issue("sku","Duplicate specification row.","Keep one row per SKU on this sheet.");
     if(Object.keys(v).length===1&&v.sku)issue("sku","No specifications entered.","Add details or clear this row.");
-    const fields=r.sheet===combinedSheet?packingFields:specSheets[r.sheet]??detailSheets[r.sheet];
+    const fields=r.sheet===combinedSheet?packingFields:r.sheet==="Hanging"?hangingFields:specSheets[r.sheet]??detailSheets[r.sheet];
     for(const f of fields){
       const raw=v[f.key];
       if(!raw)continue;
@@ -124,6 +133,13 @@ export function specValidator(rows:InputRow[], products:Map<string,InputRow[]>, 
       else if(any(10,14))issue("integrated_led","LED details require Integrated LED = Yes.",led);
     }else if(r.sheet==="Hanging"){
       const mount=normalize(v.hanging_mounting_type);
+      for(let i=1;i<=(r.rodGroups??0);i++){
+        const length="rod"+i+"_length_in",quantity="rod"+i+"_quantity";
+        if(!v[length]&&!v[quantity])continue;
+        if(mount!=="rod hung")issue(v[length]?length:quantity,"Rod sizes require Rod Hung.","Choose Rod Hung or clear this rod pair.");
+        requireValue(length);
+        requireValue(quantity);
+      }
       if(v.hanging_chain_length&&mount!=="chain hung")issue("hanging_chain_length","Chain length requires Chain Hung.");
       if((v.hanging_min_height_in||v.hanging_max_height_in)&&!["rod hung","cable hung","chain hung"].includes(mount))issue("hanging_mounting_type","Choose a suspended mounting type for heights.");
       if(+v.hanging_min_height_in>+v.hanging_max_height_in)issue("hanging_min_height_in","Minimum height exceeds maximum.");

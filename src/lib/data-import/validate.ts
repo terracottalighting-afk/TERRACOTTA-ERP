@@ -5,7 +5,7 @@ import {validateNewProductFields} from "../add-product-validation";
 import {calculateProductPrices,DEFAULT_PRICING_MULTIPLIERS,parsePrice} from "../product-pricing";
 import {isMarketingMaterialsCategory} from "../product-setup-category";
 import {regionOptionsByCountry} from "../location-regions";
-import {specValidator} from "./specs";
+import {rodColumns,specSheets,specValidator} from "./specs";
 import {boxColumns} from "./box-groups";
 import {combinedSheet,detailSheets,packingFields} from "./product-details";
 
@@ -27,6 +27,8 @@ export function validate(kind:Kind,rows:InputRow[],ref:Reference){
   const groups=rows.find(r=>r.boxGroups)?.boxGroups;
   const boxLabels=new Map(groups?boxColumns(groups).map(f=>[f.key,f]):[]);
   if(kind==="products"){
+    spec.Hanging=[...specSheets.Hanging,...rodColumns(rows.find(r=>r.rodGroups)?.rodGroups??0)];
+    spec.Rods=specSheets.Rods;
     spec.Boxes=groups?[detailSheets.Boxes[0]]:detailSheets.Boxes;
     spec.Packing=packingFields;
     spec[combinedSheet]=packingFields;

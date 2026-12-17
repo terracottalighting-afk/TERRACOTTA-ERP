@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 import {sheets,type Kind} from "./read";
 import type {Reference} from "./reference";
 import type {Preview} from "./validate";
-import {specOptions} from "./specs";
+import {defaultRodGroups,specOptions,specSheets} from "./specs";
 import {combinedSheet,detailOptions,packingFields} from "./product-details";
 import {boxHeader,defaultBoxGroups,groupWidth} from "./box-groups";
 
@@ -43,10 +43,10 @@ function classificationLists(book:ExcelJS.Workbook,lists:ExcelJS.Worksheet,ref:R
 }
 
 function page(book:ExcelJS.Workbook,name:string,title:string,widths:number[],y=5){
-  const s=book.addWorksheet(name,{views:[{state:"frozen",xSplit:name===combinedSheet?2:y===6?3:0,ySplit:y,showGridLines:false}]});
+  const s=book.addWorksheet(name,{views:[{state:"frozen",xSplit:name===combinedSheet||name==="Hanging"?2:y===6?3:0,ySplit:y,showGridLines:false}]});
   s.getColumn(1).width=3;
   widths.forEach((w,i)=>s.getColumn(i+2).width=w);
-  s.mergeCells(2,2,2,name===combinedSheet?8:widths.length+1);
+  s.mergeCells(2,2,2,name===combinedSheet||name==="Hanging"?8:widths.length+1);
   s.getRow(2).height=32;
   const t=s.getCell("B2");
   t.value=title;
@@ -78,15 +78,16 @@ export function template(kind:Kind,ref:Reference){
   ].forEach((v,i)=>{line(intro,4+i,v);intro.getRow(4+i).height=44;});
   if(kind==="products"){
     line(intro,11,["Optional specs","Copy the SKU from Products to each relevant sheet. Use one row per SKU on Product Specs, Electrical & LED and Hanging."]);
-    line(intro,12,["Multiple entries","Use one row per size on Rods and one row per attribute on Other Specs. Leave unused sheets empty."]);
+    line(intro,12,["Multiple entries","On Hanging, enter rod sizes in pairs on the same SKU row. Use one row per attribute on Other Specs."]);
     intro.getRow(11).height=intro.getRow(12).height=44;
     line(intro,13,["Packing & Boxes","Enter packing details and all boxes on one row per SKU. Units apply to the entire row and default to inches and pounds."]);
     line(intro,16,["Adding Box 4","On Packing & Boxes, copy U5:Z6 to AA5:AF6. Rename the copied heading Box 4. Repeat to the right for more boxes."]);
-    intro.getRow(16).height=44;
+    line(intro,17,["Adding Rod 4","On Hanging, copy Q5:R6 to S5:T6. Rename the copied heading Rod 4. Repeat to the right for up to 30 sizes."]);
+    intro.getRow(16).height=intro.getRow(17).height=44;
     line(intro,14,["Images and channels","Enter one image filename or HTTPS URL per row as plain text. No files are fetched. Use one Channel Data row per SKU."]);
     intro.getRow(13).height=intro.getRow(14).height=44;
   }
-  line(intro,15,[kind==="products"?"Template 1.4":"Template 1.0",new Date().toISOString().slice(0,10)]);
+  line(intro,15,[kind==="products"?"Template 1.5":"Template 1.0",new Date().toISOString().slice(0,10)]);
   const entries=tabs.map(([name,fields])=>page(book,name,name+"    /    New records",fields.map(f=>f.width),6));
   const guide=page(book,"Field Guide","Field guide   /   Conditional requirements",[20,36,80]);
   const examples=page(book,"Examples","Fictional examples   /   Ignored during validation",[20,36,70]);
@@ -110,26 +111,30 @@ export function template(kind:Kind,ref:Reference){
   let n=6;
   tabs.forEach(([,fields],i)=>{
     const s=entries[i];
-    const boxes=s.name===combinedSheet;
-    s.mergeCells(3,2,3,boxes?8:fields.length+1);
+    const rods=s.name==="Hanging";
+    const grouped=rods||s.name===combinedSheet;
+    s.mergeCells(3,2,3,grouped?8:fields.length+1);
     s.getCell("B3").value=paths&&s.name!=="Products"?"Optional sheet   •   Match the SKU on Products. Start in row 7.":paths
       ?"Rows 7–1006   •   * Required   •   Choose Category → Subcategory → Product Type. Reselect any red cells after changing a parent."
       :"Rows 7–1006   •   * Required   •   See Field Guide for conditional fields";
-    line(s,6,fields.map(f=>boxes?boxHeader(f.label):f.label),true);
-    if(boxes){
-      s.getCell("B3").value="One row per SKU. Units default to inches and pounds. Leave unused box groups blank.";
+    line(s,6,fields.map(f=>grouped?boxHeader(f.label):f.label),true);
+    if(grouped){
+      s.getCell("B3").value=rods?"One row per SKU. For Rod Hung, enter length and quantity together. Leave unused pairs blank.":"One row per SKU. Units default to inches and pounds. Leave unused box groups blank.";
       s.mergeCells("B4:H4");
-      s.getCell("B4").value="More boxes? Copy U5:Z6 to AA5:AF6 and rename the heading Box 4. Repeat for Box 5 and beyond.";
+      s.getCell("B4").value=rods?"More sizes? Copy Q5:R6 to S5:T6 and rename the heading Rod 4. Repeat up to Rod 30.":"More boxes? Copy U5:Z6 to AA5:AF6 and rename the heading Box 4. Repeat for Box 5 and beyond.";
       s.getRow(5).height=24;
-      for(let i=-1;i<defaultBoxGroups;i++){
-        const start=2+packingFields.length+i*groupWidth;
-        s.mergeCells(5,start,5,start+groupWidth-1);
+      const first=2+(rods?specSheets.Hanging.length:packingFields.length);
+      const width=rods?2:groupWidth;
+      for(let i=-1;i<(rods?defaultRodGroups:defaultBoxGroups);i++){
+        const start=i<0?3:first+i*width;
+        const end=i<0?first-1:start+width-1;
+        s.mergeCells(5,start,5,end);
         const title=s.getCell(5,start);
-        title.value=i<0?"Packing":"Box "+(i+1);
+        title.value=i<0?(rods?"Hanging":"Packing"):(rods?"Rod ":"Box ")+(i+1);
         title.font={bold:true,size:13,color:{argb:"FF115851"}};
         title.alignment={horizontal:"center",vertical:"middle"};
         title.fill={type:"pattern",pattern:"solid",fgColor:{argb:i%2?"FFF7EBD6":"FFDBEFEB"}};
-        if(i%2)for(let c=start;c<start+groupWidth;c++)
+        if(i%2)for(let c=start;c<=end;c++)
           s.getCell(6,c).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF366D68"}};
       }
     }

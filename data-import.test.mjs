@@ -87,3 +87,31 @@ test("API requires a signed-in System Admin with MFA, rejects cross-origin uploa
  assert.equal(reads,1);
  assert.match(response.headers.get("cache-control"),/no-store/);
 });
+
+test("product dropdowns use row-relative category paths and reject stale choices on upload",async()=>{
+ const fixture={...ref,taxonomy:[...ref.taxonomy,
+   {category:"Parts",sub:"Chandelier",types:["Chain"]},
+   {category:"Parts",sub:"Hardware",types:[]}
+ ]};
+ const book=template("products",fixture);
+ const product=book.getWorksheet("Products");
+ const reopened=new (require("exceljs").Workbook)();
+ await reopened.xlsx.load(await bytes(book));
+ const saved=reopened.getWorksheet("Products");
+ const formula=saved.getCell("G7").dataValidation.formulae[0];
+ assert.ok(formula.includes("$E7")&&formula.includes("$F7"));
+ assert.ok(saved.getCell("F7").dataValidation.formulae[0].includes("$E7"));
+ assert.equal(saved.getCell("G1006").dataValidation.formulae[0],formula);
+ const pathNames=book.definedNames.getRanges("ERP_Paths").ranges;
+ assert.equal(pathNames.length,1);
+ assert.equal(book.definedNames.getRanges("ERP_Group_2").ranges.length,1);
+ sheets("products").Products.forEach((f,i)=>product.getCell(7,i+2).value=f.example);
+ const run=async()=>validate("products",readWorkbook(await bytes(book),"products"),fixture);
+ assert.deepEqual((await run()).issues,[]);
+ product.getCell("E7").value="Parts";
+ assert.equal((await run()).issues[0].column,"Product Type");
+ product.getCell("G7").value="Chain";
+ assert.deepEqual((await run()).issues,[]);
+ product.getCell("F7").value="Hardware";
+ assert.equal((await run()).issues[0].column,"Product Type");
+});

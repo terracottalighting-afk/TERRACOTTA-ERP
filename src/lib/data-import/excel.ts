@@ -3,6 +3,42 @@ import {sheets,type Kind} from "./read";
 import type {Reference} from "./reference";
 import type {Preview} from "./validate";
 
+// Excel sees only generated range names. ERP labels can contain spaces or punctuation.
+function classificationLists(book:ExcelJS.Workbook,lists:ExcelJS.Worksheet,ref:Reference){
+  const groups=new Map<string,Set<string>>();
+  function add(key:string,options:string[]){
+    if(!groups.has(key))groups.set(key,new Set());
+    for(const option of options)groups.get(key)!.add(option);
+  }
+  for(const {category,sub,types} of ref.taxonomy){
+    add("C:"+category,[sub]);
+    add("T:"+category+"\n"+sub,types);
+  }
+  const keys=lists.getColumn(lists.columnCount+2);
+  const values=lists.getColumn(keys.number+1);
+  keys.hidden=values.hidden=true;
+  const address=(col:string,start:number,end:number)=> "Lists!$"+col+"$"+start+":$"+col+"$"+end;
+  book.definedNames.add(address(values.letter,1,1),"ERP_Group_0");
+  let row=2,index=0;
+  for(const [key,options] of groups){
+    lists.getCell(++index,keys.number).value=key;
+    const start=row;
+    for(const value of [...options].sort())lists.getCell(row++,values.number).value=value;
+    if(row===start)row++;
+    book.definedNames.add(address(values.letter,start,row-1),"ERP_Group_"+index);
+  }
+  book.definedNames.add(address(keys.letter,1,Math.max(index,1)),"ERP_Paths");
+  // Relative row references follow each record in the shared validation range.
+  function source(key:string){
+    const literal='SUBSTITUTE(SUBSTITUTE(SUBSTITUTE('+key+',"~","~~"),"*","~*"),"?","~?")';
+    return 'INDIRECT("ERP_Group_"&IFERROR(MATCH('+literal+',ERP_Paths,0),0))';
+  }
+  return {
+    Subcategory:source('"C:"&$E7'),
+    Type:source('"T:"&$E7&CHAR(10)&$F7')
+  };
+}
+
 function page(book:ExcelJS.Workbook,name:string,title:string,widths:number[],y=5){
   const s=book.addWorksheet(name,{views:[{state:"frozen",xSplit:y===6?3:0,ySplit:y,showGridLines:false}]});
   s.getColumn(1).width=3;
@@ -55,11 +91,14 @@ export function template(kind:Kind,ref:Reference){
     book.definedNames.add("Lists!$"+col.letter+"$6:$"+col.letter+"$"+(5+options.length),name);
     ranges.set(key,name);
   });
+  const paths=kind==="products"?classificationLists(book,lists,ref):null;
   let n=6;
   tabs.forEach(([,fields],i)=>{
     const s=entries[i];
     s.mergeCells(3,2,3,fields.length+1);
-    s.getCell("B3").value="Rows 7–1006   •   * Required   •   See Field Guide for conditional fields";
+    s.getCell("B3").value=paths
+      ?"Rows 7–1006   •   * Required   •   Choose Category → Subcategory → Product Type. Reselect any red cells after changing a parent."
+      :"Rows 7–1006   •   * Required   •   See Field Guide for conditional fields";
     line(s,6,fields.map(f=>f.label),true);
     s.autoFilter={from:"B6",to:{row:1006,column:fields.length+1}};
     fields.forEach((f,j)=>{
@@ -67,13 +106,32 @@ export function template(kind:Kind,ref:Reference){
       guide.getRow(n).height=44;
       line(examples,n++,[s.name,f.label,f.example]);
       const col=s.getColumn(j+2);
-      const range=ranges.get(f.kind);
+      const dependent=paths&&(f.kind==="Subcategory"||f.kind==="Type")?paths[f.kind]:undefined;
+      const range=dependent??ranges.get(f.kind);
+      if(dependent){
+        const cell=col.letter+"7";
+        // Per-cell validation can serialize overlapping ranges starting at rows 10 and 7.
+        // A single explicit range keeps the parent reference anchored at row 7.
+        const target=cell+":"+col.letter+"1006";
+        const {dataValidations}=s as ExcelJS.Worksheet & {
+          dataValidations:{add(address:string,validation:ExcelJS.DataValidation):void}
+        };
+        dataValidations.add(target,{type:"list",allowBlank:false,formulae:[dependent],
+          showErrorMessage:true,errorStyle:"stop",error:"Choose the parent fields first, then select a matching option."});
+        s.addConditionalFormatting({
+          ref:target,
+          rules:[{type:"expression",priority:j+1,
+            formulae:['AND('+cell+'<>"",ISNA(MATCH('+cell+','+dependent+',0)))'],
+            style:{fill:{type:"pattern",pattern:"solid",bgColor:{argb:"FFFFDAD6"},fgColor:{argb:"FFFFDAD6"}}}
+          }]
+        });
+      }
       const numeric=["money","rate","days"].includes(f.kind);
       for(let k=7;k<=1006;k++){
         const c=s.getCell(k,j+2);
         c.numFmt=numeric?(f.kind==="days"?"0":"0.00"):"@";
         c.fill={type:"pattern",pattern:"solid",fgColor:{argb:f.label.endsWith("*")?"FFFFF6DF":k%2?"FFF3F9F8":"FFFFFFFF"}};
-        if(range)c.dataValidation={type:"list",allowBlank:true,formulae:[range],showErrorMessage:true,error:"Choose an option from the list."};
+        if(range&&!dependent)c.dataValidation={type:"list",allowBlank:true,formulae:[range],showErrorMessage:true,error:"Choose an option from the list."};
         else if(numeric)c.dataValidation={type:f.kind==="days"?"whole":"decimal",operator:"greaterThanOrEqual",formulae:[0],allowBlank:true,showErrorMessage:true,error:"Enter a nonnegative number."};
       }
     });

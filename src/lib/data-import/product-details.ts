@@ -3,8 +3,9 @@ import {normalizeOptionalWebUrl,parseChannelDataSectionFields} from "../product-
 import {productImageAccept} from "../product-image-upload";
 import {isMarketingMaterialsCategory} from "../product-setup-category";
 import type {Field, InputRow} from "./read";
+import {checkBoxGroups,usedGroups} from "./box-groups";
 
-export const maxBoxes=3;
+const maxBoxes=3; // Legacy v1.2 rows only.
 export const detailOptions:Record<string,string[]>={
   BoxUnit:["in","cm","mm"], WeightUnit:["lb","kg"],
   ImageCategory:["Stock","Detail","Lifestyle","Drawing","Other"]
@@ -88,10 +89,16 @@ export function checkDetails(row:InputRow,related:(sheet:string)=>InputRow[],cat
   if(row.sheet==="Packing"){
     if(v.pieces_per_carton&&!/^\d+(\.\d{1,3})?$/.test(v.pieces_per_carton))issue("pieces_per_carton","Enter up to three decimal places.");
     if(noBox&&related("Boxes").length)issue("no_box_needed","Box entries conflict with No Box Needed.","Choose No or remove the box rows.");
-    return (noBox?"No box needed":related("Boxes").length+" box rows")+" · Pieces per carton "+(v.pieces_per_carton||"1");
+    const boxes=related("Boxes");
+    const count=boxes[0]?.boxGroups?usedGroups(boxes[0]).length:boxes.length;
+    return (noBox?"No box needed":count+(count===1?" box":" boxes"))+" · Pieces per carton "+(v.pieces_per_carton||"1");
   }
   if(row.sheet==="Boxes"){
     if(noBox)issue("sku","This SKU is marked No Box Needed.","Check Packing or remove this box.");
+    if(row.boxGroups){
+      if(siblings.length>1)issue("sku","Repeated SKU on Boxes.","Combine all boxes for this SKU on one row.");
+      return checkBoxGroups(row,packing,issue);
+    }
     const n=Number(v.box_number);
     if(siblings.length>maxBoxes||!Number.isInteger(n)||n<1||n>Math.min(maxBoxes,siblings.length)||siblings.filter(x=>+x.values.box_number===n).length!==1)
       issue("box_number","Use unique, consecutive box numbers starting at 1, up to 3.");

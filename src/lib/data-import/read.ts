@@ -3,13 +3,19 @@ import { SaxesParser } from "saxes";
 import contract from "./contract.json";
 import {specSheets} from "./specs";
 import {detailSheets,lastEntryRow} from "./product-details";
+import {boxColumns,boxHeader,defaultBoxGroups,groupWidth} from "./box-groups";
 
 export type Kind = "products" | "customers";
 export type Field = typeof contract.products.Products[number];
-export const sheets = (kind: Kind): Record<string, Field[]> => kind==="products"?{
+export const sheets = (kind: Kind,wide=true): Record<string, Field[]> => kind==="products"?{
   ...contract.products,...specSheets,
   "Product Specs":specSheets["Product Specs"].filter(f=>!["cardboard_spec","foam_density"].includes(f.key)),
-  ...detailSheets
+  ...detailSheets,
+  ...(wide?{
+    Boxes:[detailSheets.Boxes[0],...boxColumns()],
+    Packing:[...detailSheets.Packing,...detailSheets.Boxes.filter(f=>["dimension_unit","weight_unit"].includes(f.key))
+      .map(f=>({...f,rule:"Applies to all boxes for this SKU. "+(f.key==="weight_unit"?"Default lb.":"Default in.")}))]
+  }:{})
 }:contract.customers;
 export const maxBytes = 3 * 1024 * 1024;
 export class InvalidFile extends Error {}
@@ -50,8 +56,18 @@ function unpack(b: Buffer) {
   check(pos===end);
   return parts;
 }
-export type InputRow={sheet:string;row:number;values:Record<string,string>;numeric:string[]};
+export type InputRow={sheet:string;row:number;values:Record<string,string>;numeric:string[];boxGroups?:number};
 type Cell={text:string;type:string};
+function columnNumber(ref:string){
+  let n=0;
+  for(const letter of ref.replace(/\d+$/,""))n=n*26+letter.charCodeAt(0)-64;
+  return n;
+}
+function columnName(n:number){
+  let label="";
+  while(n>0){n--;label=String.fromCharCode(65+n%26)+label;n=Math.floor(n/26);}
+  return label;
+}
 export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
   const parts=unpack(bytes), shared:string[]=[], paths=new Map<string,string>(), tabs=new Map<string,string>();
   const matrices=new Map<string,Map<string,Cell>>();
@@ -87,13 +103,20 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
       const name=tag.name.split(":").pop();
       if(name==="v"||name==="t")capture=false;
       if(name==="si"&&inString){shared.push(value);inString=false;}
-      if(name==="c"&&sheet){check(matrix.size<36000);matrix.set(address,{text:value,type});address="";}
+      if(name==="c"&&sheet){
+        // Copied blank box groups can include thousands of styled empty cells.
+        if(value){check(matrix.size<36000);matrix.set(address,{text:value,type});}
+        address="";
+      }
     });
     parser.write(xml).close();
   }
   const extended=kind==="products"&&Object.keys(specSheets).some(n=>tabs.has(n));
   const details=kind==="products"&&Object.keys(detailSheets).some(n=>tabs.has(n));
-  const fields:Record<string,Field[]>=details?sheets(kind):extended?{...contract.products,...specSheets}:contract[kind], result:InputRow[]=[];
+  const content=(cell?:Cell)=>cell?.type==="s"?shared[Number(cell.text)]:cell?.text;
+  const version=content(matrices.get(paths.get(tabs.get("Instructions")!)!)?.get("B15"));
+  const wide=details&&version==="Template 1.3";
+  const fields:Record<string,Field[]>=details?sheets(kind,wide):extended?{...contract.products,...specSheets}:contract[kind], result:InputRow[]=[];
   const expected=[...Object.keys(fields),"Instructions","Field Guide","Examples","Lists",...(kind==="products"?["Classification","Styles"]:["Territories"])];
   check(expected.length===tabs.size && expected.every(n=>tabs.has(n)) && new Set([...tabs.values()].map(id=>paths.get(id))).size===tabs.size && matrices.size===tabs.size,
     "The sheets do not match the selected template. Check the file type and keep the original sheet names.");
@@ -102,9 +125,24 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
     const matrix=matrices.get(paths.get(tabs.get(name)!)!);
     check(matrix);
     if(name==="Instructions"){
-      const version=matrix.get("B15");
-      check(version && (version.type==="s"?shared[Number(version.text)]:version.text)==="Template "+(details?"1.2":extended?"1.1":contract.version),
+      check(version==="Template "+(wide?"1.3":details?"1.2":extended?"1.1":contract.version),
         "Template version missing or unsupported. Download the latest template.");
+    }
+    const grouped=wide&&name==="Boxes";
+    let groupCount=0;
+    if(grouped){
+      let last=2;
+      for(const ref of matrix.keys())if(/^[A-Z]+6$/.test(ref))last=Math.max(last,columnNumber(ref));
+      groupCount=(last-2)/groupWidth;
+      check(last<=16384&&Number.isInteger(groupCount)&&groupCount>=defaultBoxGroups,
+        "Boxes needs at least three complete six-column groups. Copy all six headers when adding a box.");
+      fields.Boxes=[detailSheets.Boxes[0],...boxColumns(groupCount)];
+      for(let i=0;i<groupCount;i++){
+        const ref=columnName(3+i*groupWidth)+"5";
+        const title=content(matrix.get(ref))??"";
+        check(title.trim().replace(/\s/g,"").toLowerCase()==="box"+(i+1),
+          "Boxes "+ref+" must be Box "+(i+1)+". Number each group from left to right.");
+      }
     }
     const rows=new Map<number,InputRow>();
     for(const [ref,cell] of matrix){
@@ -115,20 +153,24 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
       const text=raw.trim();
       if(!text)continue;
       if(!fields[name])continue;
-      const row=Number(ref.replace(/^\D+/,"")), col=ref.charCodeAt(0)-66;
+      const row=Number(ref.replace(/^\D+/,"")), col=columnNumber(ref)-2;
+      if(grouped&&ref==="B4")continue;
+      if(grouped&&row===5&&col>0&&(col-1)%groupWidth===0&&fields[name][col])continue;
       if(row<6){check(["B2","B3","B5"].includes(ref),"Unexpected data above the header. Begin in row 7.");continue;}
-      check(row<=lastEntryRow(name) && /^[A-Z]\d+$/.test(ref) && fields[name][col],name+" "+ref+" is outside the template. Use at most "+(lastEntryRow(name)-6)+" rows.");
+      const end=grouped?1006:lastEntryRow(name);
+      check(row<=end && fields[name][col],name+" "+ref+" is outside the template. Use at most "+(end-6)+" rows and keep the original headers.");
       if(row===6)continue;
       check(["s","inlineStr","n"].includes(cell.type),name+" "+ref+" must be plain text or a number.");
-      const record=rows.get(row)??{sheet:name,row,values:{} as Record<string,string>,numeric:[] as string[]};
+      const record=rows.get(row)??{sheet:name,row,values:{} as Record<string,string>,numeric:[] as string[],...(grouped?{boxGroups:groupCount}:{})};
       const key=fields[name][col].key;
       record.values[key]=text;
       if(cell.type==="n")record.numeric.push(key);
       rows.set(row,record);
     }
     if(fields[name])fields[name].forEach(({label},i)=>{
-      const ref=String.fromCharCode(66+i)+"6", cell=matrix.get(ref);
-      check(cell && (cell.type==="s"?shared[Number(cell.text)]:cell.text)===label,name+" "+ref+" must be “"+label+"”. Use the original header order.");
+      const ref=columnName(2+i)+"6", cell=matrix.get(ref);
+      const expectedLabel=grouped?boxHeader(label):label;
+      check(cell && content(cell)===expectedLabel,name+" "+ref+" must be “"+expectedLabel+"”. Use the original header order.");
     });
     result.push(...[...rows.values()].sort((a,b)=>a.row-b.row));
   }

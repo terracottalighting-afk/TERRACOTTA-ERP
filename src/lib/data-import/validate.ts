@@ -29,6 +29,7 @@ export function validate(kind:Kind,rows:InputRow[],ref:Reference){
   if(kind==="products"){
     spec.Hanging=[...specSheets.Hanging,...rodColumns(rows.find(r=>r.rodGroups)?.rodGroups??0)];
     spec.Rods=specSheets.Rods;
+    spec["Electrical & LED"]=specSheets["Electrical & LED"];
     spec.Boxes=groups?[detailSheets.Boxes[0]]:detailSheets.Boxes;
     spec.Packing=packingFields;
     spec[combinedSheet]=packingFields;

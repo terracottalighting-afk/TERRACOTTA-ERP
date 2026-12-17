@@ -124,22 +124,23 @@ test("spec sheets match by SKU, retain identifiers and validate ERP section depe
  const rows=readWorkbook(await bytes(book),"products");
  const find=sheet=>rows.find(r=>r.sheet===sheet).values;
  const run=()=>validate("products",rows,ref);
- assert.equal(rows.length,8);
+ assert.equal(rows.length,7);
  assert.equal(find("Product Specs").upc_code,"001234567895");
  assert.deepEqual(run().issues,[]);
  find("Product Specs").body_width="0";
- find("Electrical & LED").integrated_led="Yes";
+ find("Product Specs").integrated_led="Yes";
  find("Hanging").hanging_mounting_type="Chain Hung";
  find("Hanging").hanging_min_height_in="60";
  find("Hanging").rod1_quantity="1.2";
  find("Other Specs").sku="missing";
  const bad=run();
- for(const sheet of ["Product Specs","Electrical & LED","Hanging","Other Specs"])assert.ok(bad.issues.some(i=>i.sheet===sheet&&i.row===7),sheet);
+ for(const sheet of ["Product Specs","Hanging","Other Specs"])assert.ok(bad.issues.some(i=>i.sheet===sheet&&i.row===7),sheet);
+ assert.ok(bad.issues.some(i=>i.sheet==="Product Specs"&&i.column==="Dimmable"));
  assert.ok(bad.issues.some(i=>i.message.includes("Rod Hung")));
  assert.ok(bad.issues.some(i=>i.message.includes("exactly one Products")));
  assert.equal(validate("products",[...rows,rows[1]],ref).issues.filter(i=>i.message.includes("Duplicate specification")).length,2);
 });
-test("legacy profiles still validate while missing tabs on a 1.5 workbook fail",async()=>{
+test("legacy profiles still validate while missing tabs on a 1.6 workbook fail",async()=>{
  const book=example("products");
  for(const name of Object.keys(sheets("products")).slice(1))book.removeWorksheet(book.getWorksheet(name).id);
  const incomplete=await bytes(book);
@@ -150,8 +151,21 @@ test("legacy profiles still validate while missing tabs on a 1.5 workbook fail",
  assert.deepEqual(validate("products",rows,ref).issues,[]);
 });
 
-function legacyRods(){
+function legacyElectrical(){
  const book=example("products",true);
+ book.getWorksheet("Instructions").getCell("B15").value="Template 1.5";
+ book.removeWorksheet(book.getWorksheet("Product Specs").id);
+ for(const name of ["Product Specs","Electrical & LED"]){
+   const tab=book.addWorksheet(name);
+   sheets("products",true,true,true,false)[name].forEach((f,i)=>{
+     tab.getCell(6,i+2).value=f.label;
+     tab.getCell(7,i+2).value=f.example;
+   });
+ }
+ return book;
+}
+function legacyRods(){
+ const book=legacyElectrical();
  book.getWorksheet("Instructions").getCell("B15").value="Template 1.4";
  book.removeWorksheet(book.getWorksheet("Hanging").id);
  for(const name of ["Hanging","Rods"]){
@@ -320,4 +334,26 @@ test("Hanging accepts three rod pairs and copied pairs, preserving legacy Rods",
  tab.getCell("S5").value="Rod 5";
  const malformed=await bytes(book);
  assert.throws(()=>readWorkbook(malformed,"products"),/Rod/);
+});
+
+test("Product Specs merges electrical fields by SKU and keeps the 1.5 layout readable",async()=>{
+ const old=readWorkbook(await bytes(legacyElectrical()),"products");
+ assert.deepEqual(validate("products",old,ref).issues,[]);
+ const book=example("products",true);
+ assert.equal(book.getWorksheet("Electrical & LED"),undefined);
+ const tab=book.getWorksheet("Product Specs");
+ assert.equal(tab.getCell("N5").value,"Electrical & LED");
+ assert.equal(tab.getCell("Z6").value,"Lumen (lm)");
+ const rows=readWorkbook(await bytes(book),"products");
+ const row=rows.find(r=>r.sheet==="Product Specs");
+ assert.deepEqual(row.values,{...old.find(r=>r.sheet==="Product Specs").values,...old.find(r=>r.sheet==="Electrical & LED").values});
+ const run=()=>validate("products",rows,ref).issues;
+ row.values={sku:row.values.sku,integrated_led:"Yes",dimmable:"No",lumen:"800"};
+ assert.deepEqual(run(),[]);
+ row.values.integrated_led="No";
+ assert.ok(run().some(i=>i.column==="Integrated LED"));
+ row.values={sku:row.values.sku,bulb_base:"invalid",number_of_bulbs:"1.5"};
+ for(const column of ["Bulb Base","Number of Bulbs","Bulb Category","Bulbs Included"])assert.ok(run().some(i=>i.column===column),column);
+ row.values={sku:row.values.sku,upc_code:"001234567895",dry_rated:"Yes",damp_rated:"No"};
+ assert.deepEqual(run(),[]);
 });

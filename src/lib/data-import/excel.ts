@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 import {sheets,type Kind} from "./read";
 import type {Reference} from "./reference";
 import type {Preview} from "./validate";
-import {defaultRodGroups,specOptions,specSheets} from "./specs";
+import {defaultRodGroups,productFields,specOptions,specSheets} from "./specs";
 import {combinedSheet,detailOptions,packingFields} from "./product-details";
 import {boxHeader,defaultBoxGroups,groupWidth} from "./box-groups";
 
@@ -43,10 +43,10 @@ function classificationLists(book:ExcelJS.Workbook,lists:ExcelJS.Worksheet,ref:R
 }
 
 function page(book:ExcelJS.Workbook,name:string,title:string,widths:number[],y=5){
-  const s=book.addWorksheet(name,{views:[{state:"frozen",xSplit:name===combinedSheet||name==="Hanging"?2:y===6?3:0,ySplit:y,showGridLines:false}]});
+  const s=book.addWorksheet(name,{views:[{state:"frozen",xSplit:name===combinedSheet||name==="Hanging"||name==="Product Specs"?2:y===6?3:0,ySplit:y,showGridLines:false}]});
   s.getColumn(1).width=3;
   widths.forEach((w,i)=>s.getColumn(i+2).width=w);
-  s.mergeCells(2,2,2,name===combinedSheet||name==="Hanging"?8:widths.length+1);
+  s.mergeCells(2,2,2,name===combinedSheet||name==="Hanging"||name==="Product Specs"?8:widths.length+1);
   s.getRow(2).height=32;
   const t=s.getCell("B2");
   t.value=title;
@@ -77,7 +77,7 @@ export function template(kind:Kind,ref:Reference){
     ["Limits",kind==="products"?"3 MB per workbook. Up to 1,000 rows per entry sheet.":"1,000 rows per entry sheet and 3 MB per workbook. Keep each customer's related rows together."],
   ].forEach((v,i)=>{line(intro,4+i,v);intro.getRow(4+i).height=44;});
   if(kind==="products"){
-    line(intro,11,["Optional specs","Copy the SKU from Products to each relevant sheet. Use one row per SKU on Product Specs, Electrical & LED and Hanging."]);
+    line(intro,11,["Optional specs","Use one row per SKU on Product Specs, including Electrical & LED in columns N–Z. Copy the SKU from Products."]);
     line(intro,12,["Multiple entries","On Hanging, enter rod sizes in pairs on the same SKU row. Use one row per attribute on Other Specs."]);
     intro.getRow(11).height=intro.getRow(12).height=44;
     line(intro,13,["Packing & Boxes","Enter packing details and all boxes on one row per SKU. Units apply to the entire row and default to inches and pounds."]);
@@ -87,7 +87,7 @@ export function template(kind:Kind,ref:Reference){
     line(intro,14,["Images and channels","Enter one image filename or HTTPS URL per row as plain text. No files are fetched. Use one Channel Data row per SKU."]);
     intro.getRow(13).height=intro.getRow(14).height=44;
   }
-  line(intro,15,[kind==="products"?"Template 1.5":"Template 1.0",new Date().toISOString().slice(0,10)]);
+  line(intro,15,[kind==="products"?"Template 1.6":"Template 1.0",new Date().toISOString().slice(0,10)]);
   const entries=tabs.map(([name,fields])=>page(book,name,name+"    /    New records",fields.map(f=>f.width),6));
   const guide=page(book,"Field Guide","Field guide   /   Conditional requirements",[20,36,80]);
   const examples=page(book,"Examples","Fictional examples   /   Ignored during validation",[20,36,70]);
@@ -113,11 +113,24 @@ export function template(kind:Kind,ref:Reference){
     const s=entries[i];
     const rods=s.name==="Hanging";
     const grouped=rods||s.name===combinedSheet;
-    s.mergeCells(3,2,3,grouped?8:fields.length+1);
+    s.mergeCells(3,2,3,grouped||s.name==="Product Specs"?8:fields.length+1);
     s.getCell("B3").value=paths&&s.name!=="Products"?"Optional sheet   •   Match the SKU on Products. Start in row 7.":paths
       ?"Rows 7–1006   •   * Required   •   Choose Category → Subcategory → Product Type. Reselect any red cells after changing a parent."
       :"Rows 7–1006   •   * Required   •   See Field Guide for conditional fields";
     line(s,6,fields.map(f=>grouped?boxHeader(f.label):f.label),true);
+    if(s.name==="Product Specs"){
+      s.getCell("B3").value="One row per SKU. Enter electrical and LED specifications in columns N–Z.";
+      s.getRow(5).height=24;
+      const first=productFields.length+2;
+      for(const [start,end,title] of [[3,first-1,"Product Specs"],[first,fields.length+1,"Electrical & LED"]] as const){
+        s.mergeCells(5,start,5,end);
+        const cell=s.getCell(5,start);
+        cell.value=title;
+        cell.font={bold:true,size:13,color:{argb:"FF115851"}};
+        cell.alignment={horizontal:"left",vertical:"middle",indent:1};
+        cell.fill={type:"pattern",pattern:"solid",fgColor:{argb:start===first?"FFDBEFEB":"FFF7EBD6"}};
+      }
+    }
     if(grouped){
       s.getCell("B3").value=rods?"One row per SKU. For Rod Hung, enter length and quantity together. Leave unused pairs blank.":"One row per SKU. Units default to inches and pounds. Leave unused box groups blank.";
       s.mergeCells("B4:H4");

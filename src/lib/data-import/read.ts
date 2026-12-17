@@ -1,16 +1,16 @@
 import { crc32, inflateRawSync } from "node:zlib";
 import { SaxesParser } from "saxes";
 import contract from "./contract.json";
-import {defaultRodGroups,maxRodGroups,rodColumns,specSheets} from "./specs";
+import {defaultRodGroups,maxRodGroups,rodColumns,specSheets,productFields,electricalFields} from "./specs";
 import {combinedSheet,detailSheets,lastEntryRow,packingFields} from "./product-details";
 import {boxColumns,boxHeader,defaultBoxGroups,groupWidth} from "./box-groups";
 
 export type Kind = "products" | "customers";
 export type Field = typeof contract.products.Products[number];
-export const sheets = (kind: Kind,wide=true,combined=wide,rods=combined): Record<string, Field[]> => kind==="products"?{
-  ...contract.products,...(rods?Object.fromEntries(Object.entries(specSheets).filter(([name])=>name!=="Rods")):specSheets),
+export const sheets = (kind: Kind,wide=true,combined=wide,rods=combined,electrical=rods): Record<string, Field[]> => kind==="products"?{
+  ...contract.products,...(rods?Object.fromEntries(Object.entries(specSheets).filter(([name])=>name!=="Rods"&&(!electrical||name!=="Electrical & LED"))):specSheets),
   Hanging:rods?[...specSheets.Hanging,...rodColumns()]:specSheets.Hanging,
-  "Product Specs":specSheets["Product Specs"].filter(f=>!["cardboard_spec","foam_density"].includes(f.key)),
+  "Product Specs":electrical?[...productFields,...electricalFields]:productFields,
   ...(combined?{
     [combinedSheet]:[...packingFields,...boxColumns()],
     Images:detailSheets.Images,"Channel Data":detailSheets["Channel Data"]
@@ -118,10 +118,11 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
   const details=kind==="products"&&Object.keys(detailSheets).some(n=>tabs.has(n));
   const content=(cell?:Cell)=>cell?.type==="s"?shared[Number(cell.text)]:cell?.text;
   const version=content(matrices.get(paths.get(tabs.get("Instructions")!)!)?.get("B15"));
-  const rods=details&&version==="Template 1.5";
+  const electrical=details&&version==="Template 1.6";
+  const rods=electrical||(details&&version==="Template 1.5");
   const combined=rods||(details&&version==="Template 1.4");
   const wide=combined||(details&&version==="Template 1.3");
-  const fields:Record<string,Field[]>=details?sheets(kind,wide,combined,rods):extended?{...contract.products,...specSheets}:contract[kind], result:InputRow[]=[];
+  const fields:Record<string,Field[]>=details?sheets(kind,wide,combined,rods,electrical):extended?{...contract.products,...specSheets}:contract[kind], result:InputRow[]=[];
   const expected=[...Object.keys(fields),"Instructions","Field Guide","Examples","Lists",...(kind==="products"?["Classification","Styles"]:["Territories"])];
   check(expected.length===tabs.size && expected.every(n=>tabs.has(n)) && new Set([...tabs.values()].map(id=>paths.get(id))).size===tabs.size && matrices.size===tabs.size,
     "The sheets do not match the selected template. Check the file type and keep the original sheet names.");
@@ -130,7 +131,7 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
     const matrix=matrices.get(paths.get(tabs.get(name)!)!);
     check(matrix);
     if(name==="Instructions"){
-      check(version==="Template "+(rods?"1.5":combined?"1.4":wide?"1.3":details?"1.2":extended?"1.1":contract.version),
+      check(version==="Template "+(electrical?"1.6":rods?"1.5":combined?"1.4":wide?"1.3":details?"1.2":extended?"1.1":contract.version),
         "Template version missing or unsupported. Download the latest template.");
     }
     const hanging=rods&&name==="Hanging";
@@ -165,6 +166,8 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
       if(!text)continue;
       if(!fields[name])continue;
       const row=Number(ref.replace(/^\D+/,"")), col=columnNumber(ref)-2;
+      if(electrical&&name==="Product Specs"&&row===5&&
+        ((col===1&&text==="Product Specs")||(col===productFields.length&&text==="Electrical & LED")))continue;
       if(grouped&&ref==="B4")continue;
       if(grouped&&combined&&ref==="C5"&&text===(hanging?"Hanging":"Packing"))continue;
       if(grouped&&row===5&&col>=prefix.length&&(col-prefix.length)%width===0&&fields[name][col])continue;

@@ -75,6 +75,10 @@ export const specSheets:Record<string,Field[]>={
   ]
 };
 
+export const productFields=specSheets["Product Specs"].filter(f=>!["cardboard_spec","foam_density"].includes(f.key));
+export const electricalFields=specSheets["Electrical & LED"].slice(1);
+const allSpecs=[...specSheets["Product Specs"],...electricalFields];
+
 export const defaultRodGroups=3;
 export const maxRodGroups=30;
 export function rodColumns(count=defaultRodGroups){
@@ -103,7 +107,7 @@ export function specValidator(rows:InputRow[], products:Map<string,InputRow[]>, 
     const siblings=bySheet.get(key(r.sheet,v.sku))!;
     if(!["Other Specs","Rods","Images","Boxes"].includes(r.sheet)&&siblings.length>1)issue("sku","Duplicate specification row.","Keep one row per SKU on this sheet.");
     if(Object.keys(v).length===1&&v.sku)issue("sku","No specifications entered.","Add details or clear this row.");
-    const fields=r.sheet===combinedSheet?packingFields:r.sheet==="Hanging"?hangingFields:specSheets[r.sheet]??detailSheets[r.sheet];
+    const fields=r.sheet==="Product Specs"?allSpecs:r.sheet===combinedSheet?packingFields:r.sheet==="Hanging"?hangingFields:specSheets[r.sheet]??detailSheets[r.sheet];
     for(const f of fields){
       const raw=v[f.key];
       if(!raw)continue;
@@ -127,10 +131,11 @@ export function specValidator(rows:InputRow[], products:Map<string,InputRow[]>, 
         if(error)issue("body_width",error,body);
       }
       if(any(7,12)){requireValue("dry_rated");requireValue("damp_rated");}
-    }else if(r.sheet==="Electrical & LED"){
-      if(any(1,9)){requireValue("bulb_category");requireValue("bulbs_included");}
+    }
+    if(r.sheet==="Product Specs"||r.sheet==="Electrical & LED"){
+      if(electricalFields.slice(0,8).some(f=>v[f.key])){requireValue("bulb_category");requireValue("bulbs_included");}
       if(normalize(v.integrated_led)==="yes")requireValue("dimmable");
-      else if(any(10,14))issue("integrated_led","LED details require Integrated LED = Yes.",led);
+      else if(electricalFields.slice(9).some(f=>v[f.key]))issue("integrated_led","LED details require Integrated LED = Yes.",led);
     }else if(r.sheet==="Hanging"){
       const mount=normalize(v.hanging_mounting_type);
       for(let i=1;i<=(r.rodGroups??0);i++){

@@ -2,20 +2,22 @@ import { crc32, inflateRawSync } from "node:zlib";
 import { SaxesParser } from "saxes";
 import contract from "./contract.json";
 import {specSheets} from "./specs";
-import {detailSheets,lastEntryRow} from "./product-details";
+import {combinedSheet,detailSheets,lastEntryRow,packingFields} from "./product-details";
 import {boxColumns,boxHeader,defaultBoxGroups,groupWidth} from "./box-groups";
 
 export type Kind = "products" | "customers";
 export type Field = typeof contract.products.Products[number];
-export const sheets = (kind: Kind,wide=true): Record<string, Field[]> => kind==="products"?{
+export const sheets = (kind: Kind,wide=true,combined=wide): Record<string, Field[]> => kind==="products"?{
   ...contract.products,...specSheets,
   "Product Specs":specSheets["Product Specs"].filter(f=>!["cardboard_spec","foam_density"].includes(f.key)),
-  ...detailSheets,
-  ...(wide?{
+  ...(combined?{
+    [combinedSheet]:[...packingFields,...boxColumns()],
+    Images:detailSheets.Images,"Channel Data":detailSheets["Channel Data"]
+  }:wide?{
+    ...detailSheets,
     Boxes:[detailSheets.Boxes[0],...boxColumns()],
-    Packing:[...detailSheets.Packing,...detailSheets.Boxes.filter(f=>["dimension_unit","weight_unit"].includes(f.key))
-      .map(f=>({...f,rule:"Applies to all boxes for this SKU. "+(f.key==="weight_unit"?"Default lb.":"Default in.")}))]
-  }:{})
+    Packing:packingFields
+  }:detailSheets)
 }:contract.customers;
 export const maxBytes = 3 * 1024 * 1024;
 export class InvalidFile extends Error {}
@@ -115,8 +117,9 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
   const details=kind==="products"&&Object.keys(detailSheets).some(n=>tabs.has(n));
   const content=(cell?:Cell)=>cell?.type==="s"?shared[Number(cell.text)]:cell?.text;
   const version=content(matrices.get(paths.get(tabs.get("Instructions")!)!)?.get("B15"));
-  const wide=details&&version==="Template 1.3";
-  const fields:Record<string,Field[]>=details?sheets(kind,wide):extended?{...contract.products,...specSheets}:contract[kind], result:InputRow[]=[];
+  const combined=details&&version==="Template 1.4";
+  const wide=combined||(details&&version==="Template 1.3");
+  const fields:Record<string,Field[]>=details?sheets(kind,wide,combined):extended?{...contract.products,...specSheets}:contract[kind], result:InputRow[]=[];
   const expected=[...Object.keys(fields),"Instructions","Field Guide","Examples","Lists",...(kind==="products"?["Classification","Styles"]:["Territories"])];
   check(expected.length===tabs.size && expected.every(n=>tabs.has(n)) && new Set([...tabs.values()].map(id=>paths.get(id))).size===tabs.size && matrices.size===tabs.size,
     "The sheets do not match the selected template. Check the file type and keep the original sheet names.");
@@ -125,23 +128,24 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
     const matrix=matrices.get(paths.get(tabs.get(name)!)!);
     check(matrix);
     if(name==="Instructions"){
-      check(version==="Template "+(wide?"1.3":details?"1.2":extended?"1.1":contract.version),
+      check(version==="Template "+(combined?"1.4":wide?"1.3":details?"1.2":extended?"1.1":contract.version),
         "Template version missing or unsupported. Download the latest template.");
     }
-    const grouped=wide&&name==="Boxes";
+    const grouped=wide&&name===(combined?combinedSheet:"Boxes");
+    const prefix=combined?packingFields:[detailSheets.Boxes[0]];
     let groupCount=0;
     if(grouped){
       let last=2;
       for(const ref of matrix.keys())if(/^[A-Z]+6$/.test(ref))last=Math.max(last,columnNumber(ref));
-      groupCount=(last-2)/groupWidth;
+      groupCount=(last-1-prefix.length)/groupWidth;
       check(last<=16384&&Number.isInteger(groupCount)&&groupCount>=defaultBoxGroups,
         "Boxes needs at least three complete six-column groups. Copy all six headers when adding a box.");
-      fields.Boxes=[detailSheets.Boxes[0],...boxColumns(groupCount)];
+      fields[name]=[...prefix,...boxColumns(groupCount)];
       for(let i=0;i<groupCount;i++){
-        const ref=columnName(3+i*groupWidth)+"5";
+        const ref=columnName(2+prefix.length+i*groupWidth)+"5";
         const title=content(matrix.get(ref))??"";
         check(title.trim().replace(/\s/g,"").toLowerCase()==="box"+(i+1),
-          "Boxes "+ref+" must be Box "+(i+1)+". Number each group from left to right.");
+          name+" "+ref+" must be Box "+(i+1)+". Number each group from left to right.");
       }
     }
     const rows=new Map<number,InputRow>();
@@ -155,7 +159,8 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
       if(!fields[name])continue;
       const row=Number(ref.replace(/^\D+/,"")), col=columnNumber(ref)-2;
       if(grouped&&ref==="B4")continue;
-      if(grouped&&row===5&&col>0&&(col-1)%groupWidth===0&&fields[name][col])continue;
+      if(grouped&&combined&&ref==="C5"&&text==="Packing")continue;
+      if(grouped&&row===5&&col>=prefix.length&&(col-prefix.length)%groupWidth===0&&fields[name][col])continue;
       if(row<6){check(["B2","B3","B5"].includes(ref),"Unexpected data above the header. Begin in row 7.");continue;}
       const end=grouped?1006:lastEntryRow(name);
       check(row<=end && fields[name][col],name+" "+ref+" is outside the template. Use at most "+(end-6)+" rows and keep the original headers.");

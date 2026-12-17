@@ -124,7 +124,7 @@ test("spec sheets match by SKU, retain identifiers and validate ERP section depe
  const rows=readWorkbook(await bytes(book),"products");
  const find=sheet=>rows.find(r=>r.sheet===sheet).values;
  const run=()=>validate("products",rows,ref);
- assert.equal(rows.length,10);
+ assert.equal(rows.length,9);
  assert.equal(find("Product Specs").upc_code,"001234567895");
  assert.deepEqual(run().issues,[]);
  find("Product Specs").body_width="0";
@@ -139,7 +139,7 @@ test("spec sheets match by SKU, retain identifiers and validate ERP section depe
  assert.ok(bad.issues.some(i=>i.message.includes("exactly one Products")));
  assert.equal(validate("products",[...rows,rows[1]],ref).issues.filter(i=>i.message.includes("Duplicate specification")).length,2);
 });
-test("legacy profiles still validate while missing tabs on a 1.3 workbook fail",async()=>{
+test("legacy profiles still validate while missing tabs on a 1.4 workbook fail",async()=>{
  const book=example("products");
  for(const name of Object.keys(sheets("products")).slice(1))book.removeWorksheet(book.getWorksheet(name).id);
  const incomplete=await bytes(book);
@@ -150,17 +150,22 @@ test("legacy profiles still validate while missing tabs on a 1.3 workbook fail",
  assert.deepEqual(validate("products",rows,ref).issues,[]);
 });
 
-test("v1.2 three boxes per SKU, repeated numbers, no-box conflicts and units",async()=>{
+function separateSheets(wide){
  const book=example("products",true);
- book.getWorksheet("Instructions").getCell("B15").value="Template 1.2";
+ book.getWorksheet("Instructions").getCell("B15").value=wide?"Template 1.3":"Template 1.2";
+ book.removeWorksheet(book.getWorksheet("Packing & Boxes").id);
  for(const name of ["Boxes","Packing"]){
-   book.removeWorksheet(book.getWorksheet(name).id);
    const tab=book.addWorksheet(name);
-   sheets("products",false)[name].forEach((f,i)=>{
-     tab.getCell(6,i+2).value=f.label;
+   if(wide&&name==="Boxes")for(let i=0;i<3;i++)tab.getCell(5,3+i*6).value="Box "+(i+1);
+   sheets("products",wide,false)[name].forEach((f,i)=>{
+     tab.getCell(6,i+2).value=f.label.split(" · ").at(-1);
      tab.getCell(7,i+2).value=f.example;
    });
  }
+ return book;
+}
+test("v1.2 three boxes per SKU, repeated numbers, no-box conflicts and units",async()=>{
+ const book=separateSheets(false);
  const boxes=book.getWorksheet("Boxes");
  for(const [row,n] of [[8,2],[3006,3]]){
    boxes.getCell(row,2).value="000125-A";
@@ -186,7 +191,7 @@ test("v1.2 three boxes per SKU, repeated numbers, no-box conflicts and units",as
  for(const col of ["Weight Unit","Width","No Box Needed"])assert.ok(errors.some(i=>i.column===col),col);
 });
 test("v1.3 allows one row per SKU and additional six-column groups beyond Z",async()=>{
- const book=example("products",true), boxes=book.getWorksheet("Boxes");
+ const book=separateSheets(true), boxes=book.getWorksheet("Boxes");
  assert.equal(boxes.getCell("O5").value,"Box 3");
  assert.equal(boxes.getCell("T6").value,"Box Gross Weight");
  for(const [i,cell] of ["Box Label","Box Width","Box Depth","Box Height","Box Net Weight","Box Gross Weight"].entries()){
@@ -239,4 +244,32 @@ test("multiple image references, stock thumbnail and channel consistency",async(
  for(const col of ["Default Thumbnail","File Name or HTTPS URL *","Min Height (in)","Spec Sheet URL"])assert.ok(errors.some(i=>i.column===col),col);
  detail.values.source=image.values.source;
  assert.ok(run().issues.some(i=>i.message.includes("Repeated image")));
+});
+
+test("v1.4 combines packing and box groups on one row, including added boxes",async()=>{
+ const book=example("products",true);
+ const s=book.getWorksheet("Packing & Boxes");
+ assert.ok(!book.getWorksheet("Boxes")&&!book.getWorksheet("Packing"));
+ assert.equal(s.getCell("C5").value,"Packing");
+ assert.equal(s.getCell("U5").value,"Box 3");
+ s.getCell("G7").value="cm";
+ s.getCell("H7").value="kg";
+ s.mergeCells("AA5:AF5");
+ s.getCell("AA5").value="Box 4";
+ for(let j=0;j<6;j++)s.getCell(6,27+j).value=s.getCell(6,21+j).value;
+ for(const start of [15,21,27])["Carton",12,12,12,3,4].forEach((x,i)=>s.getCell(7,start+i).value=x);
+ const rows=readWorkbook(await bytes(book),"products");
+ const row=rows.find(x=>x.sheet===s.name);
+ const run=()=>validate("products",rows,ref);
+ assert.deepEqual(run().issues,[]);
+ assert.match(run().records.find(x=>x.sheet===s.name).detail,/Pieces per carton 1.*4 boxes.*Box 4.*cm.*kg/);
+ row.values.no_box_needed="Yes";
+ row.values.box4_gross_weight="2";
+ row.values.pieces_per_carton="0";
+ for(const col of ["No Box Needed","Box 4 · Box Gross Weight","Pieces per Carton"])
+   assert.ok(run().issues.some(x=>x.sheet===s.name&&x.column===col),col);
+ row.values={sku:row.values.sku,no_box_needed:"Yes"};
+ assert.deepEqual(run().issues,[]);
+ rows.push({...row,row:8});
+ assert.ok(run().issues.some(x=>x.sheet===s.name&&x.row===8));
 });

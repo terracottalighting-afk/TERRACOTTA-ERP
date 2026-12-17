@@ -7,7 +7,7 @@ import {isMarketingMaterialsCategory} from "../product-setup-category";
 import {regionOptionsByCountry} from "../location-regions";
 import {specValidator} from "./specs";
 import {boxColumns} from "./box-groups";
-import {detailSheets} from "./product-details";
+import {combinedSheet,detailSheets,packingFields} from "./product-details";
 
 const yes=(s:string)=>norm(s)==="yes";
 const digits=(s:string)=>(s||"").replace(/\D/g,"");
@@ -26,7 +26,11 @@ export function validate(kind:Kind,rows:InputRow[],ref:Reference){
   const spec=sheets(kind);
   const groups=rows.find(r=>r.boxGroups)?.boxGroups;
   const boxLabels=new Map(groups?boxColumns(groups).map(f=>[f.key,f]):[]);
-  if(kind==="products")spec.Boxes=groups?[detailSheets.Boxes[0]]:detailSheets.Boxes;
+  if(kind==="products"){
+    spec.Boxes=groups?[detailSheets.Boxes[0]]:detailSheets.Boxes;
+    spec.Packing=packingFields;
+    spec[combinedSheet]=packingFields;
+  }
   const sheet=(s:string)=>rows.filter(r=>r.sheet===s);
   const accounts=group(sheet("Accounts"),key),contacts=group(sheet("Contacts"),key);
   const locations=group(sheet("Locations"),loc),defaults=group(sheet("Locations").filter(r=>yes(r.values.is_default_ship_to)),key);

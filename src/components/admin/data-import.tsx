@@ -45,7 +45,7 @@ export function DataImport(){
         </select></label>
         <a className="secondary-action" href={url}>Download {kind==="products"?"product":"customer"} template</a>
       </div>
-      <p>{kind==="products"?"Enter one new SKU per row in Products. On Boxes, use one row per SKU and fill the three groups from left to right. Copy a six-column group and number it Box 4, Box 5 and so on for more boxes. Choose units on Packing. Images are references only.":"Link Accounts, Locations and Contacts with the same Customer ID."} Paste values only, starting in row 7. Use up to 1,000 rows per sheet.</p>
+      <p>{kind==="products"?"Enter one new SKU per row in Products. On Packing & Boxes, enter packing details, units and all boxes on one row per SKU. Copy a six-column group and number it Box 4, Box 5 and so on for more boxes. Images are references only.":"Link Accounts, Locations and Contacts with the same Customer ID."} Paste values only, starting in row 7. Use up to 1,000 rows per sheet.</p>
       <div className={styles.row}>
         <label>Excel workbook (.xlsx, up to 3 MB)<input key={kind} type="file" accept=".xlsx" disabled={busy} onChange={e=>change(e.target.files?.[0])}/></label>
         <button type="button" className="primary-action" disabled={!file||busy} onClick={()=>check()}>Validate workbook</button>

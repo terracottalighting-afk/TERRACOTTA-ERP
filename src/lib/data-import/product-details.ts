@@ -67,6 +67,10 @@ export const detailSheets:Record<string,Field[]>={
   ]
 };
 
+export const combinedSheet="Packing & Boxes";
+export const packingFields=[...detailSheets.Packing,...detailSheets.Boxes
+  .filter(f=>["dimension_unit","weight_unit"].includes(f.key))
+  .map(f=>({...f,rule:"Applies to all boxes for this SKU. "+(f.key==="weight_unit"?"Default lb.":"Default in.")}))];
 type Issue=(field:string,message:string,fix?:string)=>void;
 const extensions=productImageAccept.split(",").filter(x=>x.startsWith("."));
 const norm=(s?:string)=>(s??"").trim().toLowerCase();
@@ -83,11 +87,18 @@ function imageName(source:string){
 export function checkDetails(row:InputRow,related:(sheet:string)=>InputRow[],category:string|undefined,issue:Issue){
   const v=row.values;
   const siblings=related(row.sheet);
-  const packing=related("Packing")[0]?.values;
+  const combined=row.sheet===combinedSheet;
+  const packing=combined?v:related("Packing")[0]?.values;
   const marketing=isMarketingMaterialsCategory(category);
   const noBox=packing?.no_box_needed?norm(packing.no_box_needed)==="yes":marketing;
-  if(row.sheet==="Packing"){
+  if(row.sheet==="Packing"||combined){
     if(v.pieces_per_carton&&!/^\d+(\.\d{1,3})?$/.test(v.pieces_per_carton))issue("pieces_per_carton","Enter up to three decimal places.");
+    if(combined){
+      const used=usedGroups(row).length;
+      if(noBox&&used)issue("no_box_needed","Box entries conflict with No Box Needed.","Choose No or clear the box groups.");
+      const summary=used?checkBoxGroups(row,v,issue):noBox?"No box needed":"No box details";
+      return "Pieces per carton "+(v.pieces_per_carton||"1")+" · "+summary;
+    }
     if(noBox&&related("Boxes").length)issue("no_box_needed","Box entries conflict with No Box Needed.","Choose No or remove the box rows.");
     const boxes=related("Boxes");
     const count=boxes[0]?.boxGroups?usedGroups(boxes[0]).length:boxes.length;

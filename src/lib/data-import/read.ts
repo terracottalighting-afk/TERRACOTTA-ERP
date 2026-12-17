@@ -2,10 +2,15 @@ import { crc32, inflateRawSync } from "node:zlib";
 import { SaxesParser } from "saxes";
 import contract from "./contract.json";
 import {specSheets} from "./specs";
+import {detailSheets,lastEntryRow} from "./product-details";
 
 export type Kind = "products" | "customers";
 export type Field = typeof contract.products.Products[number];
-export const sheets = (kind: Kind): Record<string, Field[]> => kind==="products"?{...contract.products,...specSheets}:contract.customers;
+export const sheets = (kind: Kind): Record<string, Field[]> => kind==="products"?{
+  ...contract.products,...specSheets,
+  "Product Specs":specSheets["Product Specs"].filter(f=>!["cardboard_spec","foam_density"].includes(f.key)),
+  ...detailSheets
+}:contract.customers;
 export const maxBytes = 3 * 1024 * 1024;
 export class InvalidFile extends Error {}
 function check(ok: unknown, message = "Use an unencrypted ERP .xlsx file with its original sheets and headers."): asserts ok {
@@ -82,12 +87,13 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
       const name=tag.name.split(":").pop();
       if(name==="v"||name==="t")capture=false;
       if(name==="si"&&inString){shared.push(value);inString=false;}
-      if(name==="c"&&sheet){check(matrix.size<25000);matrix.set(address,{text:value,type});address="";}
+      if(name==="c"&&sheet){check(matrix.size<36000);matrix.set(address,{text:value,type});address="";}
     });
     parser.write(xml).close();
   }
   const extended=kind==="products"&&Object.keys(specSheets).some(n=>tabs.has(n));
-  const fields:Record<string,Field[]>=extended?sheets(kind):contract[kind], result:InputRow[]=[];
+  const details=kind==="products"&&Object.keys(detailSheets).some(n=>tabs.has(n));
+  const fields:Record<string,Field[]>=details?sheets(kind):extended?{...contract.products,...specSheets}:contract[kind], result:InputRow[]=[];
   const expected=[...Object.keys(fields),"Instructions","Field Guide","Examples","Lists",...(kind==="products"?["Classification","Styles"]:["Territories"])];
   check(expected.length===tabs.size && expected.every(n=>tabs.has(n)) && new Set([...tabs.values()].map(id=>paths.get(id))).size===tabs.size && matrices.size===tabs.size,
     "The sheets do not match the selected template. Check the file type and keep the original sheet names.");
@@ -97,7 +103,7 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
     check(matrix);
     if(name==="Instructions"){
       const version=matrix.get("B15");
-      check(version && (version.type==="s"?shared[Number(version.text)]:version.text)==="Template "+(extended?"1.1":contract.version),
+      check(version && (version.type==="s"?shared[Number(version.text)]:version.text)==="Template "+(details?"1.2":extended?"1.1":contract.version),
         "Template version missing or unsupported. Download the latest template.");
     }
     const rows=new Map<number,InputRow>();
@@ -111,7 +117,7 @@ export function readWorkbook(bytes:Buffer,kind:Kind):InputRow[]{
       if(!fields[name])continue;
       const row=Number(ref.replace(/^\D+/,"")), col=ref.charCodeAt(0)-66;
       if(row<6){check(["B2","B3","B5"].includes(ref),"Unexpected data above the header. Begin in row 7.");continue;}
-      check(row<=contract.end && /^[A-Z]\d+$/.test(ref) && fields[name][col],name+" "+ref+" is outside the template. Use at most 1,000 rows.");
+      check(row<=lastEntryRow(name) && /^[A-Z]\d+$/.test(ref) && fields[name][col],name+" "+ref+" is outside the template. Use at most "+(lastEntryRow(name)-6)+" rows.");
       if(row===6)continue;
       check(["s","inlineStr","n"].includes(cell.type),name+" "+ref+" must be plain text or a number.");
       const record=rows.get(row)??{sheet:name,row,values:{} as Record<string,string>,numeric:[] as string[]};

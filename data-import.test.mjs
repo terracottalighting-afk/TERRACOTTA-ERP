@@ -124,7 +124,7 @@ test("spec sheets match by SKU, retain identifiers and validate ERP section depe
  const rows=readWorkbook(await bytes(book),"products");
  const find=sheet=>rows.find(r=>r.sheet===sheet).values;
  const run=()=>validate("products",rows,ref);
- assert.equal(rows.length,6);
+ assert.equal(rows.length,10);
  assert.equal(find("Product Specs").upc_code,"001234567895");
  assert.deepEqual(run().issues,[]);
  find("Product Specs").body_width="0";
@@ -134,12 +134,12 @@ test("spec sheets match by SKU, retain identifiers and validate ERP section depe
  find("Rods").quantity="1.2";
  find("Other Specs").sku="missing";
  const bad=run();
- for(const sheet of Object.keys(sheets("products")).slice(1))assert.ok(bad.issues.some(i=>i.sheet===sheet&&i.row===7),sheet);
+ for(const sheet of Object.keys(sheets("products")).slice(1,6))assert.ok(bad.issues.some(i=>i.sheet===sheet&&i.row===7),sheet);
  assert.ok(bad.issues.some(i=>i.message.includes("Rod Hung")));
  assert.ok(bad.issues.some(i=>i.message.includes("exactly one Products")));
  assert.equal(validate("products",[...rows,rows[1]],ref).issues.filter(i=>i.message.includes("Duplicate specification")).length,2);
 });
-test("legacy profiles still validate while missing tabs on a 1.1 workbook fail",async()=>{
+test("legacy profiles still validate while missing tabs on a 1.2 workbook fail",async()=>{
  const book=example("products");
  for(const name of Object.keys(sheets("products")).slice(1))book.removeWorksheet(book.getWorksheet(name).id);
  const incomplete=await bytes(book);
@@ -148,4 +148,48 @@ test("legacy profiles still validate while missing tabs on a 1.1 workbook fail",
  const rows=readWorkbook(await bytes(book),"products");
  assert.equal(rows.length,1);
  assert.deepEqual(validate("products",rows,ref).issues,[]);
+});
+
+test("three boxes per SKU, repeated numbers, no-box conflicts and units",async()=>{
+ const book=example("products",true), boxes=book.getWorksheet("Boxes");
+ for(const [row,n] of [[8,2],[3006,3]]){
+   boxes.getCell(row,2).value="000125-A";
+   boxes.getCell(row,3).value=n;
+   boxes.getCell(row,4).value="Box "+n;
+ }
+ const rows=readWorkbook(await bytes(book),"products");
+ const run=()=>validate("products",rows,ref);
+ assert.deepEqual(run().issues,[]);
+ const parts=rows.filter(r=>r.sheet==="Boxes");
+ assert.equal(parts.length,3);
+ assert.equal(parts[2].row,3006);
+ parts[2].values.box_number="2";
+ assert.equal(run().issues.filter(i=>i.column==="Box No. *").length,2);
+ parts[2].values.box_number="3";
+ rows.push({...parts[2],row:9,values:{...parts[2].values,box_number:"4"}});
+ assert.ok(run().issues.some(i=>i.row===9&&i.column==="Box No. *"));
+ rows.pop();
+ rows.find(r=>r.sheet==="Packing").values.no_box_needed="Yes";
+ parts[0].values.weight_unit="oz";
+ parts[0].values.box_width="-1";
+ const errors=run().issues;
+ for(const col of ["Weight Unit","Width","No Box Needed"])assert.ok(errors.some(i=>i.column===col),col);
+});
+test("multiple image references, stock thumbnail and channel consistency",async()=>{
+ const rows=readWorkbook(await bytes(example("products",true)),"products");
+ const run=()=>validate("products",rows,ref);
+ const image=rows.find(r=>r.sheet==="Images");
+ const channel=rows.find(r=>r.sheet==="Channel Data").values;
+ const detail={...image,row:8,values:{...image.values,source:"https://example.com/detail.webp",image_category:"Detail",is_default_thumbnail:"No"}};
+ rows.push(detail);
+ channel.marketing_video_url="https://example.com/marketing";
+ assert.deepEqual(run().issues,[]);
+ detail.values.is_default_thumbnail="Yes";
+ detail.values.source="file:///bad.png";
+ channel.min_height_in="65";
+ channel.spec_sheet_url="javascript:alert(1)";
+ const errors=run().issues;
+ for(const col of ["Default Thumbnail","File Name or HTTPS URL *","Min Height (in)","Spec Sheet URL"])assert.ok(errors.some(i=>i.column===col),col);
+ detail.values.source=image.values.source;
+ assert.ok(run().issues.some(i=>i.message.includes("Repeated image")));
 });

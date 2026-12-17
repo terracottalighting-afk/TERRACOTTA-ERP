@@ -4,6 +4,7 @@ import { BULB_CATEGORIES } from "../product-bulb-category";
 import { normalizeInchLength } from "../product-hanging-length";
 import { isMarketingMaterialsCategory } from "../product-setup-category";
 import type { Field, InputRow } from "./read";
+import {checkDetails,detailOptions,detailSheets} from "./product-details";
 
 const mounts = ["Ceiling Mounted / Hardwired", "Wall Mounted / Hardwired", "Chain Hung", "Rod Hung", "Cable Hung", "Others"];
 export const specOptions: Record<string, string[]> = {
@@ -89,21 +90,25 @@ export function specValidator(rows:InputRow[], products:Map<string,InputRow[]>, 
     const v=r.values;
     const product=products.get(normalize(v.sku));
     if(product?.length!==1)issue("sku","SKU must match exactly one Products row.");
-    else if(isMarketingMaterialsCategory(product[0].values.product_category_id))issue("sku","Marketing Materials skip product specifications.","Remove this specification row.");
+    else if(!detailSheets[r.sheet]&&isMarketingMaterialsCategory(product[0].values.product_category_id))issue("sku","Marketing Materials skip product specifications.","Remove this specification row.");
     const siblings=bySheet.get(key(r.sheet,v.sku))!;
-    if(r.sheet!=="Other Specs"&&r.sheet!=="Rods"&&siblings.length>1)issue("sku","Duplicate specification row.","Keep one row per SKU on this sheet.");
+    if(!["Other Specs","Rods","Images","Boxes"].includes(r.sheet)&&siblings.length>1)issue("sku","Duplicate specification row.","Keep one row per SKU on this sheet.");
     if(Object.keys(v).length===1&&v.sku)issue("sku","No specifications entered.","Add details or clear this row.");
-    const fields=specSheets[r.sheet];
+    const fields=specSheets[r.sheet]??detailSheets[r.sheet];
     for(const f of fields){
       const raw=v[f.key];
       if(!raw)continue;
-      const options=specOptions[f.kind];
+      const options=specOptions[f.kind]??detailOptions[f.kind];
       if(options&&!options.some(x=>normalize(x)===normalize(raw)))issue(f.key,"Invalid option.","Choose a value from the template list.");
       if(["measure","height","count"].includes(f.kind)){
         const n=Number(raw);
         if(!/^\d+(?:\.\d+)?$/.test(raw)||!Number.isFinite(n)||n<0||(n===0&&f.kind!=="height")||
           (f.kind==="count"&&!Number.isSafeInteger(n)))issue(f.key,"Invalid measurement or quantity.",f.kind==="count"?"Enter a positive whole number.":f.kind==="height"?"Enter zero or a positive height.":"Enter a positive number without units.");
       }
+    }
+    if(detailSheets[r.sheet]){
+      const related=(sheet:string)=>bySheet.get(key(sheet,v.sku))??[];
+      return {name:product?.[0]?.values.name??"",detail:checkDetails(r,related,product?.[0]?.values.product_category_id,issue)};
     }
     const any=(start:number,end:number)=>fields.slice(start,end).some(f=>v[f.key]);
     const requireValue=(k:string)=>{if(!v[k])issue(k,"Required for this section.");};

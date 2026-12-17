@@ -3,6 +3,7 @@ import {sheets,type Kind} from "./read";
 import type {Reference} from "./reference";
 import type {Preview} from "./validate";
 import {specOptions} from "./specs";
+import {detailOptions,lastEntryRow,maxBoxes} from "./product-details";
 
 // Excel sees only generated range names. ERP labels can contain spaces or punctuation.
 function classificationLists(book:ExcelJS.Workbook,lists:ExcelJS.Worksheet,ref:Reference){
@@ -67,25 +68,28 @@ export function template(kind:Kind,ref:Reference){
   const tabs=Object.entries(sheets(kind));
   const intro=page(book,"Instructions","Lighting ERP   /   "+(kind==="products"?"Product":"Customer")+" import",[26,96],2);
   [
-    ["01   Prepare", "Enter new records on "+tabs.map(([name])=>name).join(", ")+". Start at row 7. Keep all sheets and headers."],
+    ["01   Prepare",kind==="products"?"Enter new SKUs on Products. Start in row 7 and keep all sheets and headers.":"Enter new records on Accounts, Locations and Contacts. Start at row 7. Keep all sheets and headers."],
     ["02   Enter values","An asterisk marks required fields. Check Field Guide for conditional rules. Paste values only, without formulas or links."],
     ["03   Check IDs",kind==="products"?"Keep SKUs as text, including any leading zeros. Check brand, classification and style together.":"Use the same Customer ID across sheets. Supply one main and one billing contact. One person can serve both roles."],
     ["04   Check options","Lists reflect ERP settings at download. Examples are fictional. Validate against current settings before relying on any selection."],
     ["05   Validate","Save as .xlsx. Use Admin Dashboard → Data Import to review errors. Validation does not create or update records."],
-    ["Limits","1,000 rows per entry sheet and 3 MB per workbook. Keep each customer's related rows together."],
+    ["Limits",kind==="products"?"3 MB per workbook. Up to 3,000 rows on Boxes and 1,000 rows on each other sheet.":"1,000 rows per entry sheet and 3 MB per workbook. Keep each customer's related rows together."],
   ].forEach((v,i)=>{line(intro,4+i,v);intro.getRow(4+i).height=44;});
   if(kind==="products"){
     line(intro,11,["Optional specs","Copy the SKU from Products to each relevant sheet. Use one row per SKU on Product Specs, Electrical & LED and Hanging."]);
     line(intro,12,["Multiple entries","Use one row per size on Rods and one row per attribute on Other Specs. Leave unused sheets empty."]);
     intro.getRow(11).height=intro.getRow(12).height=44;
+    line(intro,13,["Packing and boxes","Use one Packing row per SKU. On Boxes, enter one row per box, numbered 1, 2 and 3 as needed."]);
+    line(intro,14,["Images and channels","Enter one image filename or HTTPS URL per row as plain text. No files are fetched. Use one Channel Data row per SKU."]);
+    intro.getRow(13).height=intro.getRow(14).height=44;
   }
-  line(intro,15,[kind==="products"?"Template 1.1":"Template 1.0",new Date().toISOString().slice(0,10)]);
+  line(intro,15,[kind==="products"?"Template 1.2":"Template 1.0",new Date().toISOString().slice(0,10)]);
   const entries=tabs.map(([name,fields])=>page(book,name,name+"    /    New records",fields.map(f=>f.width),6));
   const guide=page(book,"Field Guide","Field guide   /   Conditional requirements",[20,36,80]);
   const examples=page(book,"Examples","Fictional examples   /   Ignored during validation",[20,36,70]);
   line(guide,5,["Sheet","Column","How to fill it in"],true);
   line(examples,5,["Sheet","Column","Example"],true);
-  const choices=kind==="products"?{...ref.choices,...specOptions}:ref.choices;
+  const choices=kind==="products"?{...ref.choices,...specOptions,...detailOptions}:ref.choices;
   const lists=page(book,"Lists","Current ERP options   /   "+new Date().toISOString().slice(0,10),Object.keys(choices).map(()=>32));
   line(lists,5,Object.keys(choices),true);
   const ranges=new Map<string,string>();
@@ -108,7 +112,10 @@ export function template(kind:Kind,ref:Reference){
       ?"Rows 7–1006   •   * Required   •   Choose Category → Subcategory → Product Type. Reselect any red cells after changing a parent."
       :"Rows 7–1006   •   * Required   •   See Field Guide for conditional fields";
     line(s,6,fields.map(f=>f.label),true);
-    s.autoFilter={from:"B6",to:{row:1006,column:fields.length+1}};
+    if(s.name==="Boxes")s.getCell("B3").value="One row per box   •   Up to three boxes per SKU, numbered 1–3   •   Rows 7–3006";
+    if(s.name==="Images")s.getCell("B3").value="One row per image   •   Plain text only. Remove hyperlinks. Do not embed pictures.";
+    const end=lastEntryRow(s.name);
+    s.autoFilter={from:"B6",to:{row:end,column:fields.length+1}};
     fields.forEach((f,j)=>{
       line(guide,n,[s.name,f.label,f.rule]);
       guide.getRow(n).height=44;
@@ -136,11 +143,12 @@ export function template(kind:Kind,ref:Reference){
       }
       const numeric=["money","rate","days","measure","height","count"].includes(f.kind);
       const whole=["days","count"].includes(f.kind);
-      for(let k=7;k<=1006;k++){
+      for(let k=7;k<=end;k++){
         const c=s.getCell(k,j+2);
         c.numFmt=numeric?(whole?"0":["measure","height"].includes(f.kind)?"General":"0.00"):"@";
         c.fill={type:"pattern",pattern:"solid",fgColor:{argb:f.label.endsWith("*")?"FFFFF6DF":k%2?"FFF3F9F8":"FFFFFFFF"}};
-        if(range&&!dependent)c.dataValidation={type:"list",allowBlank:true,formulae:[range],showErrorMessage:true,error:"Choose an option from the list."};
+        if(f.key==="box_number")c.dataValidation={type:"list",allowBlank:true,formulae:['"'+Array.from({length:maxBoxes},(_,i)=>i+1).join(",")+'"'],showErrorMessage:true,error:"Choose box 1, 2 or 3."};
+        else if(range&&!dependent)c.dataValidation={type:"list",allowBlank:true,formulae:[range],showErrorMessage:true,error:"Choose an option from the list."};
         else if(numeric)c.dataValidation={type:whole?"whole":"decimal",operator:["measure","count"].includes(f.kind)?"greaterThan":"greaterThanOrEqual",formulae:[0],allowBlank:true,showErrorMessage:true,error:"Check the number and unit in Field Guide."};
       }
     });
